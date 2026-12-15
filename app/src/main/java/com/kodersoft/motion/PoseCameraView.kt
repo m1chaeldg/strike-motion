@@ -15,8 +15,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -75,7 +77,9 @@ fun PoseCameraView(
         }
     }
 
-    val desiredPreviewScaleX = when (cameraLens) {
+    var activeBoundLens by remember(cameraLens) { mutableStateOf(cameraLens) }
+
+    val desiredPreviewScaleX = when (activeBoundLens) {
         CameraLensOption.FRONT -> if (mirrorTracking) 1f else -1f
         CameraLensOption.BACK -> if (mirrorTracking) -1f else 1f
     }
@@ -108,7 +112,8 @@ fun PoseCameraView(
                         }
                     }
 
-                val selector = selectCameraWithFallback(cameraProvider, cameraLens)
+                val (selector, resolvedLens) = selectCameraWithFallback(cameraProvider, cameraLens)
+                activeBoundLens = resolvedLens
                 cameraProvider.unbindAll()
                 cameraProvider.bindToLifecycle(
                     lifecycleOwner,
@@ -156,21 +161,26 @@ fun PoseCameraView(
 private fun selectCameraWithFallback(
     cameraProvider: ProcessCameraProvider,
     desiredLens: CameraLensOption
-): CameraSelector {
+): Pair<CameraSelector, CameraLensOption> {
     val primary = if (desiredLens == CameraLensOption.BACK) {
         CameraSelector.DEFAULT_BACK_CAMERA
     } else {
         CameraSelector.DEFAULT_FRONT_CAMERA
     }
-    val fallback = if (desiredLens == CameraLensOption.BACK) {
-        CameraSelector.DEFAULT_FRONT_CAMERA
+    val fallbackLens = if (desiredLens == CameraLensOption.BACK) {
+        CameraLensOption.FRONT
     } else {
+        CameraLensOption.BACK
+    }
+    val fallback = if (fallbackLens == CameraLensOption.BACK) {
         CameraSelector.DEFAULT_BACK_CAMERA
+    } else {
+        CameraSelector.DEFAULT_FRONT_CAMERA
     }
     return when {
-        cameraProvider.hasCamera(primary) -> primary
-        cameraProvider.hasCamera(fallback) -> fallback
-        else -> primary
+        cameraProvider.hasCamera(primary) -> primary to desiredLens
+        cameraProvider.hasCamera(fallback) -> fallback to fallbackLens
+        else -> primary to desiredLens
     }
 }
 
@@ -245,7 +255,8 @@ private fun Pose.toSnapshot(width: Float, height: Float, mirrorX: Boolean): Pose
         leftIndex = lm(PoseLandmark.LEFT_INDEX),
         rightIndex = lm(PoseLandmark.RIGHT_INDEX),
         leftPinky = lm(PoseLandmark.LEFT_PINKY),
-        rightPinky = lm(PoseLandmark.RIGHT_PINKY)
+        rightPinky = lm(PoseLandmark.RIGHT_PINKY),
+        imageAspectRatio = (width / height).coerceIn(0.3f, 3.0f)
     )
 }
 
@@ -258,11 +269,29 @@ fun ArSkeletonOverlay(
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier = modifier) {
-        if (pose == null) return@Canvas
+        if (pose == null || size.width <= 0f || size.height <= 0f) return@Canvas
+
+        // Match PreviewView ScaleType.FILL_CENTER so skeleton joints align with the center-cropped camera feed
+        val viewAspect = size.width / size.height
+        val imgAspect = pose.imageAspectRatio.coerceIn(0.3f, 3.0f)
+        val drawWidth: Float
+        val drawHeight: Float
+        if (imgAspect > viewAspect) {
+            drawHeight = size.height
+            drawWidth = size.height * imgAspect
+        } else {
+            drawWidth = size.width
+            drawHeight = size.width / imgAspect
+        }
+        val offsetX = (size.width - drawWidth) * 0.5f
+        val offsetY = (size.height - drawHeight) * 0.5f
 
         fun toOffset(joint: JointPoint?): Offset? {
             if (joint == null || joint.confidence < 0.35f) return null
-            return Offset(joint.x * size.width, joint.y * size.height)
+            return Offset(
+                x = offsetX + joint.x * drawWidth,
+                y = offsetY + joint.y * drawHeight
+            )
         }
 
         val lShoulder = toOffset(pose.leftShoulder)

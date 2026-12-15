@@ -1,0 +1,354 @@
+{
+  "entities": {
+    "UserCloudProfile": {
+      "title": "UserCloudProfile",
+      "description": "Private synced career wallet, cosmetic inventory, gift board progress, achievements, and bowler loadout for an authenticated StrikeMotion player.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Player's display name (1 to 40 characters)."
+        },
+        "bestScore": {
+          "type": "integer",
+          "description": "Highest single-game score (0 to 300)."
+        },
+        "careerMatches": {
+          "type": "integer",
+          "description": "Total completed career matches."
+        },
+        "careerStrikes": {
+          "type": "integer",
+          "description": "Total career strikes rolled."
+        },
+        "strikeCoins": {
+          "type": "integer",
+          "description": "Current Strike Coins wallet balance."
+        },
+        "giftTokens": {
+          "type": "integer",
+          "description": "Unspent Mystery Gift Tokens."
+        },
+        "rewardMeterPoints": {
+          "type": "integer",
+          "description": "Current progress points toward the next Gift Token (0 to 100)."
+        },
+        "dailyStreak": {
+          "type": "integer",
+          "description": "Consecutive daily play streak count."
+        },
+        "lastPlayEpochDay": {
+          "type": "integer",
+          "description": "Epoch day of the player's most recent completed match."
+        },
+        "totalStars": {
+          "type": "integer",
+          "description": "Cached career star total."
+        },
+        "selectedLaneTheme": {
+          "type": "string",
+          "description": "Equipped LaneTheme enum name."
+        },
+        "selectedPinSetTheme": {
+          "type": "string",
+          "description": "Equipped PinSetTheme enum name."
+        },
+        "loadoutHatId": {
+          "type": "string",
+          "description": "Equipped cosmetic hat ID."
+        },
+        "loadoutCostumeId": {
+          "type": "string",
+          "description": "Equipped cosmetic costume ID."
+        },
+        "loadoutEyewearId": {
+          "type": "string",
+          "description": "Equipped cosmetic eyewear ID."
+        },
+        "loadoutTitleId": {
+          "type": "string",
+          "description": "Equipped cosmetic title ID."
+        },
+        "loadoutSkinTone": {
+          "type": "integer",
+          "description": "Selected avatar skin tone index (0 to 4)."
+        },
+        "loadoutHairColor": {
+          "type": "integer",
+          "description": "Selected avatar hair color index (0 to 5)."
+        },
+        "ownedCosmeticIds": {
+          "type": "array",
+          "description": "Bounded list of unlocked cosmetic and theme IDs (max 120)."
+        },
+        "giftBoardUnlockKeys": {
+          "type": "array",
+          "description": "Bounded list of revealed Mystery Gift tile keys formatted as boardId::itemId (max 80)."
+        },
+        "unlockedAchievementIds": {
+          "type": "array",
+          "description": "Bounded list of unlocked AchievementId enum names (max 50)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on every sync."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "bestScore",
+        "careerMatches",
+        "careerStrikes",
+        "strikeCoins",
+        "giftTokens",
+        "rewardMeterPoints",
+        "dailyStreak",
+        "lastPlayEpochDay",
+        "totalStars",
+        "selectedLaneTheme",
+        "selectedPinSetTheme",
+        "loadoutHatId",
+        "loadoutCostumeId",
+        "loadoutEyewearId",
+        "loadoutTitleId",
+        "loadoutSkinTone",
+        "loadoutHairColor",
+        "ownedCosmeticIds",
+        "giftBoardUnlockKeys",
+        "unlockedAchievementIds",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserCloudMatch": {
+      "title": "UserCloudMatch",
+      "description": "Immutable synced match summary stored privately under a player's account for cross-device Hall of Fame history.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "playerName": {
+          "type": "string",
+          "description": "Human player's name in this match."
+        },
+        "winnerName": {
+          "type": "string",
+          "description": "Match winner's name."
+        },
+        "winnerScore": {
+          "type": "integer",
+          "description": "Winner's final score (0 to 300)."
+        },
+        "finalScore": {
+          "type": "integer",
+          "description": "Player's final score (0 to 300)."
+        },
+        "strikes": {
+          "type": "integer",
+          "description": "Player's strikes rolled (0 to 12)."
+        },
+        "spares": {
+          "type": "integer",
+          "description": "Player's spares rolled (0 to 12)."
+        },
+        "totalStrikes": {
+          "type": "integer",
+          "description": "Total strikes rolled across all players in the match."
+        },
+        "playerCount": {
+          "type": "integer",
+          "description": "Number of bowlers in the match (1 to 6)."
+        },
+        "bumpersUsed": {
+          "type": "boolean",
+          "description": "Whether bumpers were enabled for this player."
+        },
+        "ballThemeName": {
+          "type": "string",
+          "description": "BallTheme enum name used by the player."
+        },
+        "gameMode": {
+          "type": "string",
+          "enum": ["STANDARD", "QUICK_5", "SPECIAL", "KNOCKOUT", "CHALLENGE", "PRACTICE"],
+          "description": "GameMode enum name."
+        },
+        "frameCount": {
+          "type": "integer",
+          "description": "Number of frames in the match (1 to 10)."
+        },
+        "specialLaneId": {
+          "type": "string",
+          "description": "Special lane ID if played on a Special lane, otherwise empty string."
+        },
+        "playedAtMs": {
+          "type": "integer",
+          "description": "Client epoch milliseconds timestamp used for local deduplication."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "playerName",
+        "winnerName",
+        "winnerScore",
+        "finalScore",
+        "strikes",
+        "spares",
+        "totalStrikes",
+        "playerCount",
+        "bumpersUsed",
+        "ballThemeName",
+        "gameMode",
+        "frameCount",
+        "specialLaneId",
+        "playedAtMs",
+        "createdAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public global leaderboard record (one best score per user per game mode, deterministic ID userId_gameMode).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the bowler."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Public bowler display name (no PII)."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["PUBLIC"],
+          "description": "Explicit visibility marker enforced by Firestore list rules."
+        },
+        "gameMode": {
+          "type": "string",
+          "enum": ["STANDARD", "QUICK_5", "SPECIAL", "KNOCKOUT", "CHALLENGE"],
+          "description": "Competitive GameMode enum name."
+        },
+        "highScore": {
+          "type": "integer",
+          "description": "Best score achieved in this mode (0 to 300)."
+        },
+        "strikes": {
+          "type": "integer",
+          "description": "Strikes rolled in the best game (0 to 12)."
+        },
+        "spares": {
+          "type": "integer",
+          "description": "Spares rolled in the best game (0 to 12)."
+        },
+        "bumpersUsed": {
+          "type": "boolean",
+          "description": "Whether bumpers were enabled during the record game."
+        },
+        "ballThemeName": {
+          "type": "string",
+          "description": "BallTheme enum name."
+        },
+        "specialLaneId": {
+          "type": "string",
+          "description": "Special lane ID if applicable, otherwise empty string."
+        },
+        "titleId": {
+          "type": "string",
+          "description": "Equipped bowler title cosmetic ID."
+        },
+        "hatId": {
+          "type": "string",
+          "description": "Equipped bowler hat cosmetic ID."
+        },
+        "costumeId": {
+          "type": "string",
+          "description": "Equipped bowler costume cosmetic ID."
+        },
+        "eyewearId": {
+          "type": "string",
+          "description": "Equipped bowler eyewear cosmetic ID."
+        },
+        "skinToneIndex": {
+          "type": "integer",
+          "description": "Bowler avatar skin tone index (0 to 4)."
+        },
+        "hairColorIndex": {
+          "type": "integer",
+          "description": "Bowler avatar hair color index (0 to 5)."
+        },
+        "sourceMatchId": {
+          "type": "string",
+          "description": "Immutable match document ID under /users/{userId}/matches/{sourceMatchId} verified by Firestore security rules."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on update."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "visibility",
+        "gameMode",
+        "highScore",
+        "strikes",
+        "spares",
+        "bumpersUsed",
+        "ballThemeName",
+        "specialLaneId",
+        "titleId",
+        "hatId",
+        "costumeId",
+        "eyewearId",
+        "skinToneIndex",
+        "hairColorIndex",
+        "sourceMatchId",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserCloudProfile"
+      },
+      "description": "Owner-only synced StrikeMotion profile, wallet, cosmetics, achievements, and loadout."
+    },
+    "/users/{userId}/matches/{matchId}": {
+      "schema": {
+        "$ref": "#/entities/UserCloudMatch"
+      },
+      "description": "Owner-only synced match history subcollection."
+    },
+    "/leaderboard_entries/{entryId}": {
+      "schema": {
+        "$ref": "#/entities/LeaderboardEntry"
+      },
+      "description": "Global online leaderboards with one personal-best document per user per game mode."
+    }
+  }
+}

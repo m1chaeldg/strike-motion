@@ -33,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -43,6 +44,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -258,7 +260,14 @@ fun ArcadeScoreboardStrip(
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
+    val density = LocalDensity.current
     val totalFrames = player.frames.size.coerceAtLeast(1)
+
+    LaunchedEffect(currentFrameIndex, compact) {
+        val cellStepPx = with(density) { (if (compact) 46.dp else 54.dp).roundToPx() }
+        val targetPx = ((currentFrameIndex - 1).coerceAtLeast(0) * cellStepPx)
+        scrollState.animateScrollTo(targetPx.coerceAtMost(scrollState.maxValue))
+    }
 
     Surface(
         shape = RoundedCornerShape(18.dp),
@@ -277,7 +286,12 @@ fun ArcadeScoreboardStrip(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    PlayerAvatarBadge(avatar = player.avatar, size = if (compact) 22.dp else 28.dp)
+                    StylizedBowlerAvatar(
+                        loadout = player.loadout,
+                        mood = com.kodersoft.model.AvatarMood.FOCUSED,
+                        size = if (compact) 28.dp else 36.dp,
+                        ringColor = player.ballTheme.primaryColor
+                    )
                     BowlingBallBadge(theme = player.ballTheme, size = if (compact) 20.dp else 24.dp)
                     Text(
                         text = player.name,

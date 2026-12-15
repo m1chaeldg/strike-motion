@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,6 +30,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.EmojiEvents
@@ -37,10 +40,15 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.filled.TvOff
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -66,10 +74,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.kodersoft.R
+import com.kodersoft.engine.BowlingPhysicsEngine
 import com.kodersoft.model.AppSettings
 import com.kodersoft.model.BallTheme
 import com.kodersoft.model.BowlingUiState
 import com.kodersoft.model.CameraLensOption
+import com.kodersoft.model.ExternalTvState
 import com.kodersoft.model.GameMode
 import com.kodersoft.model.Handedness
 import com.kodersoft.model.MatchPhase
@@ -83,7 +93,8 @@ import com.kodersoft.model.TrajectoryPreviewMode
 import com.kodersoft.motion.PoseCameraView
 import com.kodersoft.ui.components.ArcadeScoreboardStrip
 import com.kodersoft.ui.components.BowlingAlleyCanvas
-import com.kodersoft.ui.components.PlayerAvatarBadge
+import com.kodersoft.ui.components.PinDeckRadarOverlay
+import com.kodersoft.ui.components.StylizedBowlerAvatar
 import com.kodersoft.ui.theme.AlleyWallDark
 import com.kodersoft.ui.theme.ArcadeAqua
 import com.kodersoft.ui.theme.ArcadeCoral
@@ -97,6 +108,10 @@ fun BowlingArenaScreen(
     state: BowlingUiState,
     settings: AppSettings,
     obstacleAnimPhase: Float,
+    totalGiftTokens: Int = 0,
+    externalTvState: ExternalTvState = ExternalTvState(),
+    onToggleExternalTvMode: () -> Unit = {},
+    onShareMatchScorecard: () -> Unit = {},
     onPoseDetected: (PoseSnapshot?) -> Unit,
     onConfirmReady: () -> Unit,
     onStartBackCameraCountdown: () -> Unit,
@@ -115,6 +130,7 @@ fun BowlingArenaScreen(
     onReplayLastShot: () -> Unit,
     onSkipReplay: () -> Unit,
     onResetPracticePins: () -> Unit,
+    onOpenProShop: () -> Unit = {},
     onRematch: () -> Unit,
     onOpenSettings: () -> Unit,
     onExitHome: () -> Unit
@@ -176,7 +192,30 @@ fun BowlingArenaScreen(
         val showAimGuide = isHumanActiveTurn
         val canManualReplay = state.hasLastReplay && state.matchPhase == MatchPhase.ACTIVE_TURN && !state.isPaused && !activePlayer.isAi
 
-        if (isTvLandscape) {
+        if (externalTvState.isTvModeActive) {
+            PhoneTvControllerLayout(
+                state = state,
+                activePlayer = activePlayer,
+                settings = settings,
+                externalTvState = externalTvState,
+                hasCameraPermission = hasCameraPermission,
+                isHumanActiveTurn = isHumanActiveTurn,
+                canManualReplay = canManualReplay,
+                onPoseDetected = onPoseDetected,
+                onSelectSpareDrill = onSelectSpareDrill,
+                onSkipLanePreview = onSkipLanePreview,
+                onSkipReplay = onSkipReplay,
+                onTouchPreview = onTouchPreview,
+                onTouchRelease = onTouchRelease,
+                onReplayLastShot = onReplayLastShot,
+                onResetPracticePins = onResetPracticePins,
+                onFlipCamera = onFlipCamera,
+                onToggleTouchMode = onToggleTouchMode,
+                onToggleSound = onToggleSound,
+                onToggleExternalTvMode = onToggleExternalTvMode,
+                onOpenMenu = { onTogglePause(true) }
+            )
+        } else if (isTvLandscape) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier
@@ -226,6 +265,8 @@ fun BowlingArenaScreen(
                         aliveCount = state.players.count { !it.isEliminated },
                         activeSpecialLaneName = state.activeSpecialLane?.id,
                         canReplay = canManualReplay,
+                        externalTvState = externalTvState,
+                        onToggleExternalTvMode = onToggleExternalTvMode,
                         onReplayLastShot = onReplayLastShot,
                         onResetPracticePins = onResetPracticePins,
                         onFlipCamera = onFlipCamera,
@@ -238,13 +279,23 @@ fun BowlingArenaScreen(
                             .padding(10.dp)
                     )
 
+                    if (settings.pinDeckRadarEnabled && state.matchPhase != MatchPhase.MATCH_COMPLETE) {
+                        PinDeckRadarOverlay(
+                            pins = state.pins,
+                            handedness = activePlayer.handedness,
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(start = 10.dp, top = 66.dp)
+                        )
+                    }
+
                     if (state.motion.showLowConfidenceWarning && !state.motion.isTouchFallback && isHumanActiveTurn) {
                         LowConfidenceWarningPill(
                             confidence = state.motion.poseConfidence,
                             isHoldingGrace = state.motion.isHoldingGracePose,
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
-                                .padding(top = 60.dp)
+                                .padding(top = 66.dp)
                         )
                     }
 
@@ -346,6 +397,8 @@ fun BowlingArenaScreen(
                     aliveCount = state.players.count { !it.isEliminated },
                     activeSpecialLaneName = state.activeSpecialLane?.id,
                     canReplay = canManualReplay,
+                    externalTvState = externalTvState,
+                    onToggleExternalTvMode = onToggleExternalTvMode,
                     onReplayLastShot = onReplayLastShot,
                     onResetPracticePins = onResetPracticePins,
                     onFlipCamera = onFlipCamera,
@@ -412,13 +465,26 @@ fun BowlingArenaScreen(
                         modifier = Modifier.fillMaxSize()
                     )
 
+                    if (settings.pinDeckRadarEnabled && state.matchPhase != MatchPhase.MATCH_COMPLETE) {
+                        PinDeckRadarOverlay(
+                            pins = state.pins,
+                            handedness = activePlayer.handedness,
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(10.dp)
+                        )
+                    }
+
                     if (state.motion.showLowConfidenceWarning && !state.motion.isTouchFallback && isHumanActiveTurn) {
                         LowConfidenceWarningPill(
                             confidence = state.motion.poseConfidence,
                             isHoldingGrace = state.motion.isHoldingGracePose,
                             modifier = Modifier
                                 .align(Alignment.TopStart)
-                                .padding(10.dp)
+                                .padding(
+                                    start = 10.dp,
+                                    top = if (settings.pinDeckRadarEnabled) 118.dp else 10.dp
+                                )
                         )
                     }
 
@@ -484,7 +550,10 @@ fun BowlingArenaScreen(
             }
         }
 
-        CelebrationOverlay(callout = state.celebration)
+        CelebrationOverlay(
+            callout = state.celebration,
+            bowlerLoadout = activePlayer.loadout
+        )
 
         state.achievementToast?.let { toastText ->
             AchievementUnlockedToast(
@@ -529,6 +598,10 @@ fun BowlingArenaScreen(
                     handsFreeEnabled = settings.handsFreeMode,
                     isKnockout = state.matchConfig.mode == GameMode.KNOCKOUT,
                     challengeSummary = state.challengeStatusText,
+                    matchReward = state.lastMatchReward,
+                    totalGiftTokens = totalGiftTokens,
+                    onShareScorecard = onShareMatchScorecard,
+                    onOpenProShop = onOpenProShop,
                     onRematch = onRematch,
                     onExitHome = onExitHome
                 )
@@ -537,10 +610,16 @@ fun BowlingArenaScreen(
         }
 
         if (state.isPaused) {
+            val bumpersLocked = if (state.matchConfig.mode == GameMode.CHALLENGE &&
+                !state.matchConfig.selectedChallenge.allowBumpers
+            ) {
+                "Locked OFF for ${state.matchConfig.selectedChallenge.title}"
+            } else null
             PauseMenuOverlay(
                 player = activePlayer,
                 settings = settings,
                 isTouchMode = state.motion.isTouchFallback,
+                bumpersLockedReason = bumpersLocked,
                 onResume = { onTogglePause(false) },
                 onToggleBumpers = onToggleBumpers,
                 onToggleHandedness = onToggleHandedness,
@@ -747,6 +826,8 @@ private fun ArenaQuickHudBar(
     aliveCount: Int,
     activeSpecialLaneName: String?,
     canReplay: Boolean,
+    externalTvState: ExternalTvState = ExternalTvState(),
+    onToggleExternalTvMode: () -> Unit = {},
     onReplayLastShot: () -> Unit,
     onResetPracticePins: () -> Unit,
     onFlipCamera: () -> Unit,
@@ -820,6 +901,31 @@ private fun ArenaQuickHudBar(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (externalTvState.isExternalDisplayConnected) {
+                Surface(
+                    shape = CircleShape,
+                    color = if (externalTvState.isTvModeActive) ArcadeMint else ArcadeNavy.copy(alpha = 0.86f)
+                ) {
+                    IconButton(
+                        onClick = onToggleExternalTvMode,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("arena_tv_mode_toggle_icon")
+                    ) {
+                        Icon(
+                            imageVector = if (externalTvState.isTvModeActive) Icons.Filled.Tv else Icons.Filled.TvOff,
+                            contentDescription = if (externalTvState.isTvModeActive) {
+                                "Switch back to mirrored display"
+                            } else {
+                                "Enable dedicated TV display"
+                            },
+                            tint = if (externalTvState.isTvModeActive) ArcadeNavy else ArcadeAqua,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+
             if (canReplay) {
                 Surface(
                     shape = CircleShape,
@@ -828,7 +934,7 @@ private fun ArenaQuickHudBar(
                     IconButton(
                         onClick = onReplayLastShot,
                         modifier = Modifier
-                            .size(42.dp)
+                            .size(48.dp)
                             .testTag("arena_replay_button")
                     ) {
                         Icon(
@@ -846,6 +952,7 @@ private fun ArenaQuickHudBar(
                 color = ArcadeNavy.copy(alpha = 0.86f),
                 border = BorderStroke(1.dp, ArcadeAqua.copy(alpha = 0.75f)),
                 modifier = Modifier
+                    .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .clickable(onClick = onFlipCamera)
                     .testTag("arena_flip_camera_pill")
@@ -876,7 +983,7 @@ private fun ArenaQuickHudBar(
                 IconButton(
                     onClick = onToggleTouchMode,
                     modifier = Modifier
-                        .size(42.dp)
+                        .size(48.dp)
                         .testTag("arena_touch_toggle_icon")
                 ) {
                     Icon(
@@ -895,7 +1002,7 @@ private fun ArenaQuickHudBar(
                 IconButton(
                     onClick = onToggleSound,
                     modifier = Modifier
-                        .size(42.dp)
+                        .size(48.dp)
                         .testTag("arena_sound_toggle_icon")
                 ) {
                     Icon(
@@ -914,7 +1021,7 @@ private fun ArenaQuickHudBar(
                 IconButton(
                     onClick = onOpenMenu,
                     modifier = Modifier
-                        .size(42.dp)
+                        .size(48.dp)
                         .testTag("arena_pause_button")
                 ) {
                     Icon(
@@ -964,7 +1071,11 @@ private fun MultiplayerStandingsRow(
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
                 ) {
-                    PlayerAvatarBadge(avatar = p.avatar, size = 18.dp)
+                    StylizedBowlerAvatar(
+                        loadout = p.loadout,
+                        size = 22.dp,
+                        ringColor = if (isActive) Color.White else p.ballTheme.primaryColor
+                    )
                     Text(
                         text = p.name,
                         style = MaterialTheme.typography.labelSmall,
@@ -1384,5 +1495,380 @@ private fun TouchControlHintChip(modifier: Modifier = Modifier) {
             color = Color.White,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
         )
+    }
+}
+
+@Composable
+private fun PhoneTvControllerLayout(
+    state: BowlingUiState,
+    activePlayer: PlayerMatchState,
+    settings: AppSettings,
+    externalTvState: ExternalTvState,
+    hasCameraPermission: Boolean,
+    isHumanActiveTurn: Boolean,
+    canManualReplay: Boolean,
+    onPoseDetected: (PoseSnapshot?) -> Unit,
+    onSelectSpareDrill: (SpareDrillPreset) -> Unit,
+    onSkipLanePreview: () -> Unit,
+    onSkipReplay: () -> Unit,
+    onTouchPreview: (Float, Float, Float) -> Unit,
+    onTouchRelease: (ThrowImpulse) -> Unit,
+    onReplayLastShot: () -> Unit,
+    onResetPracticePins: () -> Unit,
+    onFlipCamera: () -> Unit,
+    onToggleTouchMode: () -> Unit,
+    onToggleSound: () -> Unit,
+    onToggleExternalTvMode: () -> Unit,
+    onOpenMenu: () -> Unit
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+    ) {
+        // Live Second-Screen Status Strip
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = ArcadeMint.copy(alpha = 0.16f),
+            border = BorderStroke(1.5.dp, ArcadeMint),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("arena_live_tv_banner")
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Tv,
+                        contentDescription = null,
+                        tint = ArcadeMint,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Column {
+                        Text(
+                            text = "LIVE ON TV: ${externalTvState.activeDisplayName ?: "External Display"}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = ArcadeMint,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (state.motion.isTouchFallback) {
+                                "Phone Touch Controller • Full alley on TV"
+                            } else {
+                                "Phone Motion Camera • Full alley on TV"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.78f)
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = ArcadeNavy,
+                    border = BorderStroke(1.dp, ArcadeAqua),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(onClick = onToggleExternalTvMode)
+                        .testTag("arena_tv_mirror_toggle_button")
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    ) {
+                        Text(
+                            text = "Mirror",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = ArcadeAqua,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+
+        ArenaQuickHudBar(
+            settings = settings,
+            mode = state.matchConfig.mode,
+            isTouchMode = state.motion.isTouchFallback,
+            frameNumber = state.currentFrameIndex + 1,
+            totalFrames = activePlayer.frames.size,
+            ballInFrame = state.ballInFrame,
+            practiceRollsCount = state.practiceRollsCount,
+            knockoutRound = state.knockoutRound,
+            aliveCount = state.players.count { !it.isEliminated },
+            activeSpecialLaneName = state.activeSpecialLane?.id,
+            canReplay = canManualReplay,
+            externalTvState = externalTvState,
+            onToggleExternalTvMode = onToggleExternalTvMode,
+            onReplayLastShot = onReplayLastShot,
+            onResetPracticePins = onResetPracticePins,
+            onFlipCamera = onFlipCamera,
+            onToggleTouchMode = onToggleTouchMode,
+            onToggleSound = onToggleSound,
+            onOpenMenu = onOpenMenu,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        ArcadeScoreboardStrip(
+            player = activePlayer,
+            currentFrameIndex = state.currentFrameIndex,
+            compact = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        if (state.matchConfig.mode == GameMode.PRACTICE) {
+            SpareDrillPickerBar(
+                selected = state.selectedSpareDrill,
+                onSelect = onSelectSpareDrill
+            )
+        } else if (state.matchConfig.mode == GameMode.CHALLENGE && state.challengeStatusText != null) {
+            ChallengeProgressPill(
+                text = state.challengeStatusText,
+                completed = state.challengeCompleted
+            )
+        }
+
+        if (state.players.size > 1) {
+            MultiplayerStandingsRow(
+                players = state.players,
+                activeIndex = state.activePlayerIndex
+            )
+        }
+
+        // Dedicated Full-Size Phone Companion Area (Camera Monitor OR Touch Trackpad)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+        ) {
+            if (!state.motion.isTouchFallback) {
+                ArMotionMonitorCard(
+                    hasCameraPermission = hasCameraPermission,
+                    settings = settings,
+                    activeHandedness = activePlayer.handedness,
+                    motion = state.motion,
+                    onPoseDetected = onPoseDetected,
+                    compact = false,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                TouchBowlingControllerPad(
+                    activePlayer = activePlayer,
+                    motion = state.motion,
+                    isRolling = state.matchPhase == MatchPhase.ROLLING,
+                    enabled = isHumanActiveTurn,
+                    onTouchPreview = onTouchPreview,
+                    onTouchRelease = onTouchRelease,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            if (state.matchPhase == MatchPhase.LANE_PREVIEW) {
+                LanePreviewBanner(
+                    laneName = state.activeSpecialLane?.let { "${it.id}: ${it.name}" } ?: "Obstacle Preview",
+                    description = state.activeSpecialLane?.description ?: "Study obstacle timing on TV",
+                    countdownSec = state.lanePreviewCountdownSec,
+                    onSkip = onSkipLanePreview,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(10.dp)
+                )
+            } else if (state.matchPhase == MatchPhase.REPLAYING) {
+                FollowCamReplayBanner(
+                    progress = state.replayProgress,
+                    onSkip = onSkipReplay,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(10.dp)
+                )
+            } else if (activePlayer.isAi && (state.isAiThinking || state.matchPhase == MatchPhase.ACTIVE_TURN)) {
+                AiRollingBanner(
+                    botName = activePlayer.name,
+                    skillLabel = activePlayer.aiSkill.shortLabel,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 12.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TouchBowlingControllerPad(
+    activePlayer: PlayerMatchState,
+    motion: MotionTrackingState,
+    isRolling: Boolean,
+    enabled: Boolean,
+    onTouchPreview: (Float, Float, Float) -> Unit,
+    onTouchRelease: (ThrowImpulse) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var startOffset by remember { mutableStateOf(Offset.Zero) }
+    var currentOffset by remember { mutableStateOf(Offset.Zero) }
+    var dragStartMs by remember { mutableStateOf(0L) }
+    var isDragging by remember { mutableStateOf(false) }
+
+    val maxAim = BowlingPhysicsEngine.BUMPER_RAIL_X * 0.95f
+
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = ArcadeNavy,
+        border = BorderStroke(
+            2.dp,
+            if (enabled) activePlayer.ballTheme.primaryColor else Color.White.copy(alpha = 0.22f)
+        ),
+        modifier = modifier.testTag("arena_tv_touch_controller_pad")
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(enabled) {
+                    if (!enabled) return@pointerInput
+                    detectDragGestures(
+                        onDragStart = { pos ->
+                            isDragging = true
+                            startOffset = pos
+                            currentOffset = pos
+                            dragStartMs = System.currentTimeMillis()
+                            val normX = ((pos.x / size.width.coerceAtLeast(1)) * 2f - 1f).coerceIn(-1f, 1f)
+                            onTouchPreview(normX * maxAim, 0f, 0.15f)
+                        },
+                        onDrag = { change, _ ->
+                            change.consume()
+                            currentOffset = change.position
+                            val dx = currentOffset.x - startOffset.x
+                            val dy = startOffset.y - currentOffset.y // positive when swiping UP
+                            val normX = ((startOffset.x / size.width.coerceAtLeast(1)) * 2f - 1f).coerceIn(-1f, 1f)
+                            val spin = (dx / (size.width.coerceAtLeast(1) * 0.35f)).coerceIn(-1f, 1f)
+                            val charge = (dy / (size.height.coerceAtLeast(1) * 0.45f)).coerceIn(0f, 1f)
+                            onTouchPreview(normX * maxAim, spin, charge)
+                        },
+                        onDragEnd = {
+                            if (isDragging) {
+                                isDragging = false
+                                val dx = currentOffset.x - startOffset.x
+                                val dy = startOffset.y - currentOffset.y
+                                val elapsedSec = ((System.currentTimeMillis() - dragStartMs) / 1000f).coerceIn(0.08f, 1.2f)
+                                if (dy > size.height * 0.10f) {
+                                    val normX = ((startOffset.x / size.width.coerceAtLeast(1)) * 2f - 1f).coerceIn(-1f, 1f)
+                                    val aimMeters = normX * maxAim
+                                    val swipeVelNorm = (dy / size.height.coerceAtLeast(1)) / elapsedSec
+                                    val speedMps = (4.8f + swipeVelNorm * 1.9f).coerceIn(4.5f, 8.8f)
+                                    val launchAngleRad = ((dx / size.width.coerceAtLeast(1)) * 0.18f).coerceIn(-0.14f, 0.14f)
+                                    val spin = (dx / (size.width.coerceAtLeast(1) * 0.32f)).coerceIn(-1f, 1f)
+                                    onTouchRelease(
+                                        ThrowImpulse(
+                                            aimOffsetMeters = aimMeters,
+                                            launchAngleRad = launchAngleRad,
+                                            speedMps = speedMps,
+                                            spinNormalized = spin
+                                        )
+                                    )
+                                } else {
+                                    onTouchPreview(motion.aimOffsetMeters, 0f, 0f)
+                                }
+                            }
+                        },
+                        onDragCancel = {
+                            isDragging = false
+                            onTouchPreview(motion.aimOffsetMeters, 0f, 0f)
+                        }
+                    )
+                }
+        ) {
+            // Subtle tactile trackpad lane guides
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val laneLeft = size.width * 0.12f
+                val laneRight = size.width * 0.88f
+                val laneWidth = laneRight - laneLeft
+
+                for (i in 0..4) {
+                    val x = laneLeft + laneWidth * (i / 4f)
+                    drawLine(
+                        color = Color.White.copy(alpha = if (i == 2) 0.22f else 0.10f),
+                        start = Offset(x, size.height * 0.12f),
+                        end = Offset(x, size.height * 0.88f),
+                        strokeWidth = if (i == 2) 3f else 1.5f,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(16f, 14f))
+                    )
+                }
+
+                // Ball aim indicator at bottom of trackpad
+                val normAim = (motion.aimOffsetMeters / maxAim).coerceIn(-1f, 1f)
+                val ballX = (laneLeft + laneRight) / 2f + normAim * (laneWidth * 0.45f)
+                val ballY = size.height * 0.78f - motion.chargePower * (size.height * 0.18f)
+
+                if (isDragging) {
+                    drawLine(
+                        color = ArcadeAqua.copy(alpha = 0.75f),
+                        start = Offset(ballX, ballY),
+                        end = Offset(
+                            ballX + motion.spinPreview * laneWidth * 0.28f,
+                            size.height * 0.18f
+                        ),
+                        strokeWidth = 6f,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(18f, 12f))
+                    )
+                }
+
+                drawCircle(
+                    color = activePlayer.ballTheme.primaryColor,
+                    radius = 34.dp.toPx(),
+                    center = Offset(ballX, ballY)
+                )
+                drawCircle(
+                    color = activePlayer.ballTheme.highlightColor.copy(alpha = 0.55f),
+                    radius = 12.dp.toPx(),
+                    center = Offset(ballX - 10.dp.toPx(), ballY - 10.dp.toPx())
+                )
+            }
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 16.dp, start = 16.dp, end = 16.dp)
+            ) {
+                Text(
+                    text = when {
+                        isRolling -> "BALL ROLLING ON TV..."
+                        !enabled -> "WAITING FOR TURN"
+                        else -> "SWIPE UP TO BOWL ON TV"
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (isRolling) ArcadeGold else ArcadeAqua,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    text = "Slide left/right to aim • Flick up & curve for hook spin",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.75f)
+                )
+            }
+
+            MotionTelemetryFooter(
+                motion = motion,
+                requireReadyPose = false,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(10.dp)
+            )
+        }
     }
 }

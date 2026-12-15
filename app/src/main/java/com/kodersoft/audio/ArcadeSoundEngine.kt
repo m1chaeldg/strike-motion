@@ -6,7 +6,10 @@ import android.media.AudioTrack
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
@@ -16,52 +19,70 @@ class ArcadeSoundEngine {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val sampleRate = 22050
+    private val pcmCache = ConcurrentHashMap<String, ShortArray>()
 
-    fun playRollRelease() {
-        playAsync(generateRollWhoosh())
-    }
+    @Volatile
+    var sfxVolume: Float = 0.85f
 
-    fun playBumperBoing() {
-        playAsync(generateBoing())
-    }
+    fun playRollRelease() = playCached("roll_whoosh") { generateRollWhoosh() }
+
+    fun playBumperBoing() = playCached("bumper_boing") { generateBoing() }
 
     fun playPinCrash(pinCount: Int) {
-        val intensity = (pinCount.coerceIn(1, 10) / 10f).coerceIn(0.35f, 1.0f)
-        playAsync(generatePinClatter(intensity))
+        val bucket = pinCount.coerceIn(1, 10)
+        val intensity = (bucket / 10f).coerceIn(0.35f, 1.0f)
+        playCached("pin_crash_$bucket") { generatePinClatter(intensity) }
     }
 
-    fun playStrikeFanfare() {
-        playAsync(generateChime(floatArrayOf(523.25f, 659.25f, 783.99f, 1046.5f), noteMs = 95))
+    fun playStrikeFanfare() = playCached("strike_fanfare") {
+        generateChime(floatArrayOf(523.25f, 659.25f, 783.99f, 1046.5f), noteMs = 95)
     }
 
-    fun playSpareChime() {
-        playAsync(generateChime(floatArrayOf(659.25f, 987.77f), noteMs = 110))
+    fun playSpareChime() = playCached("spare_chime") {
+        generateChime(floatArrayOf(659.25f, 987.77f), noteMs = 110)
     }
 
-    fun playGutterWhomp() {
-        playAsync(generateSlide(startFreq = 310f, endFreq = 140f, durationMs = 280))
+    fun playGutterWhomp() = playCached("gutter_whomp") {
+        generateSlide(startFreq = 310f, endFreq = 140f, durationMs = 280)
     }
 
-    fun playReadyLock() {
-        playAsync(generateChime(floatArrayOf(587.33f, 880f), noteMs = 70))
+    fun playReadyLock() = playCached("ready_lock") {
+        generateChime(floatArrayOf(587.33f, 880f), noteMs = 70)
     }
 
     fun playCountdownTick(finalThree: Boolean) {
+        val key = if (finalThree) "tick_high" else "tick_low"
         val freq = if (finalThree) 880f else 523.25f
-        playAsync(generateChime(floatArrayOf(freq), noteMs = 65))
+        playCached(key) { generateChime(floatArrayOf(freq), noteMs = 65) }
     }
 
-    fun playCalibrationSuccess() {
-        playAsync(generateChime(floatArrayOf(523.25f, 659.25f, 1046.5f), noteMs = 85))
+    fun playCalibrationSuccess() = playCached("cal_success") {
+        generateChime(floatArrayOf(523.25f, 659.25f, 1046.5f), noteMs = 85)
     }
 
-    fun playPowerBoost() {
-        playAsync(generateSlide(startFreq = 360f, endFreq = 920f, durationMs = 210))
+    fun playPowerBoost() = playCached("power_boost") {
+        generateSlide(startFreq = 360f, endFreq = 920f, durationMs = 210)
     }
 
-    private fun playAsync(pcm: ShortArray) {
+    fun playCoinEarned() = playCached("coin_earned") {
+        generateChime(floatArrayOf(987.77f, 1318.51f), noteMs = 75)
+    }
+
+    fun playGiftReveal() = playCached("gift_reveal") {
+        generateChime(floatArrayOf(523.25f, 659.25f, 783.99f, 1046.5f, 1318.51f), noteMs = 82)
+    }
+
+    fun release() {
+        scope.cancel()
+        pcmCache.clear()
+    }
+
+    private fun playCached(key: String, generator: () -> ShortArray) {
+        val currentVol = sfxVolume.coerceIn(0f, 1f)
+        if (currentVol <= 0.01f) return
         scope.launch {
             try {
+                val pcm = pcmCache.getOrPut(key) { generator() }
                 val minBuf = AudioTrack.getMinBufferSize(
                     sampleRate,
                     AudioFormat.CHANNEL_OUT_MONO,
@@ -86,12 +107,19 @@ class ArcadeSoundEngine {
                     .setTransferMode(AudioTrack.MODE_STATIC)
                     .build()
 
-                track.write(pcm, 0, pcm.size)
-                track.play()
-                val durationMs = (pcm.size * 1000L) / sampleRate + 60L
-                kotlinx.coroutines.delay(durationMs)
-                track.stop()
-                track.release()
+                try {
+                    track.write(pcm, 0, pcm.size)
+                    track.setVolume(currentVol)
+                    track.play()
+                    val durationMs = (pcm.size * 1000L) / sampleRate + 60L
+                    delay(durationMs)
+                } finally {
+                    try {
+                        track.stop()
+                    } catch (_: Throwable) {
+                    }
+                    track.release()
+                }
             } catch (_: Throwable) {
             }
         }

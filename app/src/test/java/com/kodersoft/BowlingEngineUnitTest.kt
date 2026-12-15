@@ -1,5 +1,6 @@
 package com.kodersoft
 
+import com.kodersoft.audio.ArcadeVoiceAnnouncer
 import com.kodersoft.data.SpecialLaneRepository
 import com.kodersoft.engine.AiBowlerEngine
 import com.kodersoft.engine.BowlingPhysicsEngine
@@ -8,14 +9,17 @@ import com.kodersoft.model.AiSkillLevel
 import com.kodersoft.model.AssistConfig
 import com.kodersoft.model.BallTheme
 import com.kodersoft.model.BodyCalibration
+import com.kodersoft.model.CosmeticCatalog
 import com.kodersoft.model.DifficultyLevel
 import com.kodersoft.model.FrameScore
+import com.kodersoft.model.GameMode
 import com.kodersoft.model.Handedness
 import com.kodersoft.model.JointPoint
 import com.kodersoft.model.LaneObstacle
 import com.kodersoft.model.ObstacleType
 import com.kodersoft.model.PlayerMatchState
 import com.kodersoft.model.PoseSnapshot
+import com.kodersoft.model.RewardCalculator
 import com.kodersoft.model.SpareDrillPreset
 import com.kodersoft.model.ThrowImpulse
 import com.kodersoft.motion.BodyCalibrationProcessor
@@ -504,18 +508,130 @@ class BowlingEngineUnitTest {
         val rng = Random(42)
 
         for (skill in AiSkillLevel.entries) {
-            val impulse = AiBowlerEngine.computeThrow(skill, fullRack, emptyList(), rng)
+            val impulse = AiBowlerEngine.computeThrow(skill, fullRack, emptyList(), random = rng)
             assertTrue("Aim should stay on lane in meters", impulse.aimOffsetMeters in -0.45f..0.45f)
             assertTrue("Speed should stay in [4, 9] m/s", impulse.speedMps in 4.0f..9.0f)
             assertTrue("Spin should stay bounded in [-1, 1]", impulse.spinNormalized in -1f..1f)
         }
 
         val hardCurve = AiBowlerEngine.computeThrow(
-            AiSkillLevel.HARD,
-            fullRack,
-            centerPost,
-            Random(7)
+            skill = AiSkillLevel.HARD,
+            standingPins = fullRack,
+            obstacles = centerPost,
+            elapsedSec = 0f,
+            random = Random(7)
         )
         assertTrue("Hard AI should apply strong hook spin around center obstacle", abs(hardCurve.spinNormalized) >= 0.45f)
+    }
+
+    @Test
+    fun liveTotalScoreCountsUnresolvedStrikesAndSparesForFairKnockoutComparison() {
+        var striker = PlayerMatchState(
+            id = 1,
+            name = "Striker",
+            ballTheme = BallTheme.CORAL_SWIRL,
+            handedness = Handedness.RIGHT,
+            bumpersEnabled = false
+        )
+        striker = BowlingRulesEngine.recordRoll(striker, 0, 10)
+        striker = BowlingRulesEngine.recordRoll(striker, 1, 10)
+        striker = BowlingRulesEngine.recordRoll(striker, 2, 10)
+
+        var openBowler = PlayerMatchState(
+            id = 2,
+            name = "Open",
+            ballTheme = BallTheme.AQUA_WAVE,
+            handedness = Handedness.RIGHT,
+            bumpersEnabled = false
+        )
+        openBowler = BowlingRulesEngine.recordRoll(openBowler, 0, 8)
+        openBowler = BowlingRulesEngine.recordRoll(openBowler, 0, 1)
+        openBowler = BowlingRulesEngine.recordRoll(openBowler, 1, 8)
+        openBowler = BowlingRulesEngine.recordRoll(openBowler, 1, 1)
+        openBowler = BowlingRulesEngine.recordRoll(openBowler, 2, 8)
+        openBowler = BowlingRulesEngine.recordRoll(openBowler, 2, 1)
+
+        // Frame 1 resolved = 30, Frame 2 unresolved = 10, Frame 3 unresolved = 10 -> 50 live score > 27
+        assertEquals(50, striker.totalScore)
+        assertEquals(27, openBowler.totalScore)
+        assertTrue("Striker with turkey must outscore open-frame bowler at round 3", striker.totalScore > openBowler.totalScore)
+    }
+
+    @Test
+    fun aiCompensatesForConveyorDriftWhenThrowing() {
+        val fullRack = BowlingPhysicsEngine.createFreshPinRack()
+        val strongRightConveyor = listOf(
+            LaneObstacle(
+                id = 10,
+                type = ObstacleType.CONVEYOR,
+                x = 0f,
+                z = 8.0f,
+                halfWidth = 0.50f,
+                halfDepth = 1.0f,
+                lateralVel = 1.4f
+            )
+        )
+        val noConveyorAim = AiBowlerEngine.computeThrow(AiSkillLevel.HARD, fullRack, emptyList(), elapsedSec = 0f, random = Random(11)).aimOffsetMeters
+        val withConveyorAim = AiBowlerEngine.computeThrow(AiSkillLevel.HARD, fullRack, strongRightConveyor, elapsedSec = 0f, random = Random(11)).aimOffsetMeters
+        assertTrue("Hard AI should aim further left to counter rightward conveyor drift", withConveyorAim < noConveyorAim)
+    }
+
+    @Test
+    fun rewardCalculatorAwardsCoinsDailyStreakAndGiftTokenRollover() {
+        val summary = RewardCalculator.calculateMatchReward(
+            mode = GameMode.STANDARD,
+            bestHumanScore = 180,
+            strikes = 4,
+            spares = 3,
+            challengeCompleted = false,
+            previousRewardPoints = 60,
+            previousDailyStreak = 2,
+            lastPlayEpochDay = 100L,
+            currentEpochDay = 101L
+        )
+        assertEquals(3, summary.newDailyStreak)
+        assertTrue(summary.isFirstMatchToday)
+        assertTrue("Daily streak bonus must be awarded on first match of day", summary.dailyStreakBonusCoins > 0)
+        assertTrue("Total coins should include base + score + marks + streak", summary.totalCoinsEarned >= 150)
+        assertTrue("Starting at 60 pts with a 180 game + first match must award >=1 Gift Token", summary.giftTokensEarned >= 1)
+        assertTrue("Remainder meter points must stay within 0..99", summary.rewardPointsAfter in 0 until RewardCalculator.POINTS_PER_GIFT_TOKEN)
+    }
+
+    @Test
+    fun mysteryGiftBoardNeverDuplicatesAndUnlocksGrandPrizeAtNineOfNine() {
+        val board = CosmeticCatalog.giftBoards.first()
+        val opened = mutableSetOf<String>()
+        var grandPrizeId: String? = null
+
+        repeat(board.itemIds.size) { idx ->
+            val result = RewardCalculator.pickNextBoardGift(board, opened, Random(idx + 5))
+            assertNotNull("Tile ${idx + 1} must pick an unopened item", result)
+            assertFalse("Board pull must never duplicate an already opened tile", opened.contains(result!!.item.id))
+            opened.add(result.item.id)
+            if (idx < board.itemIds.size - 1) {
+                assertEquals(null, result.grandPrizeUnlocked)
+            } else {
+                grandPrizeId = result.grandPrizeUnlocked?.id
+            }
+        }
+
+        assertEquals(9, opened.size)
+        assertEquals(board.grandPrizeItemId, grandPrizeId)
+        assertEquals(null, RewardCalculator.pickNextBoardGift(board, opened, Random(99)))
+    }
+
+    @Test
+    fun splitLeaveDetectionIdentifiesClassicSplitsAndIgnoresNormalLeaves() {
+        val sevenTen = BowlingPhysicsEngine.createFreshPinRack(SpareDrillPreset.SEVEN_TEN)
+        assertTrue("7-10 must be detected as a split", ArcadeVoiceAnnouncer.isSplitLeave(sevenTen))
+
+        val babySplit = BowlingPhysicsEngine.createFreshPinRack(SpareDrillPreset.BABY_SPLIT)
+        assertTrue("3-10 baby split must be detected as a split", ArcadeVoiceAnnouncer.isSplitLeave(babySplit))
+
+        val singleTen = BowlingPhysicsEngine.createFreshPinRack(SpareDrillPreset.TEN_PIN)
+        assertFalse("Single pin is not a split", ArcadeVoiceAnnouncer.isSplitLeave(singleTen))
+
+        val fullRack = BowlingPhysicsEngine.createFreshPinRack(SpareDrillPreset.FULL_RACK)
+        assertFalse("Full rack with headpin up is not a split", ArcadeVoiceAnnouncer.isSplitLeave(fullRack))
     }
 }

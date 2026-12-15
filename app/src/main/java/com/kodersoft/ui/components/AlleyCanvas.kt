@@ -111,8 +111,9 @@ fun BowlingAlleyCanvas(
     onTouchRelease: (ThrowImpulse) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var dragStartOffset by remember { mutableFloatStateOf(0f) }
-    var dragDeltaX by remember { mutableFloatStateOf(0f) }
+    var launchOriginAimM by remember { mutableFloatStateOf(aimOffsetMeters) }
+    var isFlingingUp by remember { mutableFloatStateOf(0f) }
+    var curveDragX by remember { mutableFloatStateOf(0f) }
     var dragDeltaY by remember { mutableFloatStateOf(0f) }
     var currentAimM by remember { mutableFloatStateOf(aimOffsetMeters) }
 
@@ -122,21 +123,32 @@ fun BowlingAlleyCanvas(
         Modifier.pointerInput(touchControlsEnabled, showAimGuide) {
             detectDragGestures(
                 onDragStart = { start ->
-                    dragStartOffset = (((start.x / size.width) - 0.5f) * 1.15f).coerceIn(-maxAimM, maxAimM)
-                    dragDeltaX = 0f
+                    val startAim = (((start.x / size.width) - 0.5f) * 1.15f).coerceIn(-maxAimM, maxAimM)
+                    launchOriginAimM = startAim
+                    currentAimM = startAim
+                    isFlingingUp = 0f
+                    curveDragX = 0f
                     dragDeltaY = 0f
-                    currentAimM = dragStartOffset
-                    onTouchPreview(currentAimM, 0f, 0.25f)
+                    onTouchPreview(currentAimM, 0f, 0.15f)
                 },
                 onDrag = { change, dragAmount ->
                     change.consume()
-                    dragDeltaX += dragAmount.x
                     dragDeltaY += dragAmount.y
-                    val aim = (((change.position.x / size.width) - 0.5f) * 1.10f).coerceIn(-maxAimM, maxAimM)
-                    val swipeUp = (-dragDeltaY / (size.height * 0.35f)).coerceIn(0f, 1f)
-                    val spin = (dragDeltaX / (size.width * 0.32f)).coerceIn(-1f, 1f)
-                    currentAimM = aim
-                    onTouchPreview(aim, spin, swipeUp)
+                    val upwardDist = -dragDeltaY
+                    if (isFlingingUp < 0.5f && upwardDist < 34f) {
+                        // Horizontal slide adjusts stance offset cleanly without inducing accidental spin
+                        val aim = (((change.position.x / size.width) - 0.5f) * 1.10f).coerceIn(-maxAimM, maxAimM)
+                        currentAimM = aim
+                        launchOriginAimM = aim
+                        onTouchPreview(currentAimM, 0f, (upwardDist / 160f).coerceIn(0f, 0.25f))
+                    } else {
+                        // Once swiping upward, lock launch stance and use horizontal bend strictly for spin & angle
+                        isFlingingUp = 1f
+                        curveDragX += dragAmount.x
+                        val swipeUp = (upwardDist / (size.height * 0.35f)).coerceIn(0f, 1f)
+                        val spin = (curveDragX / (size.width * 0.28f)).coerceIn(-1f, 1f)
+                        onTouchPreview(launchOriginAimM, spin, swipeUp)
+                    }
                 },
                 onDragEnd = {
                     val upwardDist = -dragDeltaY
@@ -145,11 +157,11 @@ fun BowlingAlleyCanvas(
                         val speedMps = (BowlingPhysicsEngine.MIN_SPEED_MPS +
                             speedRatio * (BowlingPhysicsEngine.MAX_SPEED_MPS - BowlingPhysicsEngine.MIN_SPEED_MPS))
                             .coerceIn(BowlingPhysicsEngine.MIN_SPEED_MPS, BowlingPhysicsEngine.MAX_SPEED_MPS)
-                        val spin = (dragDeltaX / (size.width * 0.32f)).coerceIn(-1f, 1f)
-                        val launchAngle = (dragDeltaX / (size.width * 5.2f)).coerceIn(-0.09f, 0.09f)
+                        val spin = (curveDragX / (size.width * 0.28f)).coerceIn(-1f, 1f)
+                        val launchAngle = (curveDragX / (size.width * 5.2f)).coerceIn(-0.09f, 0.09f)
                         onTouchRelease(
                             ThrowImpulse(
-                                aimOffsetMeters = currentAimM,
+                                aimOffsetMeters = launchOriginAimM,
                                 launchAngleRad = launchAngle,
                                 speedMps = speedMps,
                                 spinNormalized = spin
@@ -158,6 +170,9 @@ fun BowlingAlleyCanvas(
                     } else {
                         onTouchPreview(currentAimM, 0f, 0f)
                     }
+                    isFlingingUp = 0f
+                    curveDragX = 0f
+                    dragDeltaY = 0f
                 }
             )
         }

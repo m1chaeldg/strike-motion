@@ -1,7 +1,9 @@
 package com.kodersoft.ui.screens
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -29,16 +31,29 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Brightness6
 import androidx.compose.material.icons.filled.CameraFront
 import androidx.compose.material.icons.filled.CameraRear
+import androidx.compose.material.icons.filled.Cast
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Flip
+import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Logout
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PanTool
+import androidx.compose.material.icons.filled.Radar
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.SurroundSound
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VolumeUp
@@ -74,27 +89,40 @@ import androidx.core.content.ContextCompat
 import com.kodersoft.R
 import com.kodersoft.model.AppSettings
 import com.kodersoft.model.CameraLensOption
+import com.kodersoft.model.CloudAccountState
+import com.kodersoft.model.CloudSyncStatus
+import com.kodersoft.model.ExternalTvState
 import com.kodersoft.model.Handedness
 import com.kodersoft.model.PoseSnapshot
 import com.kodersoft.model.ScreenOrientationOption
+import com.kodersoft.model.ThemeMode
 import com.kodersoft.model.TrackingPhase
 import com.kodersoft.motion.PoseCameraView
 import com.kodersoft.ui.theme.ArcadeAqua
 import com.kodersoft.ui.theme.ArcadeCoral
-import com.kodersoft.ui.theme.ArcadeCream
+import com.kodersoft.ui.theme.ArcadeGold
 import com.kodersoft.ui.theme.ArcadeMint
 import com.kodersoft.ui.theme.ArcadeNavy
-import com.kodersoft.ui.theme.ArcadeSurfaceWarm
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
+    externalTvState: ExternalTvState = ExternalTvState(),
+    cloudAccount: CloudAccountState = CloudAccountState(),
+    onSyncNow: () -> Unit = {},
+    onSignOut: () -> Unit = {},
     onBack: () -> Unit,
     onOpenCalibration: () -> Unit,
     onResetCalibration: () -> Unit,
+    onOpenTutorial: () -> Unit = {},
     onSelectCameraLens: (CameraLensOption) -> Unit,
     onToggleMirror: (Boolean) -> Unit,
     onSelectOrientation: (ScreenOrientationOption) -> Unit,
+    onToggleExternalTvMode: (Boolean) -> Unit = {},
+    onSelectThemeMode: (ThemeMode) -> Unit = {},
     onToggleHandsFree: (Boolean) -> Unit,
     onToggleRequireReadyPose: (Boolean) -> Unit,
     onToggleBackCameraCountdown: (Boolean) -> Unit,
@@ -106,6 +134,13 @@ fun SettingsScreen(
     onSwingSensitivityChange: (Float) -> Unit,
     onSpinSensitivityChange: (Float) -> Unit,
     onToggleSound: (Boolean) -> Unit,
+    onToggleMusic: (Boolean) -> Unit = {},
+    onToggleAmbience: (Boolean) -> Unit = {},
+    onMusicVolumeChange: (Float) -> Unit = {},
+    onSfxVolumeChange: (Float) -> Unit = {},
+    onVoiceVolumeChange: (Float) -> Unit = {},
+    onToggleVoiceAnnouncer: (Boolean) -> Unit = {},
+    onTogglePinDeckRadar: (Boolean) -> Unit = {},
     onToggleHaptics: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
@@ -126,7 +161,11 @@ fun SettingsScreen(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(ArcadeCream, ArcadeSurfaceWarm)))
+            .background(
+                Brush.verticalGradient(
+                    listOf(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.surfaceVariant)
+                )
+            )
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
@@ -141,7 +180,7 @@ fun SettingsScreen(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline)
                 ) {
                     IconButton(
@@ -153,7 +192,7 @@ fun SettingsScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.cd_back),
-                            tint = ArcadeNavy
+                            tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
@@ -162,10 +201,10 @@ fun SettingsScreen(
                     Text(
                         text = stringResource(R.string.settings_title),
                         style = MaterialTheme.typography.headlineMedium,
-                        color = ArcadeNavy
+                        color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "Tune your TV stand camera & living-room motion tracking",
+                        text = "Tune your TV stand camera, theme & living-room tracking",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -199,11 +238,18 @@ fun SettingsScreen(
                     ) {
                         SettingsControlsList(
                             settings = settings,
+                            externalTvState = externalTvState,
+                            cloudAccount = cloudAccount,
+                            onSyncNow = onSyncNow,
+                            onSignOut = onSignOut,
                             onOpenCalibration = onOpenCalibration,
                             onResetCalibration = onResetCalibration,
+                            onOpenTutorial = onOpenTutorial,
                             onSelectCameraLens = onSelectCameraLens,
                             onToggleMirror = onToggleMirror,
                             onSelectOrientation = onSelectOrientation,
+                            onToggleExternalTvMode = onToggleExternalTvMode,
+                            onSelectThemeMode = onSelectThemeMode,
                             onToggleHandsFree = onToggleHandsFree,
                             onToggleRequireReadyPose = onToggleRequireReadyPose,
                             onToggleBackCameraCountdown = onToggleBackCameraCountdown,
@@ -215,6 +261,13 @@ fun SettingsScreen(
                             onSwingSensitivityChange = onSwingSensitivityChange,
                             onSpinSensitivityChange = onSpinSensitivityChange,
                             onToggleSound = onToggleSound,
+                            onToggleMusic = onToggleMusic,
+                            onToggleAmbience = onToggleAmbience,
+                            onMusicVolumeChange = onMusicVolumeChange,
+                            onSfxVolumeChange = onSfxVolumeChange,
+                            onVoiceVolumeChange = onVoiceVolumeChange,
+                            onToggleVoiceAnnouncer = onToggleVoiceAnnouncer,
+                            onTogglePinDeckRadar = onTogglePinDeckRadar,
                             onToggleHaptics = onToggleHaptics
                         )
                     }
@@ -239,11 +292,18 @@ fun SettingsScreen(
                     )
                     SettingsControlsList(
                         settings = settings,
+                        externalTvState = externalTvState,
+                        cloudAccount = cloudAccount,
+                        onSyncNow = onSyncNow,
+                        onSignOut = onSignOut,
                         onOpenCalibration = onOpenCalibration,
                         onResetCalibration = onResetCalibration,
+                        onOpenTutorial = onOpenTutorial,
                         onSelectCameraLens = onSelectCameraLens,
                         onToggleMirror = onToggleMirror,
                         onSelectOrientation = onSelectOrientation,
+                        onToggleExternalTvMode = onToggleExternalTvMode,
+                        onSelectThemeMode = onSelectThemeMode,
                         onToggleHandsFree = onToggleHandsFree,
                         onToggleRequireReadyPose = onToggleRequireReadyPose,
                         onToggleBackCameraCountdown = onToggleBackCameraCountdown,
@@ -255,6 +315,13 @@ fun SettingsScreen(
                         onSwingSensitivityChange = onSwingSensitivityChange,
                         onSpinSensitivityChange = onSpinSensitivityChange,
                         onToggleSound = onToggleSound,
+                        onToggleMusic = onToggleMusic,
+                        onToggleAmbience = onToggleAmbience,
+                        onMusicVolumeChange = onMusicVolumeChange,
+                        onSfxVolumeChange = onSfxVolumeChange,
+                        onVoiceVolumeChange = onVoiceVolumeChange,
+                        onToggleVoiceAnnouncer = onToggleVoiceAnnouncer,
+                        onTogglePinDeckRadar = onTogglePinDeckRadar,
                         onToggleHaptics = onToggleHaptics
                     )
                     Spacer(modifier = Modifier.height(16.dp))
@@ -366,11 +433,18 @@ private fun LiveCameraPreviewPanel(
 @Composable
 private fun SettingsControlsList(
     settings: AppSettings,
+    externalTvState: ExternalTvState,
+    cloudAccount: CloudAccountState,
+    onSyncNow: () -> Unit,
+    onSignOut: () -> Unit,
     onOpenCalibration: () -> Unit,
     onResetCalibration: () -> Unit,
+    onOpenTutorial: () -> Unit,
     onSelectCameraLens: (CameraLensOption) -> Unit,
     onToggleMirror: (Boolean) -> Unit,
     onSelectOrientation: (ScreenOrientationOption) -> Unit,
+    onToggleExternalTvMode: (Boolean) -> Unit,
+    onSelectThemeMode: (ThemeMode) -> Unit,
     onToggleHandsFree: (Boolean) -> Unit,
     onToggleRequireReadyPose: (Boolean) -> Unit,
     onToggleBackCameraCountdown: (Boolean) -> Unit,
@@ -382,9 +456,121 @@ private fun SettingsControlsList(
     onSwingSensitivityChange: (Float) -> Unit,
     onSpinSensitivityChange: (Float) -> Unit,
     onToggleSound: (Boolean) -> Unit,
+    onToggleMusic: (Boolean) -> Unit,
+    onToggleAmbience: (Boolean) -> Unit,
+    onMusicVolumeChange: (Float) -> Unit,
+    onSfxVolumeChange: (Float) -> Unit,
+    onVoiceVolumeChange: (Float) -> Unit,
+    onToggleVoiceAnnouncer: (Boolean) -> Unit,
+    onTogglePinDeckRadar: (Boolean) -> Unit,
     onToggleHaptics: (Boolean) -> Unit
 ) {
-    SettingsCard(title = "Full-Body Calibration", icon = Icons.Filled.AccessibilityNew) {
+    val context = LocalContext.current
+    SettingsCard(
+        title = "Account & Cloud Sync",
+        icon = when (cloudAccount.syncStatus) {
+            CloudSyncStatus.OFFLINE_OR_ERROR -> Icons.Filled.CloudOff
+            CloudSyncStatus.SYNCING -> Icons.Filled.CloudSync
+            else -> Icons.Filled.CloudDone
+        }
+    ) {
+        val lastSyncedLabel = remember(cloudAccount.lastSyncedAtMs) {
+            cloudAccount.lastSyncedAtMs?.let {
+                SimpleDateFormat("MMM d, h:mm a", Locale.getDefault()).format(Date(it))
+            }
+        }
+        Text(
+            text = cloudAccount.displayName.ifBlank { "Signed-In Bowler" },
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontWeight = FontWeight.Bold
+        )
+        if (cloudAccount.email.isNotBlank()) {
+            Text(
+                text = cloudAccount.email,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = when (cloudAccount.syncStatus) {
+                CloudSyncStatus.SYNCING -> "Syncing coins, cosmetics, records & leaderboards..."
+                CloudSyncStatus.SYNCED -> "Status: Cloud Synced${lastSyncedLabel?.let { " • $it" }.orEmpty()}"
+                CloudSyncStatus.OFFLINE_OR_ERROR -> cloudAccount.lastError ?: "Cloud sync paused — check connection and tap Sync Now."
+                CloudSyncStatus.IDLE -> "Connected to Google Cloud Sync"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = if (cloudAccount.syncStatus == CloudSyncStatus.OFFLINE_OR_ERROR) ArcadeCoral else ArcadeMint
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Button(
+                onClick = onSyncNow,
+                enabled = cloudAccount.syncStatus != CloudSyncStatus.SYNCING,
+                colors = ButtonDefaults.buttonColors(containerColor = ArcadeAqua),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .testTag("settings_sync_now_button")
+            ) {
+                Icon(Icons.Filled.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(if (cloudAccount.syncStatus == CloudSyncStatus.SYNCING) "Syncing..." else "Sync Now")
+            }
+            OutlinedButton(
+                onClick = onSignOut,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .height(48.dp)
+                    .testTag("settings_sign_out_button")
+            ) {
+                Icon(Icons.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Sign Out")
+            }
+        }
+    }
+
+    SettingsCard(title = "Appearance & Theme", icon = Icons.Filled.Brightness6) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            ThemeMode.entries.forEach { mode ->
+                val selected = settings.themeMode == mode
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (selected) ArcadeNavy else MaterialTheme.colorScheme.surfaceVariant,
+                    border = BorderStroke(
+                        if (selected) 2.dp else 1.5.dp,
+                        if (selected) ArcadeAqua else MaterialTheme.colorScheme.outline
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { onSelectThemeMode(mode) }
+                        .testTag("settings_theme_${mode.name}")
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = mode.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    SettingsCard(title = "Full-Body Calibration & Guide", icon = Icons.Filled.AccessibilityNew) {
         val cal = settings.calibration
         Text(
             text = if (cal.isCalibrated) {
@@ -393,7 +579,7 @@ private fun SettingsControlsList(
                 "Not calibrated yet — run a quick 2-second stance scan to match throw speed to your height."
             },
             style = MaterialTheme.typography.bodySmall,
-            color = if (cal.isCalibrated) ArcadeNavy else MaterialTheme.colorScheme.onSurfaceVariant
+            color = if (cal.isCalibrated) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(modifier = Modifier.height(10.dp))
         Row(
@@ -423,6 +609,19 @@ private fun SettingsControlsList(
                 }
             }
         }
+        Spacer(modifier = Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = onOpenTutorial,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .testTag("settings_replay_tutorial_button")
+        ) {
+            Icon(Icons.Filled.HelpOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Replay How-to-Play Tutorial")
+        }
     }
 
     SettingsCard(title = "Camera Lens (Below TV vs Standalone)", icon = Icons.Filled.Videocam) {
@@ -434,7 +633,7 @@ private fun SettingsControlsList(
                 val selected = settings.cameraLens == option
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = if (selected) ArcadeNavy else ArcadeCream,
+                    color = if (selected) ArcadeNavy else MaterialTheme.colorScheme.surfaceVariant,
                     border = BorderStroke(
                         width = if (selected) 2.dp else 1.5.dp,
                         color = if (selected) ArcadeAqua else MaterialTheme.colorScheme.outline
@@ -449,14 +648,14 @@ private fun SettingsControlsList(
                         Icon(
                             imageVector = if (option == CameraLensOption.BACK) Icons.Filled.CameraRear else Icons.Filled.CameraFront,
                             contentDescription = null,
-                            tint = if (selected) ArcadeAqua else ArcadeNavy,
+                            tint = if (selected) ArcadeAqua else MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(24.dp)
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = option.label,
                             style = MaterialTheme.typography.titleSmall,
-                            color = if (selected) Color.White else ArcadeNavy,
+                            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
@@ -470,7 +669,83 @@ private fun SettingsControlsList(
         }
     }
 
-    SettingsCard(title = "TV Cast & Screen Orientation", icon = Icons.Filled.ScreenRotation) {
+    SettingsCard(title = "Dedicated External TV & Orientation", icon = Icons.Filled.Tv) {
+        val connectedDisplay = externalTvState.availableDisplays.firstOrNull()
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = if (externalTvState.isExternalDisplayConnected) {
+                ArcadeMint.copy(alpha = 0.14f)
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant
+            },
+            border = BorderStroke(
+                1.dp,
+                if (externalTvState.isExternalDisplayConnected) ArcadeMint else MaterialTheme.colorScheme.outlineVariant
+            ),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(12.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Tv,
+                    contentDescription = null,
+                    tint = if (externalTvState.isExternalDisplayConnected) ArcadeMint else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (connectedDisplay != null) {
+                            "TV Connected: ${connectedDisplay.name}"
+                        } else {
+                            "No External TV Display Detected"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = if (connectedDisplay != null) {
+                            "${connectedDisplay.width}×${connectedDisplay.height} @ ${connectedDisplay.refreshRate.toInt()}Hz • ${if (externalTvState.isTvModeActive) "Second-Screen Active" else "Mirroring"}"
+                        } else {
+                            "Connect via USB-C HDMI or Wireless Cast to show clean full-alley broadcast on TV while keeping camera & controls on phone."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        SettingToggleRow(
+            icon = Icons.Filled.Cast,
+            title = "Dedicated External TV Second-Screen",
+            subtitle = "Sends clean full-alley view & scoreboard to TV while turning phone into camera setup & touch controller",
+            checked = settings.externalTvModeEnabled,
+            onCheckedChange = onToggleExternalTvMode,
+            tag = "settings_external_tv_switch"
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        OutlinedButton(
+            onClick = {
+                val castIntent = Intent(Settings.ACTION_CAST_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                val fallbackIntent = Intent(Settings.ACTION_DISPLAY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { context.startActivity(castIntent) }
+                    .onFailure { runCatching { context.startActivity(fallbackIntent) } }
+            },
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .testTag("settings_open_cast_button")
+        ) {
+            Icon(Icons.Filled.Cast, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Connect TV (Cast / Display Settings)")
+        }
+        Spacer(modifier = Modifier.height(12.dp))
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth()
@@ -479,7 +754,7 @@ private fun SettingsControlsList(
                 val selected = settings.screenOrientation == option
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = if (selected) ArcadeCoral else ArcadeCream,
+                    color = if (selected) ArcadeCoral else MaterialTheme.colorScheme.surfaceVariant,
                     border = BorderStroke(
                         1.5.dp,
                         if (selected) ArcadeCoral else MaterialTheme.colorScheme.outline
@@ -495,7 +770,7 @@ private fun SettingsControlsList(
                         Text(
                             text = option.label,
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (selected) Color.White else ArcadeNavy,
+                            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
                             maxLines = 1
                         )
                     }
@@ -582,7 +857,7 @@ private fun SettingsControlsList(
         Text(
             text = "Jitter Dead Zone (${(settings.deadZoneRatio * 100).toInt()}%)",
             style = MaterialTheme.typography.titleSmall,
-            color = ArcadeNavy
+            color = MaterialTheme.colorScheme.onSurface
         )
         Text(
             text = "Ignores tiny standing wobble on aim and wrist spin (15% recommended)",
@@ -603,7 +878,7 @@ private fun SettingsControlsList(
         Text(
             text = "Arm Swing Power Sensitivity (${String.format("%.1fx", settings.swingSensitivity)})",
             style = MaterialTheme.typography.titleSmall,
-            color = ArcadeNavy
+            color = MaterialTheme.colorScheme.onSurface
         )
         Text(
             text = "Higher makes throws easier for kids, seated play, or further TV distance",
@@ -624,7 +899,7 @@ private fun SettingsControlsList(
         Text(
             text = "Wrist Hook Spin Sensitivity (${String.format("%.1fx", settings.spinSensitivity)})",
             style = MaterialTheme.typography.titleSmall,
-            color = ArcadeNavy
+            color = MaterialTheme.colorScheme.onSurface
         )
         Slider(
             value = settings.spinSensitivity,
@@ -638,7 +913,34 @@ private fun SettingsControlsList(
         )
     }
 
-    SettingsCard(title = "Arcade Audio & Haptics", icon = Icons.Filled.VolumeUp) {
+    SettingsCard(title = "Arcade Audio, Mixer & Haptics", icon = Icons.Filled.VolumeUp) {
+        SettingToggleRow(
+            icon = Icons.Filled.MusicNote,
+            title = "Arcade Background Music",
+            subtitle = "Upbeat bowling lounge groove that ducks automatically during callouts",
+            checked = settings.musicEnabled,
+            onCheckedChange = onToggleMusic,
+            tag = "settings_music_switch"
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        VolumeSliderRow(
+            label = "Music Volume",
+            value = settings.musicVolume,
+            enabled = settings.musicEnabled,
+            accentColor = ArcadeGold,
+            onValueChange = onMusicVolumeChange,
+            tag = "settings_music_volume_slider"
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        SettingToggleRow(
+            icon = Icons.Filled.SurroundSound,
+            title = "Lane Ambience & Ball-Rolling Audio",
+            subtitle = "Continuous alley room warmth and speed-reactive ball roll sound on wood",
+            checked = settings.ambienceEnabled,
+            onCheckedChange = onToggleAmbience,
+            tag = "settings_ambience_switch"
+        )
+        Spacer(modifier = Modifier.height(10.dp))
         SettingToggleRow(
             icon = Icons.Filled.VolumeUp,
             title = "Arcade Sound Effects",
@@ -646,6 +948,42 @@ private fun SettingsControlsList(
             checked = settings.soundEnabled,
             onCheckedChange = onToggleSound,
             tag = "settings_sound_switch"
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        VolumeSliderRow(
+            label = "SFX & Ambience Volume",
+            value = settings.sfxVolume,
+            enabled = settings.soundEnabled,
+            accentColor = ArcadeCoral,
+            onValueChange = onSfxVolumeChange,
+            tag = "settings_sfx_volume_slider"
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        SettingToggleRow(
+            icon = Icons.Filled.RecordVoiceOver,
+            title = "Voice Announcer Callouts",
+            subtitle = "On-device sports announcer calls Strikes, Turkeys, Spares & Splits",
+            checked = settings.voiceAnnouncerEnabled,
+            onCheckedChange = onToggleVoiceAnnouncer,
+            tag = "settings_voice_announcer_switch"
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        VolumeSliderRow(
+            label = "Voice Volume",
+            value = settings.voiceVolume,
+            enabled = settings.voiceAnnouncerEnabled,
+            accentColor = ArcadeAqua,
+            onValueChange = onVoiceVolumeChange,
+            tag = "settings_voice_volume_slider"
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        SettingToggleRow(
+            icon = Icons.Filled.Radar,
+            title = "Live Pin-Deck Radar HUD",
+            subtitle = "Top-down standing pin diagram with split alerts & spare target guide",
+            checked = settings.pinDeckRadarEnabled,
+            onCheckedChange = onTogglePinDeckRadar,
+            tag = "settings_pin_radar_switch"
         )
         Spacer(modifier = Modifier.height(10.dp))
         SettingToggleRow(
@@ -660,6 +998,47 @@ private fun SettingsControlsList(
 }
 
 @Composable
+private fun VolumeSliderRow(
+    label: String,
+    value: Float,
+    enabled: Boolean,
+    accentColor: Color,
+    onValueChange: (Float) -> Unit,
+    tag: String
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = "${(value * 100).toInt()}%",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = if (enabled) accentColor else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            enabled = enabled,
+            valueRange = 0f..1f,
+            colors = SliderDefaults.colors(
+                thumbColor = accentColor,
+                activeTrackColor = accentColor
+            ),
+            modifier = Modifier.testTag(tag)
+        )
+    }
+}
+
+@Composable
 private fun SettingsCard(
     title: String,
     icon: ImageVector,
@@ -667,7 +1046,7 @@ private fun SettingsCard(
 ) {
     Surface(
         shape = RoundedCornerShape(22.dp),
-        color = Color.White,
+        color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
         shadowElevation = 2.dp,
         modifier = Modifier.fillMaxWidth()
@@ -686,7 +1065,7 @@ private fun SettingsCard(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = ArcadeNavy
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
             Spacer(modifier = Modifier.height(12.dp))
@@ -724,7 +1103,7 @@ private fun SettingToggleRow(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
-                    color = ArcadeNavy
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = subtitle,

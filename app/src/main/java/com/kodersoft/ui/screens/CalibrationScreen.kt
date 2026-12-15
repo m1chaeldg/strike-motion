@@ -139,7 +139,11 @@ fun CalibrationScreen(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(ArcadeCream, ArcadeSurfaceWarm)))
+            .background(
+                Brush.verticalGradient(
+                    listOf(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.surfaceVariant)
+                )
+            )
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
@@ -161,7 +165,7 @@ fun CalibrationScreen(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.surface,
                         border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline)
                     ) {
                         IconButton(
@@ -173,7 +177,7 @@ fun CalibrationScreen(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = stringResource(R.string.cd_back),
-                                tint = ArcadeNavy
+                                tint = MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }
@@ -181,7 +185,7 @@ fun CalibrationScreen(
                         Text(
                             text = stringResource(R.string.calibration_title),
                             style = MaterialTheme.typography.headlineSmall,
-                            color = ArcadeNavy
+                            color = MaterialTheme.colorScheme.onBackground
                         )
                         Text(
                             text = "Records your height scale, stance & dominant arm",
@@ -537,7 +541,7 @@ private fun CalibrationControlColumn(
     // Checklist card
     Surface(
         shape = RoundedCornerShape(22.dp),
-        color = Color.White,
+        color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -553,7 +557,7 @@ private fun CalibrationControlColumn(
                 Text(
                     text = "Full-Body Visibility Check",
                     style = MaterialTheme.typography.titleMedium,
-                    color = ArcadeNavy
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
 
@@ -572,7 +576,7 @@ private fun CalibrationControlColumn(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(44.dp)
+                        .height(48.dp)
                         .testTag("calibration_upper_body_toggle")
                 ) {
                     Text(
@@ -587,7 +591,7 @@ private fun CalibrationControlColumn(
     // Dominant hand selector
     Surface(
         shape = RoundedCornerShape(22.dp),
-        color = Color.White,
+        color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -598,7 +602,7 @@ private fun CalibrationControlColumn(
             Text(
                 text = "Dominant Throwing Hand",
                 style = MaterialTheme.typography.titleMedium,
-                color = ArcadeNavy
+                color = MaterialTheme.colorScheme.onSurface
             )
             Text(
                 text = "Tap below or raise your throwing hand above your shoulder",
@@ -613,7 +617,7 @@ private fun CalibrationControlColumn(
                     val selected = status.detectedHand == hand
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = if (selected) ArcadeNavy else ArcadeCream,
+                        color = if (selected) ArcadeNavy else MaterialTheme.colorScheme.surfaceVariant,
                         border = BorderStroke(
                             if (selected) 2.dp else 1.5.dp,
                             if (selected) ArcadeAqua else MaterialTheme.colorScheme.outline
@@ -629,7 +633,7 @@ private fun CalibrationControlColumn(
                             Text(
                                 text = hand.label,
                                 style = MaterialTheme.typography.titleSmall,
-                                color = if (selected) Color.White else ArcadeNavy,
+                                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -652,13 +656,13 @@ private fun CalibrationControlColumn(
                 Text(
                     text = "Saved Calibration Profile",
                     style = MaterialTheme.typography.titleSmall,
-                    color = ArcadeNavy,
+                    color = MaterialTheme.colorScheme.onBackground,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = "Height Scale ${(cal.bodyHeightNorm * 100).toInt()}% • ${cal.dominantHand.label} • ${if (cal.fullBodyCaptured) "Full-Body" else "Upper-Body"}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = ArcadeNavy.copy(alpha = 0.85f)
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f)
                 )
             }
         }
@@ -717,7 +721,7 @@ private fun ChecklistItemRow(label: String, checked: Boolean) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
-            color = if (checked) ArcadeNavy else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (checked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal
         )
     }

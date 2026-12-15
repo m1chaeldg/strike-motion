@@ -95,12 +95,12 @@ object BowlingRulesEngine {
             else -> player.consecutiveMarks // First non-strike ball still has a chance for spare
         }
 
-        val bestDisplayTotal = updatedFrames.mapNotNull { it.cumulativeScore }.lastOrNull()
-            ?: (runningTotal + currentUnresolvedPins(updatedFrames))
+        val resolvedTotal = updatedFrames.mapNotNull { it.cumulativeScore }.lastOrNull() ?: 0
+        val liveTotalScore = resolvedTotal + currentUnresolvedPins(updatedFrames)
 
         return player.copy(
             frames = updatedFrames,
-            totalScore = updatedFrames.mapNotNull { it.cumulativeScore }.lastOrNull() ?: bestDisplayTotal,
+            totalScore = liveTotalScore,
             strikes = totalStrikes,
             spares = totalSpares,
             consecutiveStrikes = nextStrikeStreak,

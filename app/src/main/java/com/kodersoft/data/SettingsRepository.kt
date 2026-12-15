@@ -6,13 +6,16 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.kodersoft.model.AppSettings
 import com.kodersoft.model.BodyCalibration
+import com.kodersoft.model.BowlerLoadout
 import com.kodersoft.model.CameraLensOption
 import com.kodersoft.model.Handedness
 import com.kodersoft.model.ScreenOrientationOption
+import com.kodersoft.model.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -37,7 +40,18 @@ class SettingsRepository(private val context: Context) {
         val SWING_SENSITIVITY = floatPreferencesKey("swing_sensitivity")
         val SPIN_SENSITIVITY = floatPreferencesKey("spin_sensitivity")
         val SOUND_ENABLED = booleanPreferencesKey("sound_enabled")
+        val MUSIC_ENABLED = booleanPreferencesKey("music_enabled")
+        val AMBIENCE_ENABLED = booleanPreferencesKey("ambience_enabled")
+        val MUSIC_VOLUME = floatPreferencesKey("music_volume")
+        val SFX_VOLUME = floatPreferencesKey("sfx_volume")
+        val VOICE_VOLUME = floatPreferencesKey("voice_volume")
         val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
+        val VOICE_ANNOUNCER_ENABLED = booleanPreferencesKey("voice_announcer_enabled")
+        val PIN_DECK_RADAR_ENABLED = booleanPreferencesKey("pin_deck_radar_enabled")
+        val EXTERNAL_TV_MODE_ENABLED = booleanPreferencesKey("external_tv_mode_enabled")
+        val LAST_PLAYER_COUNT = intPreferencesKey("last_player_count")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val TUTORIAL_COMPLETED = booleanPreferencesKey("tutorial_completed")
         val SELECTED_LANE_THEME = stringPreferencesKey("selected_lane_theme")
         val SELECTED_PIN_THEME = stringPreferencesKey("selected_pin_theme")
 
@@ -47,6 +61,13 @@ class SettingsRepository(private val context: Context) {
         val CAL_STANDING_HIP_Y = floatPreferencesKey("cal_standing_hip_y")
         val CAL_DOMINANT_HAND = stringPreferencesKey("cal_dominant_hand")
         val CAL_FULL_BODY = booleanPreferencesKey("cal_full_body")
+
+        val LOADOUT_HAT = stringPreferencesKey("loadout_hat")
+        val LOADOUT_COSTUME = stringPreferencesKey("loadout_costume")
+        val LOADOUT_EYEWEAR = stringPreferencesKey("loadout_eyewear")
+        val LOADOUT_TITLE = stringPreferencesKey("loadout_title")
+        val LOADOUT_SKIN_TONE = intPreferencesKey("loadout_skin_tone")
+        val LOADOUT_HAIR_COLOR = intPreferencesKey("loadout_hair_color")
     }
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
@@ -80,7 +101,19 @@ class SettingsRepository(private val context: Context) {
             swingSensitivity = prefs[Keys.SWING_SENSITIVITY] ?: 1.0f,
             spinSensitivity = prefs[Keys.SPIN_SENSITIVITY] ?: 1.0f,
             soundEnabled = prefs[Keys.SOUND_ENABLED] ?: true,
+            musicEnabled = prefs[Keys.MUSIC_ENABLED] ?: true,
+            ambienceEnabled = prefs[Keys.AMBIENCE_ENABLED] ?: true,
+            musicVolume = (prefs[Keys.MUSIC_VOLUME] ?: 0.65f).coerceIn(0f, 1f),
+            sfxVolume = (prefs[Keys.SFX_VOLUME] ?: 0.85f).coerceIn(0f, 1f),
+            voiceVolume = (prefs[Keys.VOICE_VOLUME] ?: 0.90f).coerceIn(0f, 1f),
             hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
+            voiceAnnouncerEnabled = prefs[Keys.VOICE_ANNOUNCER_ENABLED] ?: true,
+            pinDeckRadarEnabled = prefs[Keys.PIN_DECK_RADAR_ENABLED] ?: true,
+            externalTvModeEnabled = prefs[Keys.EXTERNAL_TV_MODE_ENABLED] ?: true,
+            themeMode = prefs[Keys.THEME_MODE]?.let { name ->
+                ThemeMode.entries.firstOrNull { it.name == name }
+            } ?: ThemeMode.SYSTEM,
+            tutorialCompleted = prefs[Keys.TUTORIAL_COMPLETED] ?: false,
             selectedLaneTheme = prefs[Keys.SELECTED_LANE_THEME]?.let { name ->
                 com.kodersoft.model.LaneTheme.entries.firstOrNull { it.name == name }
             } ?: com.kodersoft.model.LaneTheme.SUNLIT_MAPLE,
@@ -88,6 +121,21 @@ class SettingsRepository(private val context: Context) {
                 com.kodersoft.model.PinSetTheme.entries.firstOrNull { it.name == name }
             } ?: com.kodersoft.model.PinSetTheme.CLASSIC_RED,
             calibration = calibration
+        )
+    }
+
+    val lastPlayerCountFlow: Flow<Int> = context.settingsDataStore.data.map { prefs ->
+        (prefs[Keys.LAST_PLAYER_COUNT] ?: 2).coerceIn(1, 6)
+    }
+
+    val bowlerLoadoutFlow: Flow<BowlerLoadout> = context.settingsDataStore.data.map { prefs ->
+        BowlerLoadout(
+            hatId = prefs[Keys.LOADOUT_HAT] ?: "hat_none",
+            costumeId = prefs[Keys.LOADOUT_COSTUME] ?: "costume_classic_polo",
+            eyewearId = prefs[Keys.LOADOUT_EYEWEAR] ?: "eye_none",
+            titleId = prefs[Keys.LOADOUT_TITLE] ?: "title_rookie",
+            skinToneIndex = (prefs[Keys.LOADOUT_SKIN_TONE] ?: 1).coerceIn(0, 4),
+            hairColorIndex = (prefs[Keys.LOADOUT_HAIR_COLOR] ?: 0).coerceIn(0, 5)
         )
     }
 
@@ -147,8 +195,52 @@ class SettingsRepository(private val context: Context) {
         context.settingsDataStore.edit { it[Keys.SOUND_ENABLED] = enabled }
     }
 
+    suspend fun setMusicEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { it[Keys.MUSIC_ENABLED] = enabled }
+    }
+
+    suspend fun setAmbienceEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { it[Keys.AMBIENCE_ENABLED] = enabled }
+    }
+
+    suspend fun setMusicVolume(volume: Float) {
+        context.settingsDataStore.edit { it[Keys.MUSIC_VOLUME] = volume.coerceIn(0f, 1f) }
+    }
+
+    suspend fun setSfxVolume(volume: Float) {
+        context.settingsDataStore.edit { it[Keys.SFX_VOLUME] = volume.coerceIn(0f, 1f) }
+    }
+
+    suspend fun setVoiceVolume(volume: Float) {
+        context.settingsDataStore.edit { it[Keys.VOICE_VOLUME] = volume.coerceIn(0f, 1f) }
+    }
+
     suspend fun setHapticsEnabled(enabled: Boolean) {
         context.settingsDataStore.edit { it[Keys.HAPTICS_ENABLED] = enabled }
+    }
+
+    suspend fun setVoiceAnnouncerEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { it[Keys.VOICE_ANNOUNCER_ENABLED] = enabled }
+    }
+
+    suspend fun setPinDeckRadarEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { it[Keys.PIN_DECK_RADAR_ENABLED] = enabled }
+    }
+
+    suspend fun setExternalTvModeEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { it[Keys.EXTERNAL_TV_MODE_ENABLED] = enabled }
+    }
+
+    suspend fun setLastPlayerCount(count: Int) {
+        context.settingsDataStore.edit { it[Keys.LAST_PLAYER_COUNT] = count.coerceIn(1, 6) }
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        context.settingsDataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    suspend fun setTutorialCompleted(completed: Boolean) {
+        context.settingsDataStore.edit { it[Keys.TUTORIAL_COMPLETED] = completed }
     }
 
     suspend fun setSelectedLaneTheme(theme: com.kodersoft.model.LaneTheme) {
@@ -157,6 +249,17 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setSelectedPinSetTheme(theme: com.kodersoft.model.PinSetTheme) {
         context.settingsDataStore.edit { it[Keys.SELECTED_PIN_THEME] = theme.name }
+    }
+
+    suspend fun saveBowlerLoadout(loadout: BowlerLoadout) {
+        context.settingsDataStore.edit {
+            it[Keys.LOADOUT_HAT] = loadout.hatId
+            it[Keys.LOADOUT_COSTUME] = loadout.costumeId
+            it[Keys.LOADOUT_EYEWEAR] = loadout.eyewearId
+            it[Keys.LOADOUT_TITLE] = loadout.titleId
+            it[Keys.LOADOUT_SKIN_TONE] = loadout.skinToneIndex
+            it[Keys.LOADOUT_HAIR_COLOR] = loadout.hairColorIndex
+        }
     }
 
     suspend fun saveCalibration(calibration: BodyCalibration) {

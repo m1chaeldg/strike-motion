@@ -437,6 +437,5 @@ data class MatchConfig(
 
 data class ProgressionSummary(
     val totalStars: Int = 0,
-    val unlockedAchievementIds: Set<String> = emptySet(),
-    val newlyUnlockedBanner: String? = null
+    val unlockedAchievementIds: Set<String> = emptySet()
 )

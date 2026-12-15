@@ -5,23 +5,59 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.kodersoft.auth.authStateFlow
+import com.kodersoft.auth.signOutGoogle
+import com.kodersoft.data.BowlingDatabase
+import com.kodersoft.data.CloudSyncRepository
+import com.kodersoft.data.ScoreRepository
+import com.kodersoft.data.SettingsRepository
+import com.kodersoft.model.ExternalTvState
 import com.kodersoft.model.ScreenOrientationOption
+import com.kodersoft.model.ThemeMode
+import com.kodersoft.tv.ExternalTvDisplayManager
+import com.kodersoft.ui.screens.AuthScreen
 import com.kodersoft.ui.screens.BowlingArenaScreen
 import com.kodersoft.ui.screens.CalibrationScreen
 import com.kodersoft.ui.screens.HallOfFameScreen
 import com.kodersoft.ui.screens.HomeScreen
 import com.kodersoft.ui.screens.MatchSetupScreen
+import com.kodersoft.ui.screens.MotionTutorialScreen
+import com.kodersoft.ui.screens.ProShopScreen
 import com.kodersoft.ui.screens.SettingsScreen
 import com.kodersoft.ui.theme.StrikeMotionTheme
+import com.kodersoft.util.ScorecardSharer
+import com.kodersoft.viewmodel.CloudSyncViewModel
 import com.kodersoft.viewmodel.StrikeMotionViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
 
 private const val ROUTE_HOME = "home"
 private const val ROUTE_SETUP = "setup"
@@ -29,36 +65,135 @@ private const val ROUTE_ARENA = "arena"
 private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_CALIBRATION = "calibration"
 private const val ROUTE_HALL_OF_FAME = "hall_of_fame"
+private const val ROUTE_PRO_SHOP = "pro_shop"
+private const val ROUTE_TUTORIAL = "tutorial"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            StrikeMotionTheme {
-                StrikeMotionApp(
-                    onApplyOrientation = { option ->
-                        requestedOrientation = when (option) {
-                            ScreenOrientationOption.AUTO -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                            ScreenOrientationOption.LANDSCAPE_TV -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                            ScreenOrientationOption.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                        }
+            StrikeMotionAuthGate(
+                onApplyOrientation = { option ->
+                    requestedOrientation = when (option) {
+                        ScreenOrientationOption.AUTO -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                        ScreenOrientationOption.LANDSCAPE_TV -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                        ScreenOrientationOption.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                     }
-                )
-            }
+                }
+            )
         }
+    }
+}
+
+@Composable
+fun StrikeMotionAuthGate(
+    onApplyOrientation: (ScreenOrientationOption) -> Unit,
+    auth: FirebaseAuth = Firebase.auth
+) {
+    val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
+    val user = currentUser
+
+    if (user == null) {
+        StrikeMotionTheme(darkTheme = isSystemInDarkTheme()) {
+            AuthScreen(
+                onAuthSuccess = {
+                    // AuthStateListener updates currentUser reactively
+                }
+            )
+        }
+    } else {
+        val uid = user.uid
+        key(uid) {
+            val gameViewModel: StrikeMotionViewModel = viewModel(key = "game_$uid")
+            val cloudViewModel: CloudSyncViewModel = viewModel(
+                key = "cloud_$uid",
+                factory = viewModelFactory {
+                    initializer {
+                        val app = checkNotNull(this[APPLICATION_KEY]) {
+                            "APPLICATION_KEY missing from CreationExtras"
+                        }
+                        val databaseId = app.getString(R.string.firestore_database_id)
+                        val db = FirebaseFirestore.getInstance(databaseId)
+                        CloudSyncViewModel(
+                            cloudRepository = CloudSyncRepository(db),
+                            scoreRepository = ScoreRepository(BowlingDatabase.getInstance(app).bowlingDao()),
+                            settingsRepository = SettingsRepository(app),
+                            currentUserId = uid,
+                            initialDisplayName = user.displayName.orEmpty().ifBlank { "Bowler" },
+                            initialEmail = user.email.orEmpty()
+                        )
+                    }
+                }
+            )
+
+            LaunchedEffect(uid, user.displayName) {
+                user.displayName?.takeIf { it.isNotBlank() }?.let {
+                    gameViewModel.seedDefaultPlayerName(it)
+                }
+            }
+
+            StrikeMotionRoot(
+                onApplyOrientation = onApplyOrientation,
+                viewModel = gameViewModel,
+                cloudViewModel = cloudViewModel,
+                currentUserId = uid
+            )
+        }
+    }
+}
+
+@Composable
+fun StrikeMotionRoot(
+    onApplyOrientation: (ScreenOrientationOption) -> Unit,
+    viewModel: StrikeMotionViewModel,
+    cloudViewModel: CloudSyncViewModel,
+    currentUserId: String
+) {
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val useDarkTheme = when (settings.themeMode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
+
+    StrikeMotionTheme(darkTheme = useDarkTheme) {
+        StrikeMotionApp(
+            onApplyOrientation = onApplyOrientation,
+            viewModel = viewModel,
+            cloudViewModel = cloudViewModel,
+            currentUserId = currentUserId
+        )
     }
 }
 
 @Composable
 fun StrikeMotionApp(
     onApplyOrientation: (ScreenOrientationOption) -> Unit,
-    viewModel: StrikeMotionViewModel = viewModel()
+    viewModel: StrikeMotionViewModel,
+    cloudViewModel: CloudSyncViewModel,
+    currentUserId: String
 ) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val activity = context as? ComponentActivity
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+
     val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val isInArena = backStackEntry?.destination?.route == ROUTE_ARENA
+    val isInArenaFlow = remember { MutableStateFlow(false) }
+
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val shouldShowFirstRunTutorial by viewModel.shouldShowFirstRunTutorial.collectAsStateWithLifecycle()
     val careerStats by viewModel.careerStats.collectAsStateWithLifecycle()
     val progression by viewModel.progression.collectAsStateWithLifecycle()
+    val wallet by viewModel.wallet.collectAsStateWithLifecycle()
+    val bowlerLoadout by viewModel.bowlerLoadout.collectAsStateWithLifecycle()
+    val savedProfiles by viewModel.savedBowlerProfiles.collectAsStateWithLifecycle()
+    val selectedScorecard by viewModel.selectedScorecard.collectAsStateWithLifecycle()
+    val lastGiftReveal by viewModel.lastGiftReveal.collectAsStateWithLifecycle()
     val matchConfig by viewModel.matchConfig.collectAsStateWithLifecycle()
     val topScores by viewModel.topScores.collectAsStateWithLifecycle()
     val recentMatches by viewModel.recentMatches.collectAsStateWithLifecycle()
@@ -66,8 +201,71 @@ fun StrikeMotionApp(
     val gameState by viewModel.gameState.collectAsStateWithLifecycle()
     val obstacleAnimPhase by viewModel.obstacleAnimPhase.collectAsStateWithLifecycle()
 
+    val cloudAccount by cloudViewModel.accountState.collectAsStateWithLifecycle()
+    val globalLeaderboardState by cloudViewModel.globalLeaderboard.collectAsStateWithLifecycle()
+
+    val externalTvManager = remember(activity, viewModel) {
+        activity?.let { act ->
+            ExternalTvDisplayManager(
+                activity = act,
+                gameStateFlow = viewModel.gameState,
+                settingsFlow = viewModel.settings,
+                obstacleAnimPhaseFlow = viewModel.obstacleAnimPhase,
+                isInArenaFlow = isInArenaFlow,
+                savedProfilesFlow = viewModel.savedBowlerProfiles,
+                careerStatsFlow = viewModel.careerStats
+            )
+        }
+    }
+    val externalTvState by (externalTvManager?.tvState ?: remember { MutableStateFlow(ExternalTvState()) })
+        .collectAsStateWithLifecycle()
+
+    var hasAutoShownTutorial by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(isInArena) {
+        isInArenaFlow.value = isInArena
+        viewModel.setInArena(isInArena)
+    }
+
+    LaunchedEffect(externalTvManager, settings.externalTvModeEnabled) {
+        externalTvManager?.setExternalTvEnabled(settings.externalTvModeEnabled)
+    }
+
+    DisposableEffect(lifecycleOwner, externalTvManager, viewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> externalTvManager?.start()
+                Lifecycle.Event.ON_RESUME -> viewModel.setAppForeground(true)
+                Lifecycle.Event.ON_PAUSE -> viewModel.setAppForeground(false)
+                Lifecycle.Event.ON_STOP -> externalTvManager?.stop()
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            externalTvManager?.start()
+        }
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            viewModel.setAppForeground(true)
+        }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            viewModel.setAppForeground(false)
+            externalTvManager?.release()
+        }
+    }
+
     LaunchedEffect(settings.screenOrientation) {
         onApplyOrientation(settings.screenOrientation)
+    }
+
+    LaunchedEffect(shouldShowFirstRunTutorial) {
+        if (shouldShowFirstRunTutorial && !hasAutoShownTutorial) {
+            hasAutoShownTutorial = true
+            navController.navigate(ROUTE_TUTORIAL) {
+                launchSingleTop = true
+            }
+        }
     }
 
     NavHost(
@@ -79,10 +277,56 @@ fun StrikeMotionApp(
                 settings = settings,
                 careerStats = careerStats,
                 totalStars = progression.totalStars,
+                wallet = wallet,
+                bowlerLoadout = bowlerLoadout,
+                cloudAccount = cloudAccount,
                 onPlayMatch = { navController.navigate(ROUTE_SETUP) },
+                onOpenProShop = { navController.navigate(ROUTE_PRO_SHOP) },
                 onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
                 onOpenHallOfFame = { navController.navigate(ROUTE_HALL_OF_FAME) },
+                onOpenTutorial = { navController.navigate(ROUTE_TUTORIAL) },
                 onQuickFlipCamera = viewModel::flipCameraLens
+            )
+        }
+
+        composable(ROUTE_TUTORIAL) {
+            MotionTutorialScreen(
+                wallet = wallet,
+                bowlerLoadout = bowlerLoadout,
+                onFinish = {
+                    viewModel.markTutorialCompleted()
+                    navController.popBackStack()
+                },
+                onClaimStarterGift = {
+                    viewModel.markTutorialCompleted()
+                    navController.navigate(ROUTE_PRO_SHOP) {
+                        popUpTo(ROUTE_TUTORIAL) { inclusive = true }
+                    }
+                }
+            )
+        }
+
+        composable(ROUTE_PRO_SHOP) {
+            ProShopScreen(
+                wallet = wallet,
+                loadout = bowlerLoadout,
+                progression = progression,
+                settings = settings,
+                giftReveal = lastGiftReveal,
+                onBack = { navController.popBackStack() },
+                onBuyCosmetic = viewModel::buyCosmeticItem,
+                onEquipCosmetic = viewModel::equipCosmetic,
+                onOpenMysteryGift = viewModel::openMysteryGift,
+                onDismissGiftReveal = viewModel::dismissGiftReveal,
+                onSetSkinTone = viewModel::setSkinTone,
+                onSetHairColor = viewModel::setHairColor,
+                onBuyBallTheme = viewModel::buyBallThemeWithCoins,
+                onBuyLaneTheme = viewModel::buyLaneThemeWithCoins,
+                onSelectLaneTheme = viewModel::selectLaneTheme,
+                onBuyPinTheme = viewModel::buyPinThemeWithCoins,
+                onSelectPinTheme = viewModel::selectPinSetTheme,
+                savedProfiles = savedProfiles,
+                onUpdateProfileLoadout = viewModel::updatePlayerLoadout
             )
         }
 
@@ -92,8 +336,11 @@ fun StrikeMotionApp(
                 matchConfig = matchConfig,
                 specialLanes = viewModel.specialLanes,
                 progression = progression,
+                wallet = wallet,
+                bowlerLoadout = bowlerLoadout,
                 settings = settings,
                 onBack = { navController.popBackStack() },
+                onOpenProShop = { navController.navigate(ROUTE_PRO_SHOP) },
                 onSelectMode = viewModel::setGameMode,
                 onSelectDifficulty = viewModel::setDifficulty,
                 onSelectSpecialLane = viewModel::selectSpecialLane,
@@ -102,10 +349,6 @@ fun StrikeMotionApp(
                 onToggleReleaseForgiveness = viewModel::setReleaseForgivenessEnabled,
                 onToggleTrackingGrace = viewModel::setTrackingGraceEnabled,
                 onToggleSpinDamping = viewModel::setSpinDampingEnabled,
-                onToggleBumperAutoDisableStreak = viewModel::setBumperAutoDisableStreak,
-                onToggleBumperAutoDisableTenthFrame = viewModel::setBumperAutoDisableTenthFrame,
-                onSelectLaneTheme = viewModel::selectLaneTheme,
-                onSelectPinSetTheme = viewModel::selectPinSetTheme,
                 onSetPlayerCount = viewModel::setPlayerCount,
                 onToggleSoloAi = viewModel::toggleSoloAiOpponent,
                 onNameChange = viewModel::updatePlayerName,
@@ -114,6 +357,7 @@ fun StrikeMotionApp(
                 onHandednessChange = viewModel::updatePlayerHandedness,
                 onBumpersChange = viewModel::updatePlayerBumpers,
                 onAiToggle = viewModel::updatePlayerAi,
+                onUpdatePlayerLoadout = viewModel::updatePlayerLoadout,
                 onStartMatch = {
                     viewModel.startNewMatch()
                     navController.navigate(ROUTE_ARENA)
@@ -126,6 +370,14 @@ fun StrikeMotionApp(
                 state = gameState,
                 settings = settings,
                 obstacleAnimPhase = obstacleAnimPhase,
+                totalGiftTokens = wallet.giftTokens,
+                externalTvState = externalTvState,
+                onToggleExternalTvMode = viewModel::toggleExternalTvMode,
+                onShareMatchScorecard = {
+                    viewModel.buildLiveMatchScorecardDetail()?.let { detail ->
+                        ScorecardSharer.shareScorecard(context, detail)
+                    }
+                },
                 onPoseDetected = viewModel::onPoseDetected,
                 onConfirmReady = viewModel::confirmReadyAndBegin,
                 onStartBackCameraCountdown = { viewModel.startBackCameraCountdown(10) },
@@ -147,6 +399,12 @@ fun StrikeMotionApp(
                 onReplayLastShot = viewModel::playLastShotReplay,
                 onSkipReplay = viewModel::skipReplay,
                 onResetPracticePins = viewModel::resetPracticePins,
+                onOpenProShop = {
+                    viewModel.stopMatchLoop()
+                    navController.navigate(ROUTE_PRO_SHOP) {
+                        popUpTo(ROUTE_HOME) { inclusive = false }
+                    }
+                },
                 onRematch = viewModel::rematch,
                 onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
                 onExitHome = {
@@ -159,12 +417,25 @@ fun StrikeMotionApp(
         composable(ROUTE_SETTINGS) {
             SettingsScreen(
                 settings = settings,
+                externalTvState = externalTvState,
+                cloudAccount = cloudAccount,
+                onSyncNow = cloudViewModel::syncNow,
+                onSignOut = {
+                    signOutGoogle(
+                        credentialManager = credentialManager,
+                        scope = scope,
+                        onBeforeSignOut = { viewModel.stopMatchLoop() }
+                    )
+                },
                 onBack = { navController.popBackStack() },
                 onOpenCalibration = { navController.navigate(ROUTE_CALIBRATION) },
                 onResetCalibration = viewModel::clearBodyCalibration,
+                onOpenTutorial = { navController.navigate(ROUTE_TUTORIAL) },
                 onSelectCameraLens = viewModel::setCameraLens,
                 onToggleMirror = viewModel::setMirrorTracking,
                 onSelectOrientation = viewModel::setScreenOrientation,
+                onToggleExternalTvMode = viewModel::setExternalTvModeEnabled,
+                onSelectThemeMode = viewModel::setThemeMode,
                 onToggleHandsFree = viewModel::setHandsFreeMode,
                 onToggleRequireReadyPose = viewModel::setRequireReadyPose,
                 onToggleBackCameraCountdown = viewModel::setBackCameraCountdownEnabled,
@@ -176,6 +447,13 @@ fun StrikeMotionApp(
                 onSwingSensitivityChange = viewModel::setSwingSensitivity,
                 onSpinSensitivityChange = viewModel::setSpinSensitivity,
                 onToggleSound = viewModel::setSoundEnabled,
+                onToggleMusic = viewModel::setMusicEnabled,
+                onToggleAmbience = viewModel::setAmbienceEnabled,
+                onMusicVolumeChange = viewModel::setMusicVolume,
+                onSfxVolumeChange = viewModel::setSfxVolume,
+                onVoiceVolumeChange = viewModel::setVoiceVolume,
+                onToggleVoiceAnnouncer = viewModel::setVoiceAnnouncerEnabled,
+                onTogglePinDeckRadar = viewModel::setPinDeckRadarEnabled,
                 onToggleHaptics = viewModel::setHapticsEnabled
             )
         }
@@ -194,10 +472,20 @@ fun StrikeMotionApp(
             HallOfFameScreen(
                 topScores = topScores,
                 recentMatches = recentMatches,
+                savedProfiles = savedProfiles,
+                selectedScorecard = selectedScorecard,
                 progression = progression,
+                wallet = wallet,
                 settings = settings,
+                globalLeaderboardState = globalLeaderboardState,
+                currentUserId = currentUserId,
+                onRetryGlobalLeaderboard = cloudViewModel::retryLeaderboard,
                 onSelectLaneTheme = viewModel::selectLaneTheme,
                 onSelectPinSetTheme = viewModel::selectPinSetTheme,
+                onOpenProShop = { navController.navigate(ROUTE_PRO_SHOP) },
+                onOpenMatchScorecard = viewModel::openMatchScorecard,
+                onDismissScorecard = viewModel::dismissMatchScorecard,
+                onShareScorecard = { detail -> ScorecardSharer.shareScorecard(context, detail) },
                 onBack = { navController.popBackStack() },
                 onPlayNow = { navController.navigate(ROUTE_SETUP) },
                 onClearHistory = viewModel::clearHistory

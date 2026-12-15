@@ -33,10 +33,12 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -62,30 +64,31 @@ import androidx.compose.ui.unit.dp
 import com.kodersoft.R
 import com.kodersoft.model.AiSkillLevel
 import com.kodersoft.model.AppSettings
+import com.kodersoft.model.AvatarMood
 import com.kodersoft.model.BallTheme
+import com.kodersoft.model.BowlerLoadout
 import com.kodersoft.model.ChallengeDef
+import com.kodersoft.model.CosmeticCatalog
 import com.kodersoft.model.DifficultyLevel
 import com.kodersoft.model.GameMode
 import com.kodersoft.model.Handedness
-import com.kodersoft.model.LaneTheme
 import com.kodersoft.model.MatchConfig
 import com.kodersoft.model.ObstacleTier
-import com.kodersoft.model.PinSetTheme
 import com.kodersoft.model.PlayerAvatar
 import com.kodersoft.model.PlayerSetupDraft
 import com.kodersoft.model.ProgressionSummary
 import com.kodersoft.model.SpecialLaneDef
+import com.kodersoft.model.WalletUiState
 import com.kodersoft.ui.components.ArcadeActionButton
 import com.kodersoft.ui.components.BowlingBallBadge
 import com.kodersoft.ui.components.PlayerAvatarBadge
+import com.kodersoft.ui.components.StylizedBowlerAvatar
 import com.kodersoft.ui.theme.ArcadeAqua
 import com.kodersoft.ui.theme.ArcadeCoral
 import com.kodersoft.ui.theme.ArcadeCoralDark
-import com.kodersoft.ui.theme.ArcadeCream
 import com.kodersoft.ui.theme.ArcadeGold
 import com.kodersoft.ui.theme.ArcadeMint
 import com.kodersoft.ui.theme.ArcadeNavy
-import com.kodersoft.ui.theme.ArcadeSurfaceWarm
 
 @Composable
 fun MatchSetupScreen(
@@ -93,8 +96,11 @@ fun MatchSetupScreen(
     matchConfig: MatchConfig,
     specialLanes: List<SpecialLaneDef>,
     progression: ProgressionSummary,
+    wallet: WalletUiState,
+    bowlerLoadout: BowlerLoadout,
     settings: AppSettings,
     onBack: () -> Unit,
+    onOpenProShop: () -> Unit,
     onSelectMode: (GameMode) -> Unit,
     onSelectDifficulty: (DifficultyLevel) -> Unit,
     onSelectSpecialLane: (String) -> Unit,
@@ -103,10 +109,6 @@ fun MatchSetupScreen(
     onToggleReleaseForgiveness: (Boolean) -> Unit,
     onToggleTrackingGrace: (Boolean) -> Unit,
     onToggleSpinDamping: (Boolean) -> Unit,
-    onToggleBumperAutoDisableStreak: (Boolean) -> Unit,
-    onToggleBumperAutoDisableTenthFrame: (Boolean) -> Unit,
-    onSelectLaneTheme: (LaneTheme) -> Unit,
-    onSelectPinSetTheme: (PinSetTheme) -> Unit,
     onSetPlayerCount: (Int) -> Unit,
     onToggleSoloAi: (AiSkillLevel) -> Unit,
     onNameChange: (Int, String) -> Unit,
@@ -115,14 +117,20 @@ fun MatchSetupScreen(
     onHandednessChange: (Int, Handedness) -> Unit,
     onBumpersChange: (Int, Boolean) -> Unit,
     onAiToggle: (Int, Boolean, AiSkillLevel) -> Unit,
+    onUpdatePlayerLoadout: (Int, BowlerLoadout) -> Unit,
     onStartMatch: () -> Unit
 ) {
     var showAssistPanel by remember { mutableStateOf(false) }
+    var editingProfileSlotId by remember { mutableStateOf<Int?>(null) }
 
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(ArcadeCream, ArcadeSurfaceWarm)))
+            .background(
+                Brush.verticalGradient(
+                    listOf(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.surfaceVariant)
+                )
+            )
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
@@ -139,7 +147,7 @@ fun MatchSetupScreen(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline)
                 ) {
                     IconButton(
@@ -151,7 +159,7 @@ fun MatchSetupScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.cd_back),
-                            tint = ArcadeNavy
+                            tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
@@ -160,7 +168,7 @@ fun MatchSetupScreen(
                     Text(
                         text = stringResource(R.string.setup_title),
                         style = MaterialTheme.typography.headlineMedium,
-                        color = ArcadeNavy
+                        color = MaterialTheme.colorScheme.onBackground
                     )
                     val detailText = when (matchConfig.mode) {
                         GameMode.SPECIAL -> "${matchConfig.mode.label} • ${selectedLane?.id ?: "B1"} ${selectedLane?.name ?: ""}"
@@ -227,7 +235,7 @@ fun MatchSetupScreen(
                     }
                 }
 
-                // 2. Difficulty Preset + Expandable 4-Toggle Assist & Bumper Auto-Off Panel
+                // 2. Difficulty Preset + Expandable 4-Toggle Assist Panel
                 SetupSectionHeader(title = "Difficulty Preset", subtitle = matchConfig.difficulty.subtitle)
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -251,11 +259,10 @@ fun MatchSetupScreen(
                     }
                 }
 
-                // Assist & Bumper Rules Card (4 independent toggles + 2 bumper auto-off options)
                 val assist = matchConfig.assistConfig
                 Surface(
                     shape = RoundedCornerShape(18.dp),
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -283,9 +290,9 @@ fun MatchSetupScreen(
                                 )
                                 Column {
                                     Text(
-                                        text = "Assists & Bumper Auto-Disable",
+                                        text = "Aim & Swing Assists",
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = ArcadeNavy,
+                                        color = MaterialTheme.colorScheme.onSurface,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
@@ -300,7 +307,7 @@ fun MatchSetupScreen(
                             Icon(
                                 imageVector = if (showAssistPanel) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                                 contentDescription = if (showAssistPanel) "Collapse assists" else "Expand assists",
-                                tint = ArcadeNavy
+                                tint = MaterialTheme.colorScheme.onSurface
                             )
                         }
 
@@ -337,26 +344,12 @@ fun MatchSetupScreen(
                                     onCheckedChange = onToggleSpinDamping,
                                     tag = "setup_assist_spin_damping"
                                 )
-                                AssistToggleRow(
-                                    title = "Auto-Off Bumpers After 3 Marks",
-                                    subtitle = "Graduates a player off bumpers after 3 strikes/spares in a row",
-                                    checked = settings.bumperAutoDisableStreak,
-                                    onCheckedChange = onToggleBumperAutoDisableStreak,
-                                    tag = "setup_bumper_auto_streak"
-                                )
-                                AssistToggleRow(
-                                    title = "Auto-Off Bumpers in 10th Frame",
-                                    subtitle = "Drops bumpers automatically for the final-frame clutch",
-                                    checked = settings.bumperAutoDisableTenthFrame,
-                                    onCheckedChange = onToggleBumperAutoDisableTenthFrame,
-                                    tag = "setup_bumper_auto_tenth"
-                                )
                             }
                         }
                     }
                 }
 
-                // 3. Mode-Specific Selector: Special Lanes (11 JSON lanes), Challenges, or Knockout Info
+                // 3. Mode-Specific Selector
                 when (matchConfig.mode) {
                     GameMode.SPECIAL -> {
                         SetupSectionHeader(
@@ -375,7 +368,7 @@ fun MatchSetupScreen(
                                     Text(
                                         text = tier.label,
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = ArcadeNavy,
+                                        color = MaterialTheme.colorScheme.onBackground,
                                         fontWeight = FontWeight.ExtraBold
                                     )
                                     if (!unlocked) {
@@ -436,14 +429,14 @@ fun MatchSetupScreen(
                     GameMode.CHALLENGE -> {
                         SetupSectionHeader(
                             title = "Select Skill Challenge",
-                            subtitle = "Complete goals to earn bonus Stars for lanes & ball unlocks"
+                            subtitle = "Complete goals for bonus Stars & +65 Strike Coins"
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             ChallengeDef.entries.forEach { ch ->
                                 val selected = matchConfig.selectedChallenge == ch
                                 Surface(
                                     shape = RoundedCornerShape(16.dp),
-                                    color = if (selected) ArcadeNavy else Color.White,
+                                    color = if (selected) ArcadeNavy else MaterialTheme.colorScheme.surface,
                                     border = BorderStroke(
                                         width = if (selected) 2.dp else 1.5.dp,
                                         color = if (selected) ArcadeGold else MaterialTheme.colorScheme.outline
@@ -474,7 +467,7 @@ fun MatchSetupScreen(
                                                 Text(
                                                     text = ch.title,
                                                     style = MaterialTheme.typography.titleSmall,
-                                                    color = if (selected) Color.White else ArcadeNavy,
+                                                    color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
                                                     fontWeight = FontWeight.Bold
                                                 )
                                                 Text(
@@ -529,52 +522,66 @@ fun MatchSetupScreen(
                     else -> {}
                 }
 
-                // 4. Alley & Pin Themes (with star unlock badges)
-                SetupSectionHeader(title = "Lane & Pin Style", subtitle = "Unlock themes with Stars in Hall of Fame")
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
+                // 4. Compact Active Alley & Pin Appearance Banner -> Pro Shop
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    LaneTheme.entries.forEach { lane ->
-                        val unlocked = progression.totalStars >= lane.requiredStars
-                        val selected = settings.selectedLaneTheme == lane
-                        ThemeUnlockChip(
-                            label = lane.displayName,
-                            swatchColor = lane.laneLight,
-                            accentColor = lane.arrowAccent,
-                            selected = selected,
-                            unlocked = unlocked,
-                            requiredStars = lane.requiredStars,
-                            onClick = { if (unlocked) onSelectLaneTheme(lane) },
-                            tag = "setup_lane_${lane.name}"
-                        )
-                    }
-                }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                ) {
-                    PinSetTheme.entries.forEach { pinSet ->
-                        val unlocked = progression.totalStars >= pinSet.requiredStars
-                        val selected = settings.selectedPinSetTheme == pinSet
-                        ThemeUnlockChip(
-                            label = pinSet.displayName,
-                            swatchColor = pinSet.bodyLight,
-                            accentColor = pinSet.stripeColor,
-                            selected = selected,
-                            unlocked = unlocked,
-                            requiredStars = pinSet.requiredStars,
-                            onClick = { if (unlocked) onSelectPinSetTheme(pinSet) },
-                            tag = "setup_pinset_${pinSet.name}"
-                        )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(settings.selectedLaneTheme.laneLight)
+                                    .padding(6.dp)
+                                    .clip(CircleShape)
+                                    .background(settings.selectedPinSetTheme.stripeColor)
+                            )
+                            Column {
+                                Text(
+                                    text = "${settings.selectedLaneTheme.displayName} • ${settings.selectedPinSetTheme.displayName}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "Customize lane, pins & bowler look in Pro Shop",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        OutlinedButton(
+                            onClick = onOpenProShop,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("setup_open_pro_shop_button")
+                        ) {
+                            Icon(Icons.Filled.Storefront, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text("Style")
+                        }
                     }
                 }
 
-                // 5. Players & AI Bot Picker (hidden for single-player Practice/Challenge)
+                // 5. Players & Quick AI Bot Picker
                 val isSingleBowlerMode = matchConfig.mode == GameMode.PRACTICE || matchConfig.mode == GameMode.CHALLENGE
                 if (!isSingleBowlerMode) {
                     val countRange = if (matchConfig.mode == GameMode.KNOCKOUT) 2..6 else 1..6
@@ -590,7 +597,7 @@ fun MatchSetupScreen(
                             val selected = drafts.size == count
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = if (selected) ArcadeNavy else Color.White,
+                                color = if (selected) ArcadeNavy else MaterialTheme.colorScheme.surface,
                                 border = BorderStroke(
                                     width = if (selected) 2.dp else 1.5.dp,
                                     color = if (selected) ArcadeCoral else MaterialTheme.colorScheme.outline
@@ -606,7 +613,7 @@ fun MatchSetupScreen(
                                     Text(
                                         text = "${count}P",
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = if (selected) Color.White else ArcadeNavy,
+                                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -614,7 +621,7 @@ fun MatchSetupScreen(
                         }
                     }
 
-                    // Quick AI Bot Opponent Row
+                    // Quick 1v1 AI Bot Opponent Row (48dp chips)
                     val currentAi = drafts.firstOrNull { it.isAi }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -626,26 +633,26 @@ fun MatchSetupScreen(
                         Icon(
                             imageVector = Icons.Filled.SmartToy,
                             contentDescription = null,
-                            tint = ArcadeNavy,
+                            tint = MaterialTheme.colorScheme.onBackground,
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
-                            text = "AI Bot:",
+                            text = "Quick Bot:",
                             style = MaterialTheme.typography.labelLarge,
-                            color = ArcadeNavy,
+                            color = MaterialTheme.colorScheme.onBackground,
                             fontWeight = FontWeight.Bold
                         )
                         AiSkillLevel.entries.forEach { skill ->
                             val active = currentAi?.aiSkill == skill
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = if (active) ArcadeMint else Color.White,
+                                color = if (active) ArcadeMint else MaterialTheme.colorScheme.surface,
                                 border = BorderStroke(
                                     1.5.dp,
                                     if (active) ArcadeNavy else MaterialTheme.colorScheme.outline
                                 ),
                                 modifier = Modifier
-                                    .height(44.dp)
+                                    .height(48.dp)
                                     .clip(RoundedCornerShape(12.dp))
                                     .clickable { onToggleSoloAi(skill) }
                                     .testTag("setup_quick_ai_${skill.name}")
@@ -657,7 +664,7 @@ fun MatchSetupScreen(
                                     Text(
                                         text = "${skill.shortLabel} (~${skill.targetAverage})",
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = ArcadeNavy,
+                                        color = if (active) ArcadeNavy else MaterialTheme.colorScheme.onSurface,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -675,10 +682,19 @@ fun MatchSetupScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             pair.forEach { draft ->
+                                val cardLoadout = when {
+                                    draft.isAi -> CosmeticCatalog.presetLoadoutForPlayer(draft.avatar, true)
+                                    draft.id == 1 -> bowlerLoadout
+                                    else -> draft.loadout
+                                }
                                 PlayerSetupCard(
-                                    draft = draft,
+                                    draft = draft.copy(loadout = cardLoadout),
+                                    cardLoadout = cardLoadout,
+                                    isPrimaryBowler = draft.id == 1 && !draft.isAi,
                                     totalStars = progression.totalStars,
+                                    ownedCosmeticIds = wallet.ownedCosmeticIds,
                                     allowAiToggle = !isSingleBowlerMode && visibleDrafts.size > 1,
+                                    onEditProfile = { editingProfileSlotId = draft.id },
                                     onNameChange = { onNameChange(draft.id, it) },
                                     onBallThemeChange = { onBallThemeChange(draft.id, it) },
                                     onAvatarChange = { onAvatarChange(draft.id, it) },
@@ -693,10 +709,19 @@ fun MatchSetupScreen(
                     }
                 } else {
                     visibleDrafts.forEach { draft ->
+                        val cardLoadout = when {
+                            draft.isAi -> CosmeticCatalog.presetLoadoutForPlayer(draft.avatar, true)
+                            draft.id == 1 -> bowlerLoadout
+                            else -> draft.loadout
+                        }
                         PlayerSetupCard(
-                            draft = draft,
+                            draft = draft.copy(loadout = cardLoadout),
+                            cardLoadout = cardLoadout,
+                            isPrimaryBowler = draft.id == 1 && !draft.isAi,
                             totalStars = progression.totalStars,
+                            ownedCosmeticIds = wallet.ownedCosmeticIds,
                             allowAiToggle = !isSingleBowlerMode && visibleDrafts.size > 1,
+                            onEditProfile = { editingProfileSlotId = draft.id },
                             onNameChange = { onNameChange(draft.id, it) },
                             onBallThemeChange = { onBallThemeChange(draft.id, it) },
                             onAvatarChange = { onAvatarChange(draft.id, it) },
@@ -712,7 +737,7 @@ fun MatchSetupScreen(
             }
 
             Surface(
-                color = ArcadeCream.copy(alpha = 0.96f),
+                color = MaterialTheme.colorScheme.background.copy(alpha = 0.96f),
                 shadowElevation = 8.dp
             ) {
                 Row(
@@ -741,6 +766,22 @@ fun MatchSetupScreen(
                 }
             }
         }
+
+        val activeEditingDraft = editingProfileSlotId?.let { slotId ->
+            drafts.firstOrNull { it.id == slotId && !it.isAi }?.let { d ->
+                if (d.id == 1) d.copy(loadout = bowlerLoadout) else d
+            }
+        }
+        if (activeEditingDraft != null) {
+            BowlerProfileEditorDialog(
+                draft = activeEditingDraft,
+                wallet = wallet,
+                onDismiss = { editingProfileSlotId = null },
+                onSaveLoadout = { updated -> onUpdatePlayerLoadout(activeEditingDraft.id, updated) },
+                onHandednessChange = { hand -> onHandednessChange(activeEditingDraft.id, hand) },
+                onOpenProShop = onOpenProShop
+            )
+        }
     }
 }
 
@@ -761,7 +802,7 @@ private fun AssistToggleRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.labelLarge,
-                color = ArcadeNavy,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.Bold
             )
             Text(
@@ -791,7 +832,7 @@ private fun SpecialLaneCard(
 ) {
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = if (selected) ArcadeNavy else Color.White,
+        color = if (selected) ArcadeNavy else MaterialTheme.colorScheme.surface,
         border = BorderStroke(
             width = if (selected) 2.5.dp else 1.5.dp,
             color = if (selected) ArcadeGold else MaterialTheme.colorScheme.outline
@@ -814,12 +855,12 @@ private fun SpecialLaneCard(
             ) {
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = if (selected) ArcadeGold else ArcadeCream
+                    color = if (selected) ArcadeGold else MaterialTheme.colorScheme.surfaceVariant
                 ) {
                     Text(
                         text = lane.id,
                         style = MaterialTheme.typography.labelSmall,
-                        color = ArcadeNavy,
+                        color = if (selected) ArcadeNavy else MaterialTheme.colorScheme.onSurface,
                         fontWeight = FontWeight.ExtraBold,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                     )
@@ -842,7 +883,7 @@ private fun SpecialLaneCard(
             Text(
                 text = lane.name,
                 style = MaterialTheme.typography.titleSmall,
-                color = if (selected) Color.White else ArcadeNavy,
+                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -864,7 +905,7 @@ private fun SetupSectionHeader(title: String, subtitle: String) {
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
-            color = ArcadeNavy,
+            color = MaterialTheme.colorScheme.onBackground,
             fontWeight = FontWeight.Bold
         )
         Text(
@@ -886,7 +927,7 @@ private fun SetupPillChip(
 ) {
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = if (selected) ArcadeNavy else Color.White,
+        color = if (selected) ArcadeNavy else MaterialTheme.colorScheme.surface,
         border = BorderStroke(
             width = if (selected) 2.dp else 1.5.dp,
             color = if (selected) accentColor else MaterialTheme.colorScheme.outline
@@ -904,7 +945,7 @@ private fun SetupPillChip(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
-                color = if (selected) Color.White else ArcadeNavy,
+                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1
             )
@@ -913,78 +954,14 @@ private fun SetupPillChip(
 }
 
 @Composable
-private fun ThemeUnlockChip(
-    label: String,
-    swatchColor: Color,
-    accentColor: Color,
-    selected: Boolean,
-    unlocked: Boolean,
-    requiredStars: Int,
-    onClick: () -> Unit,
-    tag: String
-) {
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = if (selected) ArcadeNavy else Color.White,
-        border = BorderStroke(
-            width = if (selected) 2.dp else 1.5.dp,
-            color = if (selected) ArcadeGold else MaterialTheme.colorScheme.outline
-        ),
-        modifier = Modifier
-            .height(48.dp)
-            .alpha(if (unlocked) 1f else 0.65f)
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(enabled = unlocked, onClick = onClick)
-            .testTag(tag)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(horizontal = 12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(18.dp)
-                    .clip(CircleShape)
-                    .background(swatchColor)
-                    .padding(3.dp)
-                    .clip(CircleShape)
-                    .background(accentColor)
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (selected) Color.White else ArcadeNavy,
-                fontWeight = FontWeight.Bold
-            )
-            if (!unlocked) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Lock,
-                        contentDescription = "Locked",
-                        tint = ArcadeCoral,
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Text(
-                        text = "★$requiredStars",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ArcadeCoral,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun PlayerSetupCard(
     draft: PlayerSetupDraft,
+    cardLoadout: BowlerLoadout,
+    isPrimaryBowler: Boolean,
     totalStars: Int,
+    ownedCosmeticIds: Set<String>,
     allowAiToggle: Boolean,
+    onEditProfile: () -> Unit,
     onNameChange: (String) -> Unit,
     onBallThemeChange: (BallTheme) -> Unit,
     onAvatarChange: (PlayerAvatar) -> Unit,
@@ -995,7 +972,7 @@ private fun PlayerSetupCard(
 ) {
     Surface(
         shape = RoundedCornerShape(22.dp),
-        color = Color.White,
+        color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(2.dp, draft.ballTheme.primaryColor.copy(alpha = 0.55f)),
         shadowElevation = 3.dp,
         modifier = modifier
@@ -1006,7 +983,18 @@ private fun PlayerSetupCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                PlayerAvatarBadge(avatar = draft.avatar, size = 38.dp)
+                StylizedBowlerAvatar(
+                    loadout = cardLoadout,
+                    mood = if (draft.isAi) AvatarMood.COOL else AvatarMood.NEUTRAL,
+                    size = 50.dp,
+                    ringColor = draft.ballTheme.primaryColor,
+                    modifier = if (!draft.isAi) {
+                        Modifier
+                            .clip(CircleShape)
+                            .clickable(onClick = onEditProfile)
+                            .testTag("player_${draft.id}_edit_avatar")
+                    } else Modifier
+                )
                 OutlinedTextField(
                     value = draft.name,
                     onValueChange = onNameChange,
@@ -1024,7 +1012,7 @@ private fun PlayerSetupCard(
                 if (allowAiToggle) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = if (draft.isAi) ArcadeNavy else ArcadeCream,
+                        color = if (draft.isAi) ArcadeNavy else MaterialTheme.colorScheme.surfaceVariant,
                         border = BorderStroke(1.5.dp, if (draft.isAi) ArcadeMint else MaterialTheme.colorScheme.outline),
                         modifier = Modifier
                             .height(48.dp)
@@ -1040,13 +1028,13 @@ private fun PlayerSetupCard(
                             Icon(
                                 imageVector = Icons.Filled.SmartToy,
                                 contentDescription = "Toggle AI Bot",
-                                tint = if (draft.isAi) ArcadeMint else ArcadeNavy,
+                                tint = if (draft.isAi) ArcadeMint else MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
                                 text = if (draft.isAi) "AI" else "Human",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (draft.isAi) Color.White else ArcadeNavy,
+                                color = if (draft.isAi) Color.White else MaterialTheme.colorScheme.onSurface,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -1059,34 +1047,36 @@ private fun PlayerSetupCard(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
                 ) {
                     Text(
                         text = "AI Skill",
                         style = MaterialTheme.typography.labelMedium,
-                        color = ArcadeNavy,
+                        color = MaterialTheme.colorScheme.onSurface,
                         fontWeight = FontWeight.Bold
                     )
                     AiSkillLevel.entries.forEach { skill ->
                         val active = draft.aiSkill == skill
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = if (active) ArcadeNavy else ArcadeCream,
+                            color = if (active) ArcadeNavy else MaterialTheme.colorScheme.surfaceVariant,
                             border = BorderStroke(1.dp, if (active) ArcadeMint else MaterialTheme.colorScheme.outline),
                             modifier = Modifier
-                                .height(36.dp)
+                                .height(48.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable { onAiToggle(true, skill) }
                                 .testTag("player_${draft.id}_ai_skill_${skill.name}")
                         ) {
                             Box(
                                 contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(horizontal = 10.dp)
+                                modifier = Modifier.padding(horizontal = 12.dp)
                             ) {
                                 Text(
                                     text = "${skill.shortLabel} (~${skill.targetAverage})",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (active) Color.White else ArcadeNavy,
+                                    color = if (active) Color.White else MaterialTheme.colorScheme.onSurface,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -1095,27 +1085,74 @@ private fun PlayerSetupCard(
                 }
             } else {
                 Spacer(modifier = Modifier.height(10.dp))
+                val stats = draft.profileStats
+                val statsLabel = if (stats.matchesPlayed > 0) {
+                    "Best ${stats.highScore} • Avg ${stats.averageScore} • ${stats.wins}W • ${stats.matchesPlayed}G"
+                } else {
+                    "Saved Profile • Tap to customize outfit"
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "Avatar",
+                        text = statsLabel,
                         style = MaterialTheme.typography.labelMedium,
-                        color = ArcadeNavy,
-                        fontWeight = FontWeight.Bold
+                        color = if (stats.matchesPlayed > 0) ArcadeAqua else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
-                    PlayerAvatar.entries.filter { it != PlayerAvatar.ROBO }.forEach { avatar ->
-                        PlayerAvatarBadge(
-                            avatar = avatar,
-                            size = 26.dp,
-                            selected = draft.avatar == avatar,
-                            onClick = { onAvatarChange(avatar) },
-                            modifier = Modifier.testTag("player_${draft.id}_avatar_${avatar.name}")
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = ArcadeCoral.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, ArcadeCoral.copy(alpha = 0.5f)),
+                        modifier = Modifier
+                            .height(36.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(onClick = onEditProfile)
+                            .testTag("player_${draft.id}_customize_profile_button")
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 10.dp)
+                        ) {
+                            Text(
+                                text = "Outfit & Stats",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = ArcadeCoral,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+                }
+                if (!isPrimaryBowler) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                    ) {
+                        Text(
+                            text = "Preset",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Bold
                         )
+                        PlayerAvatar.entries.filter { it != PlayerAvatar.ROBO }.forEach { avatar ->
+                            PlayerAvatarBadge(
+                                avatar = avatar,
+                                size = 28.dp,
+                                selected = draft.avatar == avatar,
+                                onClick = { onAvatarChange(avatar) },
+                                modifier = Modifier.testTag("player_${draft.id}_avatar_${avatar.name}")
+                            )
+                        }
                     }
                 }
             }
@@ -1132,11 +1169,12 @@ private fun PlayerSetupCard(
                 Text(
                     text = "Ball",
                     style = MaterialTheme.typography.labelMedium,
-                    color = ArcadeNavy,
+                    color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Bold
                 )
                 BallTheme.entries.forEach { theme ->
-                    val unlocked = totalStars >= theme.requiredStars
+                    val unlocked = totalStars >= theme.requiredStars ||
+                        ownedCosmeticIds.contains(CosmeticCatalog.ballCoinKey(theme))
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier.alpha(if (unlocked) 1f else 0.45f)
@@ -1182,25 +1220,25 @@ private fun PlayerSetupCard(
                             val active = draft.handedness == hand
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = if (active) ArcadeNavy else ArcadeCream,
+                                color = if (active) ArcadeNavy else MaterialTheme.colorScheme.surfaceVariant,
                                 border = BorderStroke(
                                     1.5.dp,
-                                    if (active) ArcadeNavy else MaterialTheme.colorScheme.outline
+                                    if (active) ArcadeAqua else MaterialTheme.colorScheme.outline
                                 ),
                                 modifier = Modifier
-                                    .height(42.dp)
+                                    .height(48.dp)
                                     .clip(RoundedCornerShape(12.dp))
                                     .clickable { onHandednessChange(hand) }
                                     .testTag("player_${draft.id}_hand_${hand.name}")
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 10.dp)
+                                    modifier = Modifier.padding(horizontal = 12.dp)
                                 ) {
                                     Text(
                                         text = if (hand == Handedness.RIGHT) "Right" else "Left",
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = if (active) Color.White else ArcadeNavy
+                                        color = if (active) Color.White else MaterialTheme.colorScheme.onSurface
                                     )
                                 }
                             }
@@ -1208,7 +1246,7 @@ private fun PlayerSetupCard(
                     }
                 } else {
                     Text(
-                        text = "Gaussian AI • real lane physics",
+                        text = "Physics-aware AI • obstacle timing",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1227,7 +1265,7 @@ private fun PlayerSetupCard(
                     Text(
                         text = "Bumpers",
                         style = MaterialTheme.typography.labelMedium,
-                        color = ArcadeNavy
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Switch(
                         checked = draft.bumpersEnabled,

@@ -26,6 +26,12 @@ enum class Handedness(val label: String, val shortLabel: String) {
     LEFT("Left-Handed", "L")
 }
 
+enum class ThemeMode(val label: String, val subtitle: String) {
+    SYSTEM("System", "Follows device light or dark theme"),
+    LIGHT("Sunlit Arcade", "Bright living-room console palette"),
+    DARK("Cosmic Night", "Deep midnight alley high-contrast theme")
+}
+
 enum class BallTheme(
     val displayName: String,
     val primaryColor: Color,
@@ -115,22 +121,91 @@ data class AppSettings(
     val swingSensitivity: Float = 1.0f,
     val spinSensitivity: Float = 1.0f,
     val soundEnabled: Boolean = true,
+    val musicEnabled: Boolean = true,
+    val ambienceEnabled: Boolean = true,
+    val musicVolume: Float = 0.65f,
+    val sfxVolume: Float = 0.85f,
+    val voiceVolume: Float = 0.90f,
     val hapticsEnabled: Boolean = true,
+    val voiceAnnouncerEnabled: Boolean = true,
+    val pinDeckRadarEnabled: Boolean = true,
+    val externalTvModeEnabled: Boolean = true,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val tutorialCompleted: Boolean = false,
     val selectedLaneTheme: LaneTheme = LaneTheme.SUNLIT_MAPLE,
     val selectedPinSetTheme: PinSetTheme = PinSetTheme.CLASSIC_RED,
     val calibration: BodyCalibration = BodyCalibration()
 )
+
+data class ExternalDisplayInfo(
+    val displayId: Int,
+    val name: String,
+    val width: Int,
+    val height: Int,
+    val refreshRate: Float
+)
+
+data class ExternalTvState(
+    val availableDisplays: List<ExternalDisplayInfo> = emptyList(),
+    val isExternalDisplayConnected: Boolean = false,
+    val isTvModeActive: Boolean = false,
+    val activeDisplayName: String? = null
+)
+
+data class BowlerProfileStats(
+    val matchesPlayed: Int = 0,
+    val highScore: Int = 0,
+    val totalPins: Int = 0,
+    val totalStrikes: Int = 0,
+    val totalSpares: Int = 0,
+    val wins: Int = 0
+) {
+    val averageScore: Int
+        get() = if (matchesPlayed > 0) totalPins / matchesPlayed else 0
+}
 
 data class PlayerSetupDraft(
     val id: Int,
     val name: String,
     val ballTheme: BallTheme,
     val avatar: PlayerAvatar = PlayerAvatar.STRIKER,
+    val loadout: BowlerLoadout = BowlerLoadout(),
     val handedness: Handedness = Handedness.RIGHT,
     val bumpersEnabled: Boolean = false,
     val isAi: Boolean = false,
-    val aiSkill: AiSkillLevel = AiSkillLevel.NORMAL
+    val aiSkill: AiSkillLevel = AiSkillLevel.NORMAL,
+    val profileStats: BowlerProfileStats = BowlerProfileStats()
 )
+
+data class PlayerScorecardEntry(
+    val playerName: String,
+    val ballTheme: BallTheme,
+    val loadout: BowlerLoadout = BowlerLoadout(),
+    val handedness: Handedness = Handedness.RIGHT,
+    val finalScore: Int,
+    val strikes: Int,
+    val spares: Int,
+    val bumpersUsed: Boolean,
+    val isAi: Boolean = false,
+    val frames: List<FrameScore> = emptyList()
+) {
+    val isPerfect300: Boolean
+        get() = finalScore == 300 && frames.size == 10
+}
+
+data class MatchScorecardDetail(
+    val matchId: Long,
+    val timestampMs: Long,
+    val gameMode: GameMode,
+    val frameCount: Int,
+    val specialLaneId: String? = null,
+    val winnerName: String,
+    val winnerScore: Int,
+    val players: List<PlayerScorecardEntry>
+) {
+    val hasPerfect300: Boolean
+        get() = players.any { it.isPerfect300 } || (frameCount == 10 && winnerScore == 300)
+}
 
 data class FrameScore(
     val frameNumber: Int,
@@ -143,6 +218,7 @@ data class PlayerMatchState(
     val name: String,
     val ballTheme: BallTheme,
     val avatar: PlayerAvatar = PlayerAvatar.STRIKER,
+    val loadout: BowlerLoadout = BowlerLoadout(),
     val handedness: Handedness,
     val bumpersEnabled: Boolean,
     val usedBumpersInMatch: Boolean = bumpersEnabled,
@@ -181,7 +257,8 @@ data class PoseSnapshot(
     val leftIndex: JointPoint? = null,
     val rightIndex: JointPoint? = null,
     val leftPinky: JointPoint? = null,
-    val rightPinky: JointPoint? = null
+    val rightPinky: JointPoint? = null,
+    val imageAspectRatio: Float = 0.75f
 )
 
 enum class TrackingPhase(val badgeLabel: String) {
@@ -325,7 +402,8 @@ data class BowlingUiState(
     val replayProgress: Float = 0f,
     val cameraShake: Float = 0f,
     val isPaused: Boolean = false,
-    val matchSaved: Boolean = false
+    val matchSaved: Boolean = false,
+    val lastMatchReward: MatchRewardSummary? = null
 ) {
     val activePlayer: PlayerMatchState?
         get() = players.getOrNull(activePlayerIndex)

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,16 +25,25 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cameraswitch
+import androidx.compose.material.icons.filled.CardGiftcard
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Redeem
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SportsScore
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.outlined.Whatshot
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -54,27 +64,39 @@ import androidx.compose.ui.unit.dp
 import com.kodersoft.R
 import com.kodersoft.data.CareerStatsSummary
 import com.kodersoft.model.AppSettings
+import com.kodersoft.model.AvatarMood
+import com.kodersoft.model.BowlerLoadout
 import com.kodersoft.model.CameraLensOption
+import com.kodersoft.model.CloudAccountState
+import com.kodersoft.model.CloudSyncStatus
+import com.kodersoft.model.CosmeticCatalog
+import com.kodersoft.model.RewardCalculator
+import com.kodersoft.model.WalletUiState
 import com.kodersoft.ui.components.ArcadeActionButton
+import com.kodersoft.ui.components.StylizedBowlerAvatar
 import com.kodersoft.ui.theme.ArcadeAqua
 import com.kodersoft.ui.theme.ArcadeAquaDark
+import com.kodersoft.ui.theme.ArcadeBerry
 import com.kodersoft.ui.theme.ArcadeCoral
 import com.kodersoft.ui.theme.ArcadeCoralDark
-import com.kodersoft.ui.theme.ArcadeCream
 import com.kodersoft.ui.theme.ArcadeGold
 import com.kodersoft.ui.theme.ArcadeGoldDark
 import com.kodersoft.ui.theme.ArcadeMint
 import com.kodersoft.ui.theme.ArcadeNavy
-import com.kodersoft.ui.theme.ArcadeSurfaceWarm
 
 @Composable
 fun HomeScreen(
     settings: AppSettings,
     careerStats: CareerStatsSummary,
     totalStars: Int = 0,
+    wallet: WalletUiState = WalletUiState(),
+    bowlerLoadout: BowlerLoadout = BowlerLoadout(),
+    cloudAccount: CloudAccountState = CloudAccountState(),
     onPlayMatch: () -> Unit,
+    onOpenProShop: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenHallOfFame: () -> Unit,
+    onOpenTutorial: () -> Unit,
     onQuickFlipCamera: () -> Unit
 ) {
     BoxWithConstraints(
@@ -82,7 +104,10 @@ fun HomeScreen(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(ArcadeCream, ArcadeSurfaceWarm)
+                    colors = listOf(
+                        MaterialTheme.colorScheme.background,
+                        MaterialTheme.colorScheme.surfaceVariant
+                    )
                 )
             )
             .statusBarsPadding()
@@ -109,6 +134,7 @@ fun HomeScreen(
                         totalStars = totalStars,
                         onOpenUnlocks = onOpenHallOfFame,
                         onQuickFlipCamera = onQuickFlipCamera,
+                        onOpenTutorial = onOpenTutorial,
                         onOpenSettings = onOpenSettings
                     )
                     Spacer(modifier = Modifier.height(12.dp))
@@ -128,8 +154,15 @@ fun HomeScreen(
                         .fillMaxHeight()
                         .verticalScroll(rememberScrollState())
                 ) {
+                    BowlerProfileRewardCard(
+                        loadout = bowlerLoadout,
+                        wallet = wallet,
+                        cloudAccount = cloudAccount,
+                        onClick = onOpenProShop
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
                     StatsRibbon(careerStats = careerStats)
-                    Spacer(modifier = Modifier.height(20.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
                     ArcadeActionButton(
                         text = stringResource(R.string.cta_play_match),
                         icon = Icons.Filled.PlayArrow,
@@ -138,11 +171,20 @@ fun HomeScreen(
                         onClick = onPlayMatch,
                         testTagName = "home_play_button"
                     )
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
+                        ArcadeActionButton(
+                            text = "Shop & Gifts",
+                            icon = if (wallet.giftTokens > 0) Icons.Filled.Redeem else Icons.Filled.Storefront,
+                            containerColor = ArcadeBerry,
+                            rimColor = Color(0xFF9C1F68),
+                            onClick = onOpenProShop,
+                            testTagName = "home_pro_shop_button",
+                            modifier = Modifier.weight(1f)
+                        )
                         ArcadeActionButton(
                             text = stringResource(R.string.cta_hall_of_fame),
                             icon = Icons.Filled.EmojiEvents,
@@ -151,15 +193,6 @@ fun HomeScreen(
                             contentColor = ArcadeNavy,
                             onClick = onOpenHallOfFame,
                             testTagName = "home_hall_of_fame_button",
-                            modifier = Modifier.weight(1f)
-                        )
-                        ArcadeActionButton(
-                            text = stringResource(R.string.cta_camera_setup),
-                            icon = Icons.Filled.Videocam,
-                            containerColor = ArcadeAqua,
-                            rimColor = ArcadeAquaDark,
-                            onClick = onOpenSettings,
-                            testTagName = "home_camera_setup_button",
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -177,17 +210,25 @@ fun HomeScreen(
                     totalStars = totalStars,
                     onOpenUnlocks = onOpenHallOfFame,
                     onQuickFlipCamera = onQuickFlipCamera,
+                    onOpenTutorial = onOpenTutorial,
                     onOpenSettings = onOpenSettings
                 )
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
+                BowlerProfileRewardCard(
+                    loadout = bowlerLoadout,
+                    wallet = wallet,
+                    cloudAccount = cloudAccount,
+                    onClick = onOpenProShop
+                )
+                Spacer(modifier = Modifier.height(14.dp))
                 HeroBannerCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(215.dp)
+                        .height(188.dp)
                 )
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
                 StatsRibbon(careerStats = careerStats)
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(16.dp))
                 ArcadeActionButton(
                     text = stringResource(R.string.cta_play_match),
                     icon = Icons.Filled.PlayArrow,
@@ -198,9 +239,18 @@ fun HomeScreen(
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
+                    ArcadeActionButton(
+                        text = if (wallet.giftTokens > 0) "Gifts (${wallet.giftTokens})" else "Pro Shop",
+                        icon = if (wallet.giftTokens > 0) Icons.Filled.Redeem else Icons.Filled.Storefront,
+                        containerColor = ArcadeBerry,
+                        rimColor = Color(0xFF9C1F68),
+                        onClick = onOpenProShop,
+                        testTagName = "home_pro_shop_button",
+                        modifier = Modifier.weight(1f)
+                    )
                     ArcadeActionButton(
                         text = stringResource(R.string.cta_hall_of_fame),
                         icon = Icons.Filled.EmojiEvents,
@@ -211,19 +261,171 @@ fun HomeScreen(
                         testTagName = "home_hall_of_fame_button",
                         modifier = Modifier.weight(1f)
                     )
-                    ArcadeActionButton(
-                        text = stringResource(R.string.cta_camera_setup),
-                        icon = Icons.Filled.Videocam,
-                        containerColor = ArcadeAqua,
-                        rimColor = ArcadeAquaDark,
-                        onClick = onOpenSettings,
-                        testTagName = "home_camera_setup_button",
-                        modifier = Modifier.weight(1f)
-                    )
                 }
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(10.dp))
+                ArcadeActionButton(
+                    text = stringResource(R.string.cta_camera_setup),
+                    icon = Icons.Filled.Videocam,
+                    containerColor = ArcadeAqua,
+                    rimColor = ArcadeAquaDark,
+                    onClick = onOpenSettings,
+                    testTagName = "home_camera_setup_button"
+                )
+                Spacer(modifier = Modifier.height(14.dp))
                 TvStandTipCard(settings = settings, onClick = onOpenSettings)
                 Spacer(modifier = Modifier.height(16.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun BowlerProfileRewardCard(
+    loadout: BowlerLoadout,
+    wallet: WalletUiState,
+    cloudAccount: CloudAccountState,
+    onClick: () -> Unit
+) {
+    val titleName = CosmeticCatalog.byId(loadout.titleId)?.name ?: "Alley Rookie"
+    val headingText = if (cloudAccount.displayName.isNotBlank() && cloudAccount.displayName != "Bowler") {
+        "${cloudAccount.displayName} • $titleName"
+    } else {
+        titleName
+    }
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            2.dp,
+            if (wallet.giftTokens > 0) ArcadeBerry else MaterialTheme.colorScheme.outline
+        ),
+        shadowElevation = 3.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .clickable(onClick = onClick)
+            .testTag("home_bowler_profile_card")
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(14.dp)
+        ) {
+            StylizedBowlerAvatar(
+                loadout = loadout,
+                mood = if (wallet.giftTokens > 0) AvatarMood.CHEER else AvatarMood.NEUTRAL,
+                size = 64.dp,
+                ringColor = if (wallet.giftTokens > 0) ArcadeBerry else ArcadeGold
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = headingText,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            val syncIcon = when (cloudAccount.syncStatus) {
+                                CloudSyncStatus.SYNCED -> Icons.Filled.CloudDone
+                                CloudSyncStatus.SYNCING -> Icons.Filled.CloudSync
+                                CloudSyncStatus.OFFLINE_OR_ERROR -> Icons.Filled.CloudOff
+                                CloudSyncStatus.IDLE -> Icons.Filled.CloudDone
+                            }
+                            val syncTint = when (cloudAccount.syncStatus) {
+                                CloudSyncStatus.SYNCED -> ArcadeMint
+                                CloudSyncStatus.SYNCING -> ArcadeAqua
+                                CloudSyncStatus.OFFLINE_OR_ERROR -> ArcadeCoral
+                                CloudSyncStatus.IDLE -> ArcadeAqua
+                            }
+                            Icon(
+                                imageVector = syncIcon,
+                                contentDescription = cloudAccount.syncStatus.label,
+                                tint = syncTint,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "${cloudAccount.syncStatus.label} • Tap for Pro Shop",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    if (wallet.giftTokens > 0) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = ArcadeBerry
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Icon(Icons.Filled.CardGiftcard, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                Text(
+                                    text = "${wallet.giftTokens} GIFT",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = ArcadeGold.copy(alpha = 0.22f)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Icon(Icons.Filled.MonetizationOn, contentDescription = null, tint = ArcadeGold, modifier = Modifier.size(15.dp))
+                            Text(
+                                text = "${wallet.strikeCoins} Coins",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Gift Meter ${wallet.rewardMeterPoints}/${RewardCalculator.POINTS_PER_GIFT_TOKEN}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        LinearProgressIndicator(
+                            progress = { (wallet.rewardMeterPoints / RewardCalculator.POINTS_PER_GIFT_TOKEN.toFloat()).coerceIn(0f, 1f) },
+                            color = ArcadeMint,
+                            trackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                        )
+                    }
+                }
             }
         }
     }
@@ -235,6 +437,7 @@ private fun HomeTopBar(
     totalStars: Int,
     onOpenUnlocks: () -> Unit,
     onQuickFlipCamera: () -> Unit,
+    onOpenTutorial: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
     Row(
@@ -246,7 +449,7 @@ private fun HomeTopBar(
             Text(
                 text = stringResource(R.string.app_name),
                 style = MaterialTheme.typography.displaySmall,
-                color = ArcadeNavy
+                color = MaterialTheme.colorScheme.onBackground
             )
             Text(
                 text = stringResource(R.string.tagline),
@@ -257,13 +460,14 @@ private fun HomeTopBar(
             )
         }
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = ArcadeGold,
                 modifier = Modifier
+                    .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .clickable(onClick = onOpenUnlocks)
                     .testTag("home_stars_chip")
@@ -291,14 +495,15 @@ private fun HomeTopBar(
                 shape = RoundedCornerShape(16.dp),
                 color = ArcadeNavy,
                 modifier = Modifier
+                    .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .clickable(onClick = onQuickFlipCamera)
                     .testTag("home_flip_camera_chip")
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Cameraswitch,
@@ -307,7 +512,7 @@ private fun HomeTopBar(
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = if (settings.cameraLens == CameraLensOption.BACK) "Back Cam" else "Front Cam",
+                        text = if (settings.cameraLens == CameraLensOption.BACK) "Back" else "Front",
                         style = MaterialTheme.typography.labelMedium,
                         color = Color.White
                     )
@@ -315,7 +520,25 @@ private fun HomeTopBar(
             }
             Surface(
                 shape = CircleShape,
-                color = Color.White,
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                IconButton(
+                    onClick = onOpenTutorial,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("home_tutorial_icon")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.HelpOutline,
+                        contentDescription = "How to Play Guide",
+                        tint = ArcadeAqua
+                    )
+                }
+            }
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline)
             ) {
                 IconButton(
@@ -327,7 +550,7 @@ private fun HomeTopBar(
                     Icon(
                         imageVector = Icons.Filled.Settings,
                         contentDescription = stringResource(R.string.cd_settings),
-                        tint = ArcadeNavy
+                        tint = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
@@ -340,7 +563,7 @@ private fun HeroBannerCard(modifier: Modifier = Modifier) {
     Surface(
         shape = RoundedCornerShape(28.dp),
         shadowElevation = 6.dp,
-        border = BorderStroke(3.dp, Color.White),
+        border = BorderStroke(3.dp, MaterialTheme.colorScheme.surface),
         modifier = modifier
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -432,7 +655,7 @@ private fun StatPillCard(
 ) {
     Surface(
         shape = RoundedCornerShape(20.dp),
-        color = Color.White,
+        color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
         shadowElevation = 2.dp,
         modifier = modifier
@@ -451,7 +674,7 @@ private fun StatPillCard(
             Text(
                 text = value,
                 style = MaterialTheme.typography.headlineMedium,
-                color = ArcadeNavy,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.Bold
             )
             Text(

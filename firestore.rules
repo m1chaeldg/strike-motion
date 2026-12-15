@@ -1,0 +1,473 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all access unless explicitly matched and permitted below
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared Security & Anti-Cheat Primitives ----
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // ---- Strict Catalog Allowlists (Blocks Fake / Dummy ID Injection) ----
+
+    function isValidCompetitiveMode(mode) {
+      return mode in ['STANDARD', 'QUICK_5', 'SPECIAL', 'KNOCKOUT', 'CHALLENGE'];
+    }
+
+    function isValidMatchMode(mode) {
+      return mode in ['STANDARD', 'QUICK_5', 'SPECIAL', 'KNOCKOUT', 'CHALLENGE', 'PRACTICE'];
+    }
+
+    function isValidLaneTheme(theme) {
+      return theme in ['SUNLIT_MAPLE', 'COSMIC_GLOW', 'RETRO_MIAMI', 'CHAMPION_WALNUT'];
+    }
+
+    function isValidPinSetTheme(theme) {
+      return theme in ['CLASSIC_RED', 'NEON_CYBER', 'ROYAL_GOLD', 'CANDY_ARCADE'];
+    }
+
+    function isValidBallTheme(theme) {
+      return theme in [
+        'CORAL_SWIRL', 'AQUA_WAVE', 'SOLAR_GOLD', 'BERRY_POP',
+        'MINT_TURBO', 'COSMIC_NEBULA', 'MAGMA_CORE', 'DIAMOND_PRISM'
+      ];
+    }
+
+    function isValidSpecialLaneId(laneId) {
+      return laneId in ['', 'B1', 'B2', 'B3', 'I1', 'I2', 'I3', 'I4', 'A1', 'A2', 'A3', 'A4'];
+    }
+
+    function isValidHatId(id) {
+      return id in [
+        'hat_none', 'hat_arcade_cap', 'hat_retro_visor', 'hat_headband',
+        'hat_beanie', 'hat_fedora', 'hat_bucket', 'hat_cyber_helm',
+        'hat_party_cone', 'hat_halo', 'hat_royal_crown'
+      ];
+    }
+
+    function isValidCostumeId(id) {
+      return id in [
+        'costume_classic_polo', 'costume_retro_stripes', 'costume_varsity',
+        'costume_tracksuit', 'costume_flame_hoodie', 'costume_aloha',
+        'costume_royal_blazer', 'costume_gold_jersey', 'costume_neon_vest',
+        'costume_vintage_tux', 'costume_cyber_jacket', 'costume_resort_legend'
+      ];
+    }
+
+    function isValidEyewearId(id) {
+      return id in [
+        'eye_none', 'eye_aviators', 'eye_sport_wrap', 'eye_star_frames',
+        'eye_pixel_visor', 'eye_neon_goggles', 'eye_monocle', 'eye_heart_shades'
+      ];
+    }
+
+    function isValidTitleId(id) {
+      return id in [
+        'title_rookie', 'title_pin_crusher', 'title_curve_wizard', 'title_turkey_hunter',
+        'title_cosmic_ace', 'title_disco_roller', 'title_glow_pro', 'title_neon_vip',
+        'title_lane_monarch', 'title_golden_arm', 'title_spare_doctor',
+        'title_island_pro', 'title_sun_chasers', 'title_wave_rider'
+      ];
+    }
+
+    function isValidOwnedCosmeticList(listVal) {
+      return listVal is list &&
+             listVal.size() <= 61 &&
+             (listVal.size() == 0 || listVal.toSet().hasOnly([
+               'hat_none', 'hat_arcade_cap', 'hat_retro_visor', 'hat_headband',
+               'hat_beanie', 'hat_fedora', 'hat_bucket', 'hat_cyber_helm',
+               'hat_party_cone', 'hat_halo', 'hat_royal_crown',
+               'costume_classic_polo', 'costume_retro_stripes', 'costume_varsity',
+               'costume_tracksuit', 'costume_flame_hoodie', 'costume_aloha',
+               'costume_royal_blazer', 'costume_gold_jersey', 'costume_neon_vest',
+               'costume_vintage_tux', 'costume_cyber_jacket', 'costume_resort_legend',
+               'eye_none', 'eye_aviators', 'eye_sport_wrap', 'eye_star_frames',
+               'eye_pixel_visor', 'eye_neon_goggles', 'eye_monocle', 'eye_heart_shades',
+               'title_rookie', 'title_pin_crusher', 'title_curve_wizard', 'title_turkey_hunter',
+               'title_cosmic_ace', 'title_disco_roller', 'title_glow_pro', 'title_neon_vip',
+               'title_lane_monarch', 'title_golden_arm', 'title_spare_doctor',
+               'title_island_pro', 'title_sun_chasers', 'title_wave_rider',
+               'ball_theme_CORAL_SWIRL', 'ball_theme_AQUA_WAVE', 'ball_theme_SOLAR_GOLD',
+               'ball_theme_BERRY_POP', 'ball_theme_MINT_TURBO', 'ball_theme_COSMIC_NEBULA',
+               'ball_theme_MAGMA_CORE', 'ball_theme_DIAMOND_PRISM',
+               'lane_theme_SUNLIT_MAPLE', 'lane_theme_COSMIC_GLOW',
+               'lane_theme_RETRO_MIAMI', 'lane_theme_CHAMPION_WALNUT',
+               'pin_theme_CLASSIC_RED', 'pin_theme_NEON_CYBER',
+               'pin_theme_ROYAL_GOLD', 'pin_theme_CANDY_ARCADE'
+             ]));
+    }
+
+    function isValidGiftBoardKeyList(listVal) {
+      return listVal is list &&
+             listVal.size() <= 36 &&
+             (listVal.size() == 0 || listVal.toSet().hasOnly([
+               'retro_lanes::hat_arcade_cap', 'retro_lanes::hat_headband',
+               'retro_lanes::hat_fedora', 'retro_lanes::costume_retro_stripes',
+               'retro_lanes::costume_varsity', 'retro_lanes::eye_pixel_visor',
+               'retro_lanes::title_pin_crusher', 'retro_lanes::title_curve_wizard',
+               'retro_lanes::title_turkey_hunter',
+               'neon_nights::hat_beanie', 'neon_nights::hat_cyber_helm',
+               'neon_nights::costume_flame_hoodie', 'neon_nights::costume_neon_vest',
+               'neon_nights::eye_neon_goggles', 'neon_nights::title_cosmic_ace',
+               'neon_nights::title_disco_roller', 'neon_nights::title_glow_pro',
+               'neon_nights::title_neon_vip',
+               'royal_champ::hat_party_cone', 'royal_champ::hat_halo',
+               'royal_champ::costume_royal_blazer', 'royal_champ::costume_gold_jersey',
+               'royal_champ::eye_star_frames', 'royal_champ::eye_monocle',
+               'royal_champ::title_lane_monarch', 'royal_champ::title_golden_arm',
+               'royal_champ::title_spare_doctor',
+               'summer_resort::hat_retro_visor', 'summer_resort::hat_bucket',
+               'summer_resort::costume_tracksuit', 'summer_resort::costume_aloha',
+               'summer_resort::eye_aviators', 'summer_resort::eye_sport_wrap',
+               'summer_resort::eye_heart_shades', 'summer_resort::title_island_pro',
+               'summer_resort::title_sun_chasers'
+             ]));
+    }
+
+    function isValidAchievementList(listVal) {
+      return listVal is list &&
+             listVal.size() <= 15 &&
+             (listVal.size() == 0 || listVal.toSet().hasOnly([
+               'FIRST_STRIKE', 'DOUBLE_STRIKE', 'TURKEY', 'SPARE_PICKUP',
+               'OBSTACLE_CLEAR', 'BOT_VICTORY', 'SLIDE_STRIKE', 'CLUB_150',
+               'CLUB_200', 'KNOCKOUT_CHAMP', 'CHALLENGE_TURKEY', 'CHALLENGE_SPARES',
+               'CHALLENGE_CLEAN_140', 'CHALLENGE_SLIDER', 'CHALLENGE_STORM'
+             ]));
+    }
+
+    // ---- Mathematical Bowling Score Proof (Blocks Impossible / Forged Scores) ----
+
+    function isValidModeFrameAndLane(mode, frameCount, playerCount, specialLaneId) {
+      return (mode == 'STANDARD' && frameCount == 10 && specialLaneId == '') ||
+             (mode == 'SPECIAL' && frameCount == 10 && specialLaneId != '' && isValidSpecialLaneId(specialLaneId)) ||
+             (mode == 'QUICK_5' && frameCount == 5 && specialLaneId == '') ||
+             (mode == 'CHALLENGE' && (frameCount == 5 || frameCount == 10) && (specialLaneId == '' || specialLaneId == 'B2')) ||
+             (mode == 'PRACTICE' && frameCount == 10 && isValidSpecialLaneId(specialLaneId)) ||
+             (mode == 'KNOCKOUT' && playerCount >= 2 && playerCount <= 6 && frameCount == ((playerCount - 1) * 3) && isValidSpecialLaneId(specialLaneId));
+    }
+
+    function maxBowlingScoreForMarks(frameCount, strikes, spares) {
+      let sFrames = strikes > frameCount ? frameCount : strikes;
+      let remFrames = frameCount - sFrames;
+      let spFrames = spares > remFrames ? remFrames : spares;
+      let openFrames = remFrames - spFrames;
+      return strikes == 0
+        ? ((frameCount * 9) + (spares * 10))
+        : (strikes == 1
+            ? (20 + (spFrames * 20) + (openFrames * 9))
+            : ((sFrames * 30) + (spFrames * 20) + (openFrames * 9)));
+    }
+
+    function isMathematicallyValidBowlingScore(score, frameCount, strikes, spares) {
+      return score is int && frameCount is int && strikes is int && spares is int &&
+             frameCount >= 3 && frameCount <= 15 &&
+             score >= 0 && score <= (frameCount * 30) &&
+             strikes >= 0 && strikes <= (frameCount + 2) &&
+             spares >= 0 && spares <= frameCount &&
+             (spares == 0 ? strikes <= (frameCount + 2) : (strikes + spares) <= (frameCount + 1)) &&
+             (score < (frameCount * 30) || (strikes == (frameCount + 2) && spares == 0)) &&
+             score >= ((strikes + spares) * 10) &&
+             score <= maxBowlingScoreForMarks(frameCount, strikes, spares);
+    }
+
+    // ---- Validation Blueprints (Anti-Update-Gap) ----
+
+    function isValidUserProfile(data) {
+      let owned = data.ownedCosmeticIds;
+      let achs = data.unlockedAchievementIds;
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+             data.bestScore is int && data.bestScore >= 0 && data.bestScore <= 450 &&
+             data.careerMatches is int && data.careerMatches >= 0 && data.careerMatches <= 100000 &&
+             data.careerStrikes is int && data.careerStrikes >= 0 && data.careerStrikes <= (data.careerMatches * 72) &&
+             data.strikeCoins is int && data.strikeCoins >= 0 && data.strikeCoins <= 500000 &&
+             data.giftTokens is int && data.giftTokens >= 0 && data.giftTokens <= 2000 &&
+             data.rewardMeterPoints is int && data.rewardMeterPoints >= 0 && data.rewardMeterPoints <= 99 &&
+             data.dailyStreak is int && data.dailyStreak >= 0 && data.dailyStreak <= 3650 &&
+             data.lastPlayEpochDay is int &&
+             (data.lastPlayEpochDay == 0 || (data.lastPlayEpochDay >= 19000 && data.lastPlayEpochDay <= ((request.time.toMillis() / 86400000) + 2))) &&
+             isValidOwnedCosmeticList(owned) &&
+             isValidGiftBoardKeyList(data.giftBoardUnlockKeys) &&
+             isValidAchievementList(achs) &&
+             (data.careerMatches > 0 || (
+               data.bestScore == 0 &&
+               data.dailyStreak == 0 &&
+               (achs.size() == 0 || achs.toSet().hasOnly([
+                 'FIRST_STRIKE', 'DOUBLE_STRIKE', 'TURKEY', 'SLIDE_STRIKE',
+                 'CHALLENGE_TURKEY', 'CHALLENGE_SPARES', 'CHALLENGE_CLEAN_140',
+                 'CHALLENGE_SLIDER', 'CHALLENGE_STORM'
+               ]))
+             )) &&
+             data.totalStars is int && data.totalStars >= 0 &&
+             data.totalStars <= (data.careerMatches + (data.careerStrikes / 3) + (achs.size() * 6)) &&
+             data.selectedLaneTheme is string && isValidLaneTheme(data.selectedLaneTheme) &&
+             data.selectedPinSetTheme is string && isValidPinSetTheme(data.selectedPinSetTheme) &&
+             data.loadoutHatId is string && isValidHatId(data.loadoutHatId) &&
+             data.loadoutCostumeId is string && isValidCostumeId(data.loadoutCostumeId) &&
+             data.loadoutEyewearId is string && isValidEyewearId(data.loadoutEyewearId) &&
+             data.loadoutTitleId is string && isValidTitleId(data.loadoutTitleId) &&
+             (data.loadoutHatId == 'hat_none' || data.loadoutHatId in owned) &&
+             (data.loadoutCostumeId == 'costume_classic_polo' || data.loadoutCostumeId in owned) &&
+             (data.loadoutEyewearId == 'eye_none' || data.loadoutEyewearId in owned) &&
+             (data.loadoutTitleId == 'title_rookie' || data.loadoutTitleId in owned) &&
+             data.loadoutSkinTone is int && data.loadoutSkinTone >= 0 && data.loadoutSkinTone <= 4 &&
+             data.loadoutHairColor is int && data.loadoutHairColor >= 0 && data.loadoutHairColor <= 5 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time &&
+             data.updatedAt >= data.createdAt;
+    }
+
+    function isValidUserMatch(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.playerName is string && data.playerName.size() >= 1 && data.playerName.size() <= 40 &&
+             data.winnerName is string && data.winnerName.size() >= 1 && data.winnerName.size() <= 40 &&
+             data.playerCount is int && data.playerCount >= 1 && data.playerCount <= 6 &&
+             data.gameMode is string && isValidMatchMode(data.gameMode) &&
+             data.frameCount is int &&
+             data.specialLaneId is string && isValidSpecialLaneId(data.specialLaneId) &&
+             isValidModeFrameAndLane(data.gameMode, data.frameCount, data.playerCount, data.specialLaneId) &&
+             data.winnerScore is int && data.winnerScore >= 0 && data.winnerScore <= (data.frameCount * 30) &&
+             isMathematicallyValidBowlingScore(data.finalScore, data.frameCount, data.strikes, data.spares) &&
+             data.totalStrikes is int && data.totalStrikes >= data.strikes &&
+             data.totalStrikes <= (data.playerCount * (data.frameCount + 2)) &&
+             data.bumpersUsed is bool &&
+             data.ballThemeName is string && isValidBallTheme(data.ballThemeName) &&
+             data.playedAtMs is int &&
+             data.playedAtMs >= 1700000000000 &&
+             data.playedAtMs <= (request.time.toMillis() + 300000) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+             data.visibility == 'PUBLIC' &&
+             data.gameMode is string && isValidCompetitiveMode(data.gameMode) &&
+             data.highScore is int && data.highScore >= 0 &&
+             (data.gameMode == 'QUICK_5' ? data.highScore <= 150 : (data.gameMode == 'KNOCKOUT' ? data.highScore <= 450 : data.highScore <= 300)) &&
+             data.strikes is int && data.strikes >= 0 &&
+             (data.gameMode == 'QUICK_5' ? data.strikes <= 7 : (data.gameMode == 'KNOCKOUT' ? data.strikes <= 17 : data.strikes <= 12)) &&
+             data.spares is int && data.spares >= 0 &&
+             (data.gameMode == 'QUICK_5' ? data.spares <= 5 : (data.gameMode == 'KNOCKOUT' ? data.spares <= 15 : data.spares <= 10)) &&
+             data.bumpersUsed is bool &&
+             data.ballThemeName is string && isValidBallTheme(data.ballThemeName) &&
+             data.specialLaneId is string && isValidSpecialLaneId(data.specialLaneId) &&
+             (data.gameMode != 'SPECIAL' || data.specialLaneId != '') &&
+             (data.gameMode != 'STANDARD' || data.specialLaneId == '') &&
+             (data.gameMode != 'QUICK_5' || data.specialLaneId == '') &&
+             data.titleId is string && isValidTitleId(data.titleId) &&
+             data.hatId is string && isValidHatId(data.hatId) &&
+             data.costumeId is string && isValidCostumeId(data.costumeId) &&
+             data.eyewearId is string && isValidEyewearId(data.eyewearId) &&
+             data.skinToneIndex is int && data.skinToneIndex >= 0 && data.skinToneIndex <= 4 &&
+             data.hairColorIndex is int && data.hairColorIndex >= 0 && data.hairColorIndex <= 5 &&
+             data.sourceMatchId is string && isValidId(data.sourceMatchId) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time &&
+             data.updatedAt >= data.createdAt;
+    }
+
+    // Cross-document verification: leaderboard score MUST match an immutable recorded match
+    function matchesVerifiedSourceMatch(data) {
+      let mDoc = get(/databases/$(database)/documents/users/$(request.auth.uid)/matches/$(data.sourceMatchId));
+      return mDoc != null &&
+             mDoc.data.userId == request.auth.uid &&
+             mDoc.data.gameMode == data.gameMode &&
+             mDoc.data.finalScore == data.highScore &&
+             mDoc.data.strikes == data.strikes &&
+             mDoc.data.spares == data.spares &&
+             mDoc.data.bumpersUsed == data.bumpersUsed &&
+             mDoc.data.ballThemeName == data.ballThemeName &&
+             mDoc.data.specialLaneId == data.specialLaneId;
+    }
+
+    // Cross-document verification: leaderboard avatar MUST only equip cosmetics owned in user profile
+    function ownsLeaderboardAvatar(data) {
+      let pDoc = get(/databases/$(database)/documents/users/$(request.auth.uid));
+      return pDoc != null &&
+             (data.hatId == 'hat_none' || data.hatId in pDoc.data.ownedCosmeticIds) &&
+             (data.costumeId == 'costume_classic_polo' || data.costumeId in pDoc.data.ownedCosmeticIds) &&
+             (data.eyewearId == 'eye_none' || data.eyewearId in pDoc.data.ownedCosmeticIds) &&
+             (data.titleId == 'title_rookie' || data.titleId in pDoc.data.ownedCosmeticIds);
+    }
+
+    // ---- Collection 1: Private User Cloud Save Profile ----
+
+    function isValidProfileCreate(inc) {
+      return isValidUserProfile(inc) &&
+             inc.careerMatches <= 30 &&
+             inc.strikeCoins <= ((inc.careerMatches * 500) + 500) &&
+             inc.giftTokens <= ((inc.careerMatches * 4) + 2) &&
+             inc.dailyStreak <= (inc.careerMatches + 1) &&
+             inc.keys().hasAll([
+               'userId', 'displayName', 'bestScore', 'careerMatches', 'careerStrikes',
+               'strikeCoins', 'giftTokens', 'rewardMeterPoints', 'dailyStreak',
+               'lastPlayEpochDay', 'totalStars', 'selectedLaneTheme', 'selectedPinSetTheme',
+               'loadoutHatId', 'loadoutCostumeId', 'loadoutEyewearId', 'loadoutTitleId',
+               'loadoutSkinTone', 'loadoutHairColor', 'ownedCosmeticIds',
+               'giftBoardUnlockKeys', 'unlockedAchievementIds', 'createdAt', 'updatedAt'
+             ]) &&
+             inc.keys().hasOnly([
+               'userId', 'displayName', 'bestScore', 'careerMatches', 'careerStrikes',
+               'strikeCoins', 'giftTokens', 'rewardMeterPoints', 'dailyStreak',
+               'lastPlayEpochDay', 'totalStars', 'selectedLaneTheme', 'selectedPinSetTheme',
+               'loadoutHatId', 'loadoutCostumeId', 'loadoutEyewearId', 'loadoutTitleId',
+               'loadoutSkinTone', 'loadoutHairColor', 'ownedCosmeticIds',
+               'giftBoardUnlockKeys', 'unlockedAchievementIds', 'createdAt', 'updatedAt'
+             ]);
+    }
+
+    function isValidProfileUpdate(inc, ext) {
+      let matchDelta = inc.careerMatches - ext.careerMatches;
+      return isValidUserProfile(inc) &&
+             inc.userId == ext.userId &&
+             inc.createdAt == ext.createdAt &&
+             inc.updatedAt >= ext.updatedAt &&
+             matchDelta >= 0 && matchDelta <= 25 &&
+             inc.careerStrikes >= ext.careerStrikes &&
+             (inc.careerStrikes - ext.careerStrikes) <= ((matchDelta * 72) + 12) &&
+             inc.bestScore >= ext.bestScore &&
+             (inc.strikeCoins - ext.strikeCoins) <= ((matchDelta * 500) + 300) &&
+             (inc.giftTokens - ext.giftTokens) <= ((matchDelta * 4) + 1) &&
+             (inc.dailyStreak - ext.dailyStreak) <= (matchDelta + 1) &&
+             inc.ownedCosmeticIds.size() >= ext.ownedCosmeticIds.size() &&
+             (inc.ownedCosmeticIds.size() - ext.ownedCosmeticIds.size()) <= 15 &&
+             inc.ownedCosmeticIds.toSet().hasAll(ext.ownedCosmeticIds.toSet()) &&
+             inc.giftBoardUnlockKeys.size() >= ext.giftBoardUnlockKeys.size() &&
+             inc.giftBoardUnlockKeys.toSet().hasAll(ext.giftBoardUnlockKeys.toSet()) &&
+             inc.unlockedAchievementIds.size() >= ext.unlockedAchievementIds.size() &&
+             inc.unlockedAchievementIds.toSet().hasAll(ext.unlockedAchievementIds.toSet()) &&
+             inc.diff(ext).affectedKeys().hasOnly([
+               'displayName', 'bestScore', 'careerMatches', 'careerStrikes',
+               'strikeCoins', 'giftTokens', 'rewardMeterPoints', 'dailyStreak',
+               'lastPlayEpochDay', 'totalStars', 'selectedLaneTheme', 'selectedPinSetTheme',
+               'loadoutHatId', 'loadoutCostumeId', 'loadoutEyewearId', 'loadoutTitleId',
+               'loadoutSkinTone', 'loadoutHairColor', 'ownedCosmeticIds',
+               'giftBoardUnlockKeys', 'unlockedAchievementIds', 'updatedAt'
+             ]);
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && isValidId(userId) && isValidProfileCreate(request.resource.data);
+      allow update: if isOwner(userId) && isValidId(userId) && isValidProfileUpdate(request.resource.data, resource.data);
+      allow delete: if false;
+
+      // ---- Collection 2: Private Immutable Synced Match History ----
+
+      match /matches/{matchId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(matchId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(matchId) &&
+                         matchId == ('m_' + string(request.resource.data.playedAtMs)) &&
+                         isValidUserMatch(request.resource.data) &&
+                         request.resource.data.keys().hasAll([
+                           'userId', 'playerName', 'winnerName', 'winnerScore', 'finalScore',
+                           'strikes', 'spares', 'totalStrikes', 'playerCount', 'bumpersUsed',
+                           'ballThemeName', 'gameMode', 'frameCount', 'specialLaneId',
+                           'playedAtMs', 'createdAt'
+                         ]) &&
+                         request.resource.data.keys().hasOnly([
+                           'userId', 'playerName', 'winnerName', 'winnerScore', 'finalScore',
+                           'strikes', 'spares', 'totalStrikes', 'playerCount', 'bumpersUsed',
+                           'ballThemeName', 'gameMode', 'frameCount', 'specialLaneId',
+                           'playedAtMs', 'createdAt'
+                         ]);
+
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+
+    // ---- Collection 3: Public Online Leaderboards ----
+
+    function isValidLeaderboardUpdate(inc, ext) {
+      return isValidLeaderboardEntry(inc) &&
+             ext.userId == request.auth.uid &&
+             inc.userId == ext.userId &&
+             inc.gameMode == ext.gameMode &&
+             inc.visibility == ext.visibility &&
+             inc.createdAt == ext.createdAt &&
+             inc.updatedAt >= ext.updatedAt &&
+             (
+               // Action 1: Beat personal best — requires a verified new match document
+               (
+                 inc.highScore > ext.highScore &&
+                 inc.sourceMatchId != ext.sourceMatchId &&
+                 inc.diff(ext).affectedKeys().hasOnly([
+                   'displayName', 'highScore', 'strikes', 'spares', 'bumpersUsed',
+                   'ballThemeName', 'specialLaneId', 'titleId', 'hatId', 'costumeId',
+                   'eyewearId', 'skinToneIndex', 'hairColorIndex', 'sourceMatchId', 'updatedAt'
+                 ]) &&
+                 matchesVerifiedSourceMatch(inc) &&
+                 ownsLeaderboardAvatar(inc)
+               ) ||
+               // Action 2: Refresh display name or avatar cosmetics without altering score
+               (
+                 inc.highScore == ext.highScore &&
+                 inc.sourceMatchId == ext.sourceMatchId &&
+                 inc.diff(ext).affectedKeys().hasOnly([
+                   'displayName', 'titleId', 'hatId', 'costumeId',
+                   'eyewearId', 'skinToneIndex', 'hairColorIndex', 'updatedAt'
+                 ]) &&
+                 ownsLeaderboardAvatar(inc)
+               )
+             );
+    }
+
+    match /leaderboard_entries/{entryId} {
+      allow get: if isSignedIn() && isValidId(entryId) && (
+        (resource == null && entryId in [
+          request.auth.uid + '_STANDARD',
+          request.auth.uid + '_QUICK_5',
+          request.auth.uid + '_SPECIAL',
+          request.auth.uid + '_KNOCKOUT',
+          request.auth.uid + '_CHALLENGE'
+        ]) ||
+        (resource != null && resource.data.visibility == 'PUBLIC')
+      );
+      allow list: if isSignedIn() && resource.data.visibility == 'PUBLIC';
+
+      allow create: if isSignedIn() &&
+                       isValidId(entryId) &&
+                       isValidLeaderboardEntry(request.resource.data) &&
+                       entryId == (request.auth.uid + '_' + request.resource.data.gameMode) &&
+                       request.resource.data.keys().hasAll([
+                         'userId', 'displayName', 'visibility', 'gameMode', 'highScore',
+                         'strikes', 'spares', 'bumpersUsed', 'ballThemeName', 'specialLaneId',
+                         'titleId', 'hatId', 'costumeId', 'eyewearId', 'skinToneIndex',
+                         'hairColorIndex', 'sourceMatchId', 'createdAt', 'updatedAt'
+                       ]) &&
+                       request.resource.data.keys().hasOnly([
+                         'userId', 'displayName', 'visibility', 'gameMode', 'highScore',
+                         'strikes', 'spares', 'bumpersUsed', 'ballThemeName', 'specialLaneId',
+                         'titleId', 'hatId', 'costumeId', 'eyewearId', 'skinToneIndex',
+                         'hairColorIndex', 'sourceMatchId', 'createdAt', 'updatedAt'
+                       ]) &&
+                       matchesVerifiedSourceMatch(request.resource.data) &&
+                       ownsLeaderboardAvatar(request.resource.data);
+
+      allow update: if isSignedIn() && isValidId(entryId) && isValidLeaderboardUpdate(request.resource.data, resource.data);
+
+      allow delete: if false;
+    }
+  }
+}
