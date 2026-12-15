@@ -1,6 +1,6 @@
 {
-  "name": "",
-  "description": "",
+  "name": "StrikeMotion",
+  "description": "Camera motion-controlled arcade bowling game with live AR pose tracking, dual front/back camera TV-cast mode, local 1-4 player matches, and on-device high scores.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
