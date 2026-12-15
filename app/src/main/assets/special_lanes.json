@@ -1,0 +1,117 @@
+[
+  {
+    "id": "B1",
+    "name": "Twin Pillars",
+    "tier": "beginner",
+    "description": "Two staggered static blocks with wide 45 cm passing lanes.",
+    "obstacles": [
+      { "type": "block", "z": 6.5, "width": 0.24, "depth": 0.35, "x0": -0.26 },
+      { "type": "block", "z": 10.5, "width": 0.24, "depth": 0.35, "x0": 0.26 }
+    ]
+  },
+  {
+    "id": "B2",
+    "name": "Slow Slider",
+    "tier": "beginner",
+    "description": "One gentle mid-lane slider on a 3-second rhythm.",
+    "obstacles": [
+      { "type": "slider", "z": 6.0, "width": 0.30, "depth": 0.30, "x0": 0.0, "amp": 0.30, "period": 3.0, "phase": 0.0 }
+    ]
+  },
+  {
+    "id": "B3",
+    "name": "Center Guard",
+    "tier": "beginner",
+    "description": "A static guard block plus a gentle slider further down.",
+    "obstacles": [
+      { "type": "block", "z": 5.5, "width": 0.22, "depth": 0.30, "x0": 0.0 },
+      { "type": "slider", "z": 10.0, "width": 0.26, "depth": 0.28, "x0": 0.0, "amp": 0.28, "period": 3.2, "phase": 1.57 }
+    ]
+  },
+  {
+    "id": "I1",
+    "name": "Rhythm Gates",
+    "tier": "intermediate",
+    "description": "Timed sliding gate pair backed by a sweeping mid-lane slider.",
+    "obstacles": [
+      { "type": "gate_pair", "z": 6.0, "gapWidth": 0.34, "depth": 0.28, "period": 2.5, "phase": 0.0 },
+      { "type": "slider", "z": 11.0, "width": 0.30, "depth": 0.28, "x0": 0.0, "amp": 0.30, "period": 2.6, "phase": 0.8 }
+    ]
+  },
+  {
+    "id": "I2",
+    "name": "Drift Alley",
+    "tier": "intermediate",
+    "description": "A cross-lane conveyor pushes your ball sideways into a slider.",
+    "obstacles": [
+      { "type": "conveyor", "z": 6.5, "width": 0.96, "length": 2.2, "x0": 0.0, "lateralVel": 1.2 },
+      { "type": "slider", "z": 11.2, "width": 0.32, "depth": 0.30, "x0": 0.0, "amp": 0.28, "period": 2.4, "phase": 0.0 }
+    ]
+  },
+  {
+    "id": "I3",
+    "name": "Turbo Gates",
+    "tier": "intermediate",
+    "description": "Thread the opening gate and ride the boost pad straight to the pocket.",
+    "obstacles": [
+      { "type": "gate_pair", "z": 5.8, "gapWidth": 0.30, "depth": 0.28, "period": 2.5, "phase": 0.5 },
+      { "type": "boost_pad", "z": 9.8, "width": 0.38, "length": 1.6, "x0": 0.0, "boostFactor": 1.20 }
+    ]
+  },
+  {
+    "id": "I4",
+    "name": "Counter Drift",
+    "tier": "intermediate",
+    "description": "Opposing conveyor push paired with an off-center slider.",
+    "obstacles": [
+      { "type": "slider", "z": 5.5, "width": 0.28, "depth": 0.28, "x0": -0.05, "amp": 0.30, "period": 2.5, "phase": 0.0 },
+      { "type": "conveyor", "z": 10.2, "width": 0.96, "length": 2.0, "x0": 0.0, "lateralVel": -1.2 }
+    ]
+  },
+  {
+    "id": "A1",
+    "name": "Pinball Hook",
+    "tier": "advanced",
+    "description": "Hook around a center pinball post, slip the gate, and beat the slider.",
+    "obstacles": [
+      { "type": "post", "z": 5.2, "radius": 0.14, "x0": 0.0 },
+      { "type": "gate_pair", "z": 8.8, "gapWidth": 0.24, "depth": 0.28, "period": 2.5, "phase": 0.0 },
+      { "type": "slider", "z": 12.6, "width": 0.30, "depth": 0.26, "x0": 0.0, "amp": 0.30, "period": 2.1, "phase": 1.2 }
+    ]
+  },
+  {
+    "id": "A2",
+    "name": "Whirlpool Mill",
+    "tier": "advanced",
+    "description": "Cross-lane conveyor feeding directly into a 90°/s spinner and post.",
+    "obstacles": [
+      { "type": "conveyor", "z": 5.6, "width": 0.98, "length": 2.0, "x0": 0.0, "lateralVel": 1.2 },
+      { "type": "spinner", "z": 9.5, "width": 0.50, "depth": 0.12, "x0": 0.0, "speedDegPerSec": 90.0, "phase": 0.0 },
+      { "type": "post", "z": 13.0, "radius": 0.12, "x0": 0.18 }
+    ]
+  },
+  {
+    "id": "A3",
+    "name": "Boost Gauntlet",
+    "tier": "advanced",
+    "description": "High-speed boost pad into narrow gates, pinball posts, and a spinner.",
+    "obstacles": [
+      { "type": "boost_pad", "z": 4.6, "width": 0.40, "length": 1.5, "x0": 0.0, "boostFactor": 1.20 },
+      { "type": "post", "z": 7.6, "radius": 0.12, "x0": -0.22 },
+      { "type": "post", "z": 7.6, "radius": 0.12, "x0": 0.22 },
+      { "type": "spinner", "z": 11.4, "width": 0.46, "depth": 0.12, "x0": 0.0, "speedDegPerSec": -90.0, "phase": 0.78 }
+    ]
+  },
+  {
+    "id": "A4",
+    "name": "Grand Finale",
+    "tier": "advanced",
+    "description": "Tight gate, opposing conveyor, rotating spinner, and hook-only post.",
+    "obstacles": [
+      { "type": "gate_pair", "z": 5.0, "gapWidth": 0.22, "depth": 0.26, "period": 2.5, "phase": 0.4 },
+      { "type": "conveyor", "z": 8.0, "width": 0.98, "length": 1.9, "x0": 0.0, "lateralVel": -1.2 },
+      { "type": "spinner", "z": 11.2, "width": 0.48, "depth": 0.12, "x0": 0.0, "speedDegPerSec": 90.0, "phase": 0.0 },
+      { "type": "post", "z": 13.8, "radius": 0.13, "x0": -0.04 }
+    ]
+  }
+]

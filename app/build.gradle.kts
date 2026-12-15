@@ -12,12 +12,38 @@ android {
   namespace = "com.kodersoft"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
+  val nbgvFallbackVersion =
+    providers
+      .fileContents(rootProject.layout.projectDirectory.file("version.json"))
+      .asText
+      .map { text ->
+        Regex("\"version\"\\s*:\\s*\"([^\"]+)\"").find(text)?.groupValues?.get(1) ?: "1.0"
+      }
+      .orElse("1.0")
+
+  val resolvedVersionName =
+    providers
+      .gradleProperty("versionName")
+      .orElse(providers.environmentVariable("VERSION_NAME"))
+      .orElse(providers.environmentVariable("NBGV_SemVer2"))
+      .orElse(nbgvFallbackVersion)
+      .get()
+
+  val resolvedVersionCode =
+    providers
+      .gradleProperty("versionCode")
+      .orElse(providers.environmentVariable("VERSION_CODE"))
+      .orElse(providers.environmentVariable("NBGV_VersionHeight"))
+      .map { it.toIntOrNull()?.coerceAtLeast(1) ?: 1 }
+      .orElse(1)
+      .get()
+
   defaultConfig {
     applicationId = "com.aistudio.strikemotion.vxrkqp"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = resolvedVersionCode
+    versionName = resolvedVersionName
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

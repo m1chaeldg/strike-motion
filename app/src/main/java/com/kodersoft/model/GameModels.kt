@@ -30,57 +30,106 @@ enum class BallTheme(
     val displayName: String,
     val primaryColor: Color,
     val accentColor: Color,
-    val highlightColor: Color
+    val highlightColor: Color,
+    val requiredStars: Int = 0
 ) {
     CORAL_SWIRL(
         displayName = "Coral Blast",
         primaryColor = ArcadeCoral,
         accentColor = ArcadeCoralDark,
-        highlightColor = Color(0xFFFFB29E)
+        highlightColor = Color(0xFFFFB29E),
+        requiredStars = 0
     ),
     AQUA_WAVE(
         displayName = "Aqua Surge",
         primaryColor = ArcadeAqua,
         accentColor = ArcadeAquaDark,
-        highlightColor = Color(0xFF9AF2FF)
+        highlightColor = Color(0xFF9AF2FF),
+        requiredStars = 0
     ),
     SOLAR_GOLD(
         displayName = "Solar Spin",
         primaryColor = ArcadeGold,
         accentColor = ArcadeGoldDark,
-        highlightColor = Color(0xFFFFE79A)
+        highlightColor = Color(0xFFFFE79A),
+        requiredStars = 0
     ),
     BERRY_POP(
         displayName = "Berry Zing",
         primaryColor = ArcadeBerry,
         accentColor = Color(0xFF9C1F68),
-        highlightColor = Color(0xFFFF9BD5)
+        highlightColor = Color(0xFFFF9BD5),
+        requiredStars = 0
     ),
     MINT_TURBO(
         displayName = "Mint Turbo",
         primaryColor = ArcadeMint,
         accentColor = Color(0xFF0A8F5E),
-        highlightColor = Color(0xFF94F5D2)
+        highlightColor = Color(0xFF94F5D2),
+        requiredStars = 0
+    ),
+    COSMIC_NEBULA(
+        displayName = "Cosmic Nebula",
+        primaryColor = Color(0xFF6C4DFF),
+        accentColor = Color(0xFF2B1B80),
+        highlightColor = Color(0xFFD2C4FF),
+        requiredStars = 3
+    ),
+    MAGMA_CORE(
+        displayName = "Magma Core",
+        primaryColor = Color(0xFFE63900),
+        accentColor = Color(0xFF2B0D09),
+        highlightColor = Color(0xFFFFC15E),
+        requiredStars = 8
+    ),
+    DIAMOND_PRISM(
+        displayName = "Diamond Prism",
+        primaryColor = Color(0xFF5CE1E6),
+        accentColor = Color(0xFF1F5D7A),
+        highlightColor = Color(0xFFFFFFFF),
+        requiredStars = 15
     )
 }
+
+data class BodyCalibration(
+    val isCalibrated: Boolean = false,
+    val bodyHeightNorm: Float = 0f,
+    val shoulderWidthNorm: Float = 0f,
+    val standingHipYNorm: Float = 0f,
+    val dominantHand: Handedness = Handedness.RIGHT,
+    val fullBodyCaptured: Boolean = false
+)
 
 data class AppSettings(
     val cameraLens: CameraLensOption = CameraLensOption.BACK,
     val mirrorTracking: Boolean = true,
     val screenOrientation: ScreenOrientationOption = ScreenOrientationOption.AUTO,
     val handsFreeMode: Boolean = true,
+    val requireReadyPose: Boolean = true,
+    val backCameraCountdownEnabled: Boolean = true,
+    val lungeBoostEnabled: Boolean = true,
+    val autoReplayOnStrike: Boolean = true,
+    val bumperAutoDisableStreak: Boolean = true,
+    val bumperAutoDisableTenthFrame: Boolean = false,
+    val deadZoneRatio: Float = 0.15f,
     val swingSensitivity: Float = 1.0f,
     val spinSensitivity: Float = 1.0f,
     val soundEnabled: Boolean = true,
-    val hapticsEnabled: Boolean = true
+    val hapticsEnabled: Boolean = true,
+    val selectedLaneTheme: LaneTheme = LaneTheme.SUNLIT_MAPLE,
+    val selectedPinSetTheme: PinSetTheme = PinSetTheme.CLASSIC_RED,
+    val calibration: BodyCalibration = BodyCalibration()
 )
 
 data class PlayerSetupDraft(
     val id: Int,
     val name: String,
     val ballTheme: BallTheme,
+    val avatar: PlayerAvatar = PlayerAvatar.STRIKER,
     val handedness: Handedness = Handedness.RIGHT,
-    val bumpersEnabled: Boolean = false
+    val bumpersEnabled: Boolean = false,
+    val isAi: Boolean = false,
+    val aiSkill: AiSkillLevel = AiSkillLevel.NORMAL
 )
 
 data class FrameScore(
@@ -93,13 +142,19 @@ data class PlayerMatchState(
     val id: Int,
     val name: String,
     val ballTheme: BallTheme,
+    val avatar: PlayerAvatar = PlayerAvatar.STRIKER,
     val handedness: Handedness,
     val bumpersEnabled: Boolean,
+    val usedBumpersInMatch: Boolean = bumpersEnabled,
+    val isAi: Boolean = false,
+    val aiSkill: AiSkillLevel = AiSkillLevel.NORMAL,
     val frames: List<FrameScore> = (1..10).map { FrameScore(it) },
     val totalScore: Int = 0,
     val strikes: Int = 0,
     val spares: Int = 0,
-    val consecutiveStrikes: Int = 0
+    val consecutiveStrikes: Int = 0,
+    val consecutiveMarks: Int = 0,
+    val isEliminated: Boolean = false
 )
 
 data class JointPoint(
@@ -119,6 +174,10 @@ data class PoseSnapshot(
     val rightWrist: JointPoint? = null,
     val leftHip: JointPoint? = null,
     val rightHip: JointPoint? = null,
+    val leftKnee: JointPoint? = null,
+    val rightKnee: JointPoint? = null,
+    val leftAnkle: JointPoint? = null,
+    val rightAnkle: JointPoint? = null,
     val leftIndex: JointPoint? = null,
     val rightIndex: JointPoint? = null,
     val leftPinky: JointPoint? = null,
@@ -127,45 +186,72 @@ data class PoseSnapshot(
 
 enum class TrackingPhase(val badgeLabel: String) {
     NO_POSE("STEP IN VIEW"),
-    AIMING("AIM & SWING"),
+    AIMING("HOLD NEAR HIP"),
+    READY_POSE("READY LOCKED"),
     BACKSWING("SWING READY!"),
     RELEASED("NICE ROLL!"),
     TOUCH_MODE("TOUCH MODE")
 }
 
+/**
+ * Launch impulse in physical units:
+ * - aimOffsetMeters: x at foul line in meters [-0.41, +0.41]
+ * - launchAngleRad: horizontal yaw angle in radians (0 = straight down +Z)
+ * - speedMps: ball forward speed in [4.0, 9.0] m/s (throws below 4 m/s clamped up to 4)
+ * - spinNormalized: hook spin in [-1.0, +1.0]
+ */
 data class ThrowImpulse(
-    val aimOffset: Float,
+    val aimOffsetMeters: Float,
     val launchAngleRad: Float,
-    val speedMph: Float,
-    val spinNormalized: Float
-)
+    val speedMps: Float,
+    val spinNormalized: Float,
+    val lungeBoostPercent: Int = 0
+) {
+    val speedMph: Float get() = speedMps * 2.23694f
+}
 
 data class MotionTrackingState(
     val phase: TrackingPhase = TrackingPhase.NO_POSE,
     val isBodyFramed: Boolean = false,
-    val framingHint: String = "Stand 6-8 ft away so your throwing arm is visible",
+    val isFullBodyVisible: Boolean = false,
+    val framingHint: String = "Stand 2–3 m away so your full body is visible",
     val pose: PoseSnapshot? = null,
-    val aimOffset: Float = 0f,
+    val poseConfidence: Float = 1f,
+    val showLowConfidenceWarning: Boolean = false,
+    val isHoldingGracePose: Boolean = false,
+    val aimOffsetMeters: Float = 0f,
     val chargePower: Float = 0f,
     val spinPreview: Float = 0f,
-    val lastSpeedMph: Float = 0f,
+    val readyPoseProgress: Float = 0f,
+    val isLungeBoostActive: Boolean = false,
+    val lastLungeBoostPercent: Int = 0,
+    val lastSpeedMps: Float = 0f,
     val overheadHoldProgress: Float = 0f,
     val isTouchFallback: Boolean = false
 )
 
+/**
+ * Ball physical state in meters (Y up, Z toward pins: 0..19.5 m).
+ */
 data class BallState(
     val x: Float = 0f,
+    val y: Float = 0.108f,
     val z: Float = 0f,
     val vx: Float = 0f,
+    val vy: Float = 0f,
     val vz: Float = 0f,
     val spin: Float = 0f,
     val rollAngleDeg: Float = 0f,
     val isRolling: Boolean = false,
     val inGutter: Boolean = false,
     val bumperFlashSide: Int = 0,
+    val boostedObstacleIds: Set<Int> = emptySet(),
     val trail: List<Pair<Float, Float>> = emptyList()
 )
 
+/**
+ * Pin physical state in meters (height 0.38 m, spacing 0.30 m triangle at z = 18.29 m).
+ */
 data class PinState(
     val number: Int,
     val x: Float,
@@ -198,24 +284,45 @@ data class CelebrationCallout(
 
 enum class MatchPhase {
     READY_CHECK,
+    LANE_PREVIEW,
     ACTIVE_TURN,
     ROLLING,
+    REPLAYING,
     TURN_TRANSITION,
     MATCH_COMPLETE
 }
 
 data class BowlingUiState(
     val matchPhase: MatchPhase = MatchPhase.READY_CHECK,
+    val matchConfig: MatchConfig = MatchConfig(),
     val players: List<PlayerMatchState> = emptyList(),
     val activePlayerIndex: Int = 0,
     val currentFrameIndex: Int = 0,
     val ballInFrame: Int = 1,
+    val practiceRollsCount: Int = 0,
+    val selectedSpareDrill: SpareDrillPreset = SpareDrillPreset.FULL_RACK,
+    val activeSpecialLane: SpecialLaneDef? = null,
+    val lanePreviewCountdownSec: Int = 0,
+    val lastThrowTrail: List<Pair<Float, Float>> = emptyList(),
+    val knockoutRound: Int = 1,
+    val knockoutEliminatedBanner: String? = null,
+    val challengeStatusText: String? = null,
+    val challengeCompleted: Boolean = false,
     val ball: BallState = BallState(),
     val pins: List<PinState> = emptyList(),
+    val obstacles: List<LaneObstacle> = emptyList(),
     val motion: MotionTrackingState = MotionTrackingState(),
     val celebration: CelebrationCallout? = null,
+    val achievementToast: String? = null,
     val confetti: List<ConfettiParticle> = emptyList(),
     val transitionCountdownSec: Int = 0,
+    val readyCountdownSec: Int = 0,
+    val isReadyCountdownActive: Boolean = false,
+    val isAiThinking: Boolean = false,
+    val cameraFollowProgress: Float = 0f,
+    val isPinDeckCloseUp: Boolean = false,
+    val hasLastReplay: Boolean = false,
+    val replayProgress: Float = 0f,
     val cameraShake: Float = 0f,
     val isPaused: Boolean = false,
     val matchSaved: Boolean = false

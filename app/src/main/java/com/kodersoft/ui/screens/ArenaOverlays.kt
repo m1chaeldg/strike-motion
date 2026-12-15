@@ -150,7 +150,12 @@ fun ReadyCheckOverlay(
     player: PlayerMatchState,
     motion: MotionTrackingState,
     settings: AppSettings,
+    countdownSec: Int,
+    isCountdownActive: Boolean,
     onStartNow: () -> Unit,
+    onStartCountdown: () -> Unit,
+    onCancelCountdown: () -> Unit,
+    onOpenCalibration: () -> Unit,
     onFlipCamera: () -> Unit,
     onSwitchToTouch: () -> Unit
 ) {
@@ -164,27 +169,52 @@ fun ReadyCheckOverlay(
         Surface(
             shape = RoundedCornerShape(28.dp),
             color = ArcadeCream,
-            border = BorderStroke(3.dp, if (motion.isBodyFramed) ArcadeMint else ArcadeGold),
+            border = BorderStroke(
+                3.dp,
+                when {
+                    isCountdownActive -> ArcadeCoral
+                    motion.isBodyFramed -> ArcadeMint
+                    else -> ArcadeGold
+                }
+            ),
             shadowElevation = 10.dp,
-            modifier = Modifier.widthIn(max = 460.dp)
+            modifier = Modifier.widthIn(max = 470.dp)
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.padding(22.dp)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (motion.isBodyFramed) ArcadeMint else ArcadeGold
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = if (motion.isBodyFramed) "BODY LOCKED ON!" else "LIVING-ROOM FRAMING",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = ArcadeNavy,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (motion.isBodyFramed) ArcadeMint else ArcadeGold
+                    ) {
+                        Text(
+                            text = if (motion.isBodyFramed) "BODY LOCKED ON!" else "LIVING-ROOM FRAMING",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = ArcadeNavy,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (settings.calibration.isCalibrated) ArcadeAqua.copy(alpha = 0.25f) else ArcadeCoral.copy(alpha = 0.16f)
+                    ) {
+                        Text(
+                            text = if (settings.calibration.isCalibrated) "CALIBRATED" else "UNCALIBRATED",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ArcadeNavy,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
                 }
-                Spacer(modifier = Modifier.height(12.dp))
+
+                Spacer(modifier = Modifier.height(10.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -196,25 +226,83 @@ fun ReadyCheckOverlay(
                         color = ArcadeNavy
                     )
                 }
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = motion.framingHint,
+                    text = if (isCountdownActive) {
+                        "Walk 2–3 m back into view — match begins automatically!"
+                    } else {
+                        motion.framingHint
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-                if (settings.handsFreeMode) {
+                if (isCountdownActive) {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = ArcadeNavy,
+                        border = BorderStroke(2.dp, ArcadeCoral),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = ArcadeCoral,
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = "$countdownSec",
+                                            style = MaterialTheme.typography.headlineMedium,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                                Column {
+                                    Text(
+                                        text = "Back-Camera Timer",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "Step back into frame",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = ArcadeAqua
+                                    )
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = onCancelCountdown,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.testTag("ready_cancel_countdown_button")
+                            ) {
+                                Text("Pause", color = Color.White)
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                } else if (settings.handsFreeMode) {
                     OverheadHoldBadge(
                         progress = motion.overheadHoldProgress,
                         label = "Raise throwing hand overhead to Start"
                     )
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                 }
 
                 ArcadeActionButton(
-                    text = "Start Bowling Now",
+                    text = if (isCountdownActive) "Start Now (Skip Timer)" else "Start Bowling Now",
                     icon = Icons.Filled.PlayArrow,
                     containerColor = ArcadeCoral,
                     rimColor = ArcadeCoralDark,
@@ -222,6 +310,39 @@ fun ReadyCheckOverlay(
                     testTagName = "ready_start_now_button"
                 )
                 Spacer(modifier = Modifier.height(10.dp))
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    OutlinedButton(
+                        onClick = onOpenCalibration,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("ready_calibrate_button")
+                    ) {
+                        Text(
+                            text = if (settings.calibration.isCalibrated) "Recalibrate" else "Calibrate Body",
+                            maxLines = 1
+                        )
+                    }
+                    if (!isCountdownActive && settings.cameraLens == com.kodersoft.model.CameraLensOption.BACK) {
+                        OutlinedButton(
+                            onClick = onStartCountdown,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("ready_10s_timer_button")
+                        ) {
+                            Text("10s Timer", maxLines = 1)
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -259,14 +380,21 @@ fun ReadyCheckOverlay(
 @Composable
 fun TurnTransitionOverlay(
     player: PlayerMatchState,
+    allPlayers: List<PlayerMatchState>,
     frameNumber: Int,
-    countdownSec: Int
+    countdownSec: Int,
+    eliminationBanner: String? = null,
+    specialLaneName: String? = null
 ) {
+    val sortedStandings = allPlayers.sortedWith(
+        compareBy<PlayerMatchState> { it.isEliminated }.thenByDescending { it.totalScore }
+    )
+
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
-            .background(ArcadeNavy.copy(alpha = 0.56f))
+            .background(ArcadeNavy.copy(alpha = 0.66f))
             .padding(20.dp)
     ) {
         Surface(
@@ -274,42 +402,139 @@ fun TurnTransitionOverlay(
             color = ArcadeNavy,
             border = BorderStroke(3.dp, player.ballTheme.primaryColor),
             shadowElevation = 12.dp,
-            modifier = Modifier.widthIn(max = 420.dp)
+            modifier = Modifier.widthIn(max = 460.dp)
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(horizontal = 28.dp, vertical = 22.dp)
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp)
             ) {
+                if (!eliminationBanner.isNullOrBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = ArcadeCoral
+                    ) {
+                        Text(
+                            text = "KNOCKOUT! $eliminationBanner",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+
                 Text(
-                    text = "FRAME $frameNumber",
+                    text = buildString {
+                        append("FRAME $frameNumber")
+                        if (!specialLaneName.isNullOrBlank()) append(" • $specialLaneName")
+                    },
                     style = MaterialTheme.typography.labelLarge,
                     color = ArcadeGold
                 )
-                Spacer(modifier = Modifier.height(8.dp))
-                BowlingBallBadge(theme = player.ballTheme, size = 48.dp)
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = "Step Up, ${player.name}!",
-                    style = MaterialTheme.typography.displaySmall,
-                    color = Color.White,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "${player.handedness.label} • ${if (player.bumpersEnabled) "Bumpers ON" else "Pro Lane"}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = ArcadeAqua
-                )
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    BowlingBallBadge(theme = player.ballTheme, size = 38.dp)
+                    Column {
+                        Text(
+                            text = "Up Next: ${player.name}",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "${player.handedness.label} • ${if (player.bumpersEnabled) "Bumpers ON" else "Pro Lane"}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ArcadeAqua
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Between-turns Scoreboard Summary
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color(0xFF152548),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(10.dp)
+                    ) {
+                        sortedStandings.forEachIndexed { idx, p ->
+                            val isNext = p.id == player.id
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(
+                                        when {
+                                            p.isEliminated -> Color.Black.copy(alpha = 0.25f)
+                                            isNext -> p.ballTheme.primaryColor.copy(alpha = 0.28f)
+                                            else -> Color.Transparent
+                                        }
+                                    )
+                                    .padding(horizontal = 8.dp, vertical = 5.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(
+                                        text = if (p.isEliminated) "OUT" else "#${idx + 1}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (p.isEliminated) ArcadeCoral else ArcadeGold,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = p.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = if (p.isEliminated) Color.White.copy(alpha = 0.45f) else Color.White,
+                                        fontWeight = if (isNext) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                    if (p.usedBumpersInMatch || p.bumpersEnabled) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = ArcadeAqua.copy(alpha = 0.22f)
+                                        ) {
+                                            Text(
+                                                text = "bumpers",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = ArcadeAqua,
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = "${p.totalScore}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = if (p.isEliminated) Color.White.copy(alpha = 0.45f) else ArcadeGold,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
                 Surface(
                     shape = CircleShape,
                     color = ArcadeCoral
                 ) {
                     Text(
                         text = "$countdownSec",
-                        style = MaterialTheme.typography.headlineLarge,
+                        style = MaterialTheme.typography.headlineMedium,
                         color = Color.White,
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                     )
                 }
             }
@@ -367,10 +592,16 @@ fun MatchCompleteOverlay(
     players: List<PlayerMatchState>,
     overheadProgress: Float,
     handsFreeEnabled: Boolean,
+    isKnockout: Boolean = false,
+    challengeSummary: String? = null,
     onRematch: () -> Unit,
     onExitHome: () -> Unit
 ) {
-    val ranked = players.sortedByDescending { it.totalScore }
+    val ranked = if (isKnockout) {
+        players.sortedWith(compareBy<PlayerMatchState> { it.isEliminated }.thenByDescending { it.totalScore })
+    } else {
+        players.sortedByDescending { it.totalScore }
+    }
     val champion = ranked.firstOrNull()
 
     Box(
@@ -399,7 +630,12 @@ fun MatchCompleteOverlay(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = if (champion != null) "${champion.name} Wins!" else "Match Complete!",
+                    text = when {
+                        challengeSummary != null -> challengeSummary
+                        isKnockout && champion != null -> "${champion.name} Wins Knockout!"
+                        champion != null -> "${champion.name} Wins!"
+                        else -> "Match Complete!"
+                    },
                     style = MaterialTheme.typography.displaySmall,
                     color = ArcadeNavy,
                     textAlign = TextAlign.Center
@@ -431,21 +667,41 @@ fun MatchCompleteOverlay(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
                             ) {
                                 Text(
-                                    text = "#${idx + 1}",
+                                    text = if (p.isEliminated) "OUT" else "#${idx + 1}",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = ArcadeNavy,
+                                    color = if (p.isEliminated) ArcadeCoral else ArcadeNavy,
                                     fontWeight = FontWeight.Bold
                                 )
                                 BowlingBallBadge(theme = p.ballTheme, size = 28.dp)
                                 Column {
-                                    Text(
-                                        text = p.name,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = ArcadeNavy
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = p.name,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = ArcadeNavy
+                                        )
+                                        if (p.usedBumpersInMatch || p.bumpersEnabled) {
+                                            Surface(
+                                                shape = RoundedCornerShape(6.dp),
+                                                color = ArcadeAqua.copy(alpha = 0.20f)
+                                            ) {
+                                                Text(
+                                                    text = "bumpers",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = ArcadeNavy,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                                )
+                                            }
+                                        }
+                                    }
                                     Text(
                                         text = "${p.strikes}X • ${p.spares}/",
                                         style = MaterialTheme.typography.bodySmall,
@@ -511,6 +767,7 @@ fun PauseMenuOverlay(
     onToggleHandedness: () -> Unit,
     onFlipCamera: () -> Unit,
     onToggleTouchMode: () -> Unit,
+    onOpenCalibration: () -> Unit,
     onOpenSettings: () -> Unit,
     onExitHome: () -> Unit
 ) {
@@ -632,6 +889,17 @@ fun PauseMenuOverlay(
                     onClick = onResume,
                     testTagName = "pause_resume_button"
                 )
+
+                OutlinedButton(
+                    onClick = onOpenCalibration,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("pause_calibrate_button")
+                ) {
+                    Text(if (settings.calibration.isCalibrated) "Recalibrate Body & Stance" else "Calibrate Body & Stance")
+                }
 
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),

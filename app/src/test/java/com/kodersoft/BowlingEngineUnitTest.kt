@@ -1,19 +1,34 @@
 package com.kodersoft
 
+import com.kodersoft.data.SpecialLaneRepository
+import com.kodersoft.engine.AiBowlerEngine
 import com.kodersoft.engine.BowlingPhysicsEngine
 import com.kodersoft.engine.BowlingRulesEngine
+import com.kodersoft.model.AiSkillLevel
+import com.kodersoft.model.AssistConfig
 import com.kodersoft.model.BallTheme
+import com.kodersoft.model.BodyCalibration
+import com.kodersoft.model.DifficultyLevel
+import com.kodersoft.model.FrameScore
 import com.kodersoft.model.Handedness
 import com.kodersoft.model.JointPoint
+import com.kodersoft.model.LaneObstacle
+import com.kodersoft.model.ObstacleType
 import com.kodersoft.model.PlayerMatchState
 import com.kodersoft.model.PoseSnapshot
+import com.kodersoft.model.SpareDrillPreset
 import com.kodersoft.model.ThrowImpulse
+import com.kodersoft.motion.BodyCalibrationProcessor
 import com.kodersoft.motion.BowlingGestureProcessor
+import com.kodersoft.motion.OneEuroFilter
+import com.kodersoft.motion.applyDeadZone
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
+import kotlin.random.Random
 
 class BowlingEngineUnitTest {
 
@@ -36,11 +51,12 @@ class BowlingEngineUnitTest {
         assertEquals(300, player.totalScore)
         assertEquals(12, player.strikes)
         assertEquals(0, player.spares)
+        assertTrue(player.consecutiveMarks >= 10)
         assertTrue(BowlingRulesEngine.isFrameComplete(10, player.frames[9].rolls))
     }
 
     @Test
-    fun spareFollowedByFiveScoresFifteenInFrame1() {
+    fun spareFollowedByFiveScoresFifteenInFrame1AndTracksMarks() {
         var player = PlayerMatchState(
             id = 1,
             name = "Alex",
@@ -50,52 +66,95 @@ class BowlingEngineUnitTest {
         )
         player = BowlingRulesEngine.recordRoll(player, 0, 6)
         player = BowlingRulesEngine.recordRoll(player, 0, 4)
+        assertEquals(1, player.consecutiveMarks)
+
         player = BowlingRulesEngine.recordRoll(player, 1, 5)
         player = BowlingRulesEngine.recordRoll(player, 1, 2)
 
         assertEquals(15, player.frames[0].cumulativeScore)
         assertEquals(22, player.frames[1].cumulativeScore)
         assertEquals(1, player.spares)
+        assertEquals(0, player.consecutiveMarks)
     }
 
     @Test
-    fun bumperBouncesBallInsteadOfGutter() {
+    fun oilFactorAndHookCurveLateInDryZone() {
+        assertEquals(0.15f, BowlingPhysicsEngine.oilFactor(0f), 0.0001f)
+        assertEquals(0.15f, BowlingPhysicsEngine.oilFactor(11.9f), 0.0001f)
+        assertEquals(0.575f, BowlingPhysicsEngine.oilFactor(13.5f), 0.001f)
+        assertEquals(1.0f, BowlingPhysicsEngine.oilFactor(15.0f), 0.0001f)
+        assertEquals(1.0f, BowlingPhysicsEngine.oilFactor(18.29f), 0.0001f)
+
+        // Speed below 4 m/s must be clamped up to 4 m/s
+        val slowBall = BowlingPhysicsEngine.launchBall(
+            ThrowImpulse(aimOffsetMeters = 0f, launchAngleRad = 0f, speedMps = 2.0f, spinNormalized = 0f)
+        )
+        assertEquals(4.0f, slowBall.vz, 0.01f)
+    }
+
+    @Test
+    fun bumperBouncesWithRestitution035Loses4PercentSpeedAndCapsSpinAtZero() {
         val pins = BowlingPhysicsEngine.createFreshPinRack()
         var ball = BowlingPhysicsEngine.launchBall(
             ThrowImpulse(
-                aimOffset = 0.72f,
-                launchAngleRad = 0.14f,
-                speedMph = 16f,
-                spinNormalized = 0.5f
+                aimOffsetMeters = 0.36f,
+                launchAngleRad = 0.20f,
+                speedMps = 7.0f,
+                spinNormalized = 0.6f
             )
         )
         var bounced = false
+        var speedBeforeBounce = ball.vz
         for (step in 0 until 120) {
-            val res = BowlingPhysicsEngine.step(ball, pins, bumpersEnabled = true, dt = 1f / 60f, settleTimerSec = 0f)
+            val prevVz = ball.vz
+            val res = BowlingPhysicsEngine.step(
+                ball = ball,
+                pins = pins,
+                bumpersEnabled = true,
+                dt = 1f / 60f,
+                settleTimerSec = 0f
+            )
             ball = res.ball
-            if (res.events.bumperBounce) bounced = true
+            if (res.events.bumperBounce) {
+                bounced = true
+                speedBeforeBounce = prevVz
+                assertEquals("Bumper contact must cap spin at 0", 0f, ball.spin, 0.0001f)
+                assertTrue("Bumper hit should reflect x velocity inward", ball.vx < 0f)
+                assertTrue("Bumper hit should reduce forward speed by ~4%", ball.vz < speedBeforeBounce)
+                break
+            }
             assertFalse("Ball should never enter gutter when bumpers are active", ball.inGutter)
         }
         assertTrue("Ball angled into rail should bounce off bumper", bounced)
     }
 
     @Test
-    fun centerPocketRollKnocksDownPins() {
+    fun centerPocketRollKnocksDownPinsInMeterSpace() {
         var pins = BowlingPhysicsEngine.createFreshPinRack()
+        assertEquals(10, pins.size)
+        assertEquals(BowlingPhysicsEngine.HEAD_PIN_Z, pins.first { it.number == 1 }.z, 0.001f)
+
         var ball = BowlingPhysicsEngine.launchBall(
             ThrowImpulse(
-                aimOffset = 0.04f,
+                aimOffsetMeters = 0.05f,
                 launchAngleRad = 0f,
-                speedMph = 18.5f,
-                spinNormalized = -0.15f
+                speedMps = 8.0f,
+                spinNormalized = -0.10f
             )
         )
         var settle = 0f
-        for (i in 0 until 240) {
-            val res = BowlingPhysicsEngine.step(ball, pins, bumpersEnabled = false, dt = 1f / 60f, settleTimerSec = settle)
+        for (i in 0 until 320) {
+            val res = BowlingPhysicsEngine.step(
+                ball = ball,
+                pins = pins,
+                bumpersEnabled = false,
+                dt = 1f / 60f,
+                settleTimerSec = settle,
+                pinMassKg = DifficultyLevel.NORMAL.pinMassKg
+            )
             ball = res.ball
             pins = res.pins
-            if (ball.z >= 1.04f) settle += 1f / 60f
+            if (ball.z >= BowlingPhysicsEngine.PIT_Z) settle += 1f / 60f
             if (res.events.rollFinished) break
         }
         val knocked = pins.count { !it.isStanding }
@@ -103,27 +162,93 @@ class BowlingEngineUnitTest {
     }
 
     @Test
-    fun armSwingGestureReleasesThrowWithPower() {
-        val processor = BowlingGestureProcessor()
-        fun makePose(ts: Long, wristY: Float, wristX: Float): PoseSnapshot = PoseSnapshot(
-            timestampMs = ts,
-            nose = JointPoint(0.50f, 0.22f, 0.95f),
-            leftShoulder = JointPoint(0.40f, 0.35f, 0.95f),
-            rightShoulder = JointPoint(0.60f, 0.35f, 0.95f),
-            rightElbow = JointPoint(0.62f, 0.50f, 0.95f),
-            rightWrist = JointPoint(wristX, wristY, 0.95f),
-            rightIndex = JointPoint(wristX + 0.03f, wristY + 0.04f, 0.90f),
-            rightPinky = JointPoint(wristX + 0.01f, wristY + 0.04f, 0.90f)
+    fun aimMagnetNudgesNearPocketThrowWithinDifficultyCap() {
+        // Aim slightly off the right pocket (+0.075m) at head pin z=18.29m, within 6 cm window
+        val raw = ThrowImpulse(
+            aimOffsetMeters = 0.115f, // 4 cm right of +0.075 m pocket
+            launchAngleRad = 0f,
+            speedMps = 7.2f,
+            spinNormalized = 0f
         )
+        val nudgedNormal = BowlingPhysicsEngine.applyAimMagnet(raw, maxCorrectionDeg = 0.8f, bumpersEnabled = false)
+        assertTrue("Aim magnet should steer slightly left toward +0.075 m pocket", nudgedNormal.launchAngleRad < 0f)
+
+        val unnudgedHard = BowlingPhysicsEngine.applyAimMagnet(raw, maxCorrectionDeg = 0f, bumpersEnabled = false)
+        assertEquals("Hard mode (0 deg) must not modify launch angle", 0f, unnudgedHard.launchAngleRad, 0.00001f)
+    }
+
+    @Test
+    fun spareDrillPresetsSetExactStandingPins() {
+        val tenPin = BowlingPhysicsEngine.createFreshPinRack(SpareDrillPreset.TEN_PIN)
+        assertEquals(listOf(10), tenPin.filter { it.isStanding }.map { it.number })
+
+        val split = BowlingPhysicsEngine.createFreshPinRack(SpareDrillPreset.SEVEN_TEN)
+        assertEquals(listOf(7, 10), split.filter { it.isStanding }.map { it.number })
+    }
+
+    @Test
+    fun armSwingGestureReleasesThrowInMeterPerSecondRangeAndSupportsGraceHold() {
+        val processor = BowlingGestureProcessor()
+        fun makePose(ts: Long, wristY: Float, wristX: Float, hipY: Float = 0.60f, conf: Float = 0.95f): PoseSnapshot =
+            PoseSnapshot(
+                timestampMs = ts,
+                nose = JointPoint(0.50f, 0.22f, conf),
+                leftShoulder = JointPoint(0.40f, 0.35f, conf),
+                rightShoulder = JointPoint(0.60f, 0.35f, conf),
+                rightElbow = JointPoint(0.62f, 0.50f, conf),
+                rightWrist = JointPoint(wristX, wristY, conf),
+                leftHip = JointPoint(0.43f, hipY, conf),
+                rightHip = JointPoint(0.57f, hipY, conf),
+                rightIndex = JointPoint(wristX + 0.03f, wristY + 0.04f, conf),
+                rightPinky = JointPoint(wristX + 0.01f, wristY + 0.04f, conf)
+            )
+
+        val assist = DifficultyLevel.NORMAL.toDefaultAssistConfig()
+
+        // Feed valid pose then test 200ms drop (< 300ms grace) holds pose
+        processor.processFrame(
+            pose = makePose(900L, 0.56f, 0.63f),
+            handedness = Handedness.RIGHT,
+            swingSensitivity = 1.0f,
+            spinSensitivity = 1.0f,
+            deadZoneRatio = 0.15f,
+            requireReadyPose = false,
+            lungeBoostEnabled = true,
+            calibration = BodyCalibration(),
+            canThrow = true,
+            allowOverheadAction = false,
+            handsFreeMode = true,
+            isTouchFallback = false,
+            assistConfig = assist,
+            frameTimestampMs = 900L
+        )
+        val graceOut = processor.processFrame(
+            pose = null,
+            handedness = Handedness.RIGHT,
+            swingSensitivity = 1.0f,
+            spinSensitivity = 1.0f,
+            deadZoneRatio = 0.15f,
+            requireReadyPose = false,
+            lungeBoostEnabled = true,
+            calibration = BodyCalibration(),
+            canThrow = true,
+            allowOverheadAction = false,
+            handsFreeMode = true,
+            isTouchFallback = false,
+            assistConfig = assist,
+            frameTimestampMs = 1050L
+        )
+        assertTrue("Short landmark drop within 300 ms should hold grace pose", graceOut.motionState.isHoldingGracePose)
+        assertTrue("Grace pose should show low-confidence warning", graceOut.motionState.showLowConfidenceWarning)
 
         val frames = listOf(
-            1000L to 0.56f,
-            1050L to 0.62f,
-            1100L to 0.68f,
-            1150L to 0.72f,
-            1200L to 0.64f,
-            1250L to 0.48f,
-            1300L to 0.36f
+            1100L to 0.56f,
+            1150L to 0.64f,
+            1200L to 0.72f,
+            1250L to 0.78f,
+            1300L to 0.66f,
+            1350L to 0.48f,
+            1400L to 0.34f
         )
 
         var released: ThrowImpulse? = null
@@ -133,10 +258,16 @@ class BowlingEngineUnitTest {
                 handedness = Handedness.RIGHT,
                 swingSensitivity = 1.0f,
                 spinSensitivity = 1.0f,
+                deadZoneRatio = 0.15f,
+                requireReadyPose = false,
+                lungeBoostEnabled = true,
+                calibration = BodyCalibration(),
                 canThrow = true,
                 allowOverheadAction = false,
                 handsFreeMode = true,
-                isTouchFallback = false
+                isTouchFallback = false,
+                assistConfig = assist,
+                frameTimestampMs = ts
             )
             if (out.releasedThrow != null) {
                 released = out.releasedThrow
@@ -144,6 +275,247 @@ class BowlingEngineUnitTest {
             }
         }
         assertNotNull("Backswing followed by rapid upward swing must release a throw", released)
-        assertTrue("Release speed should be realistic MPH", released!!.speedMph in 10.0f..22.5f)
+        assertTrue("Release speed must be within [4, 9] m/s", released!!.speedMps in 4.0f..9.0f)
+    }
+
+    @Test
+    fun readyPoseRequiresHalfSecondHipHoldBeforeReleaseAndDetectsLungeBoost() {
+        val processor = BowlingGestureProcessor()
+        val cal = BodyCalibration(
+            isCalibrated = true,
+            bodyHeightNorm = 0.72f,
+            shoulderWidthNorm = 0.20f,
+            standingHipYNorm = 0.58f,
+            dominantHand = Handedness.RIGHT,
+            fullBodyCaptured = true
+        )
+
+        fun makePose(ts: Long, wristY: Float, hipY: Float): PoseSnapshot = PoseSnapshot(
+            timestampMs = ts,
+            nose = JointPoint(0.50f, 0.18f, 0.95f),
+            leftShoulder = JointPoint(0.40f, 0.32f, 0.95f),
+            rightShoulder = JointPoint(0.60f, 0.32f, 0.95f),
+            rightElbow = JointPoint(0.61f, 0.46f, 0.95f),
+            rightWrist = JointPoint(0.59f, wristY, 0.95f),
+            leftHip = JointPoint(0.43f, hipY, 0.95f),
+            rightHip = JointPoint(0.57f, hipY, 0.95f),
+            leftKnee = JointPoint(0.42f, 0.76f, 0.95f),
+            rightKnee = JointPoint(0.58f, 0.76f, 0.95f),
+            leftAnkle = JointPoint(0.42f, 0.92f, 0.95f),
+            rightAnkle = JointPoint(0.58f, 0.92f, 0.95f)
+        )
+
+        var readyLocked = false
+        for (t in 1000L..1600L step 100L) {
+            val out = processor.processFrame(
+                pose = makePose(t, wristY = 0.58f, hipY = 0.58f),
+                handedness = Handedness.RIGHT,
+                swingSensitivity = 1.0f,
+                spinSensitivity = 1.0f,
+                deadZoneRatio = 0.15f,
+                requireReadyPose = true,
+                lungeBoostEnabled = true,
+                calibration = cal,
+                canThrow = true,
+                allowOverheadAction = false,
+                handsFreeMode = true,
+                isTouchFallback = false,
+                frameTimestampMs = t
+            )
+            if (out.readyPoseJustLocked) readyLocked = true
+        }
+        assertTrue("Holding wrist near hip for 0.5s should lock ready pose", readyLocked)
+
+        val swingFrames = listOf(
+            Triple(1650L, 0.66f, 0.60f),
+            Triple(1700L, 0.76f, 0.64f),
+            Triple(1750L, 0.80f, 0.67f),
+            Triple(1800L, 0.66f, 0.67f),
+            Triple(1850L, 0.48f, 0.66f),
+            Triple(1900L, 0.34f, 0.64f)
+        )
+
+        var released: ThrowImpulse? = null
+        for ((ts, wy, hy) in swingFrames) {
+            val out = processor.processFrame(
+                pose = makePose(ts, wristY = wy, hipY = hy),
+                handedness = Handedness.RIGHT,
+                swingSensitivity = 1.0f,
+                spinSensitivity = 1.0f,
+                deadZoneRatio = 0.15f,
+                requireReadyPose = true,
+                lungeBoostEnabled = true,
+                calibration = cal,
+                canThrow = true,
+                allowOverheadAction = false,
+                handsFreeMode = true,
+                isTouchFallback = false,
+                frameTimestampMs = ts
+            )
+            if (out.releasedThrow != null) {
+                released = out.releasedThrow
+                break
+            }
+        }
+        assertNotNull("Armed throw after ready pose should release", released)
+        assertTrue("Lunge drop should award a power boost", released!!.lungeBoostPercent >= 10)
+    }
+
+    @Test
+    fun oneEuroFilterAndDeadZoneSuppressSmallJitter() {
+        assertEquals(0f, applyDeadZone(0.12f, 0.15f), 0.0001f)
+        assertEquals(0f, applyDeadZone(-0.14f, 0.15f), 0.0001f)
+        assertTrue(applyDeadZone(0.50f, 0.15f) > 0.35f)
+
+        val filter = OneEuroFilter()
+        val first = filter.filter(0.50f, 1000L)
+        val jitter = filter.filter(0.53f, 1033L)
+        assertEquals(0.50f, first, 0.0001f)
+        assertTrue("One-Euro filter should damp small jitter spikes", jitter < 0.525f)
+    }
+
+    @Test
+    fun bodyCalibrationCapturesMedianHeightAndHandedness() {
+        val calProcessor = BodyCalibrationProcessor()
+        var finalCal: BodyCalibration? = null
+        for (t in 1000L..2900L step 100L) {
+            val pose = PoseSnapshot(
+                timestampMs = t,
+                nose = JointPoint(0.50f, 0.16f, 0.95f),
+                leftShoulder = JointPoint(0.41f, 0.29f, 0.95f),
+                rightShoulder = JointPoint(0.59f, 0.29f, 0.95f),
+                leftWrist = JointPoint(0.38f, 0.18f, 0.92f),
+                rightWrist = JointPoint(0.62f, 0.54f, 0.92f),
+                leftHip = JointPoint(0.44f, 0.54f, 0.95f),
+                rightHip = JointPoint(0.56f, 0.54f, 0.95f),
+                leftKnee = JointPoint(0.44f, 0.74f, 0.95f),
+                rightKnee = JointPoint(0.56f, 0.74f, 0.95f),
+                leftAnkle = JointPoint(0.44f, 0.90f, 0.95f),
+                rightAnkle = JointPoint(0.56f, 0.90f, 0.95f)
+            )
+            val status = calProcessor.processFrame(pose)
+            if (status.completedCalibration != null) {
+                finalCal = status.completedCalibration
+                break
+            }
+        }
+        assertNotNull("Steady full-body frames should complete calibration", finalCal)
+        assertTrue(finalCal!!.isCalibrated)
+        assertTrue(finalCal.fullBodyCaptured)
+        assertEquals(Handedness.LEFT, finalCal.dominantHand)
+        assertTrue("Height scale should be reasonable", finalCal.bodyHeightNorm in 0.65f..0.90f)
+    }
+
+    @Test
+    fun quickFiveFramePerfectGameScores150() {
+        var player = PlayerMatchState(
+            id = 1,
+            name = "QuickPro",
+            ballTheme = BallTheme.SOLAR_GOLD,
+            handedness = Handedness.RIGHT,
+            bumpersEnabled = false,
+            frames = (1..5).map { FrameScore(it) }
+        )
+        for (frame in 0 until 4) {
+            player = BowlingRulesEngine.recordRoll(player, frame, 10)
+        }
+        player = BowlingRulesEngine.recordRoll(player, 4, 10)
+        player = BowlingRulesEngine.recordRoll(player, 4, 10)
+        player = BowlingRulesEngine.recordRoll(player, 4, 10)
+
+        assertEquals(150, player.totalScore)
+        assertEquals(7, player.strikes)
+        assertTrue(BowlingRulesEngine.isFrameComplete(5, player.frames[4].rolls, totalFrames = 5))
+        assertEquals("X", BowlingRulesEngine.formatRollSymbol(5, 2, player.frames[4].rolls, totalFrames = 5))
+    }
+
+    @Test
+    fun deterministicObstaclesBlockBounceConveyorAndBoostPadWorkAsSpecified() {
+        val pins = BowlingPhysicsEngine.createFreshPinRack()
+
+        // 1. Static Block collision
+        val block = listOf(
+            LaneObstacle(id = 1, type = ObstacleType.BLOCK, x = 0f, z = 6.0f, halfWidth = 0.16f, halfDepth = 0.16f)
+        )
+        var ball = BowlingPhysicsEngine.launchBall(
+            ThrowImpulse(aimOffsetMeters = 0f, launchAngleRad = 0f, speedMps = 6.5f, spinNormalized = 0f)
+        )
+        var blockHit = false
+        for (i in 0 until 120) {
+            val res = BowlingPhysicsEngine.step(ball, pins, false, 1f / 60f, 0f, block, i / 60f)
+            ball = res.ball
+            if (res.events.obstacleHit) {
+                blockHit = true
+                break
+            }
+        }
+        assertTrue("Ball rolled straight at center block should trigger obstacleHit", blockHit)
+
+        // 2. Boost pad adds +20% speed
+        val boostPad = listOf(
+            LaneObstacle(id = 2, type = ObstacleType.BOOST_PAD, x = 0f, z = 4.0f, halfWidth = 0.25f, halfDepth = 0.50f, boostFactor = 1.20f)
+        )
+        var boostBall = BowlingPhysicsEngine.launchBall(
+            ThrowImpulse(aimOffsetMeters = 0f, launchAngleRad = 0f, speedMps = 5.0f, spinNormalized = 0f)
+        )
+        var boosted = false
+        for (i in 0 until 90) {
+            val res = BowlingPhysicsEngine.step(boostBall, pins, false, 1f / 60f, 0f, boostPad, i / 60f)
+            boostBall = res.ball
+            if (res.events.boostTriggered) {
+                boosted = true
+                assertTrue("Boost pad should increase ball speed by ~20%", boostBall.vz >= 5.8f)
+                break
+            }
+        }
+        assertTrue("Ball crossing boost pad should trigger boostTriggered", boosted)
+
+        // 3. Conveyor shifts lateral velocity
+        val conveyor = listOf(
+            LaneObstacle(id = 3, type = ObstacleType.CONVEYOR, x = 0f, z = 5.0f, halfWidth = 0.50f, halfDepth = 0.60f, lateralVel = 1.2f)
+        )
+        var convBall = BowlingPhysicsEngine.launchBall(
+            ThrowImpulse(aimOffsetMeters = 0f, launchAngleRad = 0f, speedMps = 6.0f, spinNormalized = 0f)
+        )
+        for (i in 0 until 80) {
+            convBall = BowlingPhysicsEngine.step(convBall, pins, false, 1f / 60f, 0f, conveyor, i / 60f).ball
+        }
+        assertTrue("Positive conveyor should drift ball to +X", convBall.x > 0.08f)
+
+        // 4. Deterministic slider & gate timing
+        val slider = LaneObstacle(id = 4, type = ObstacleType.SLIDER, x = 0f, z = 6f, halfWidth = 0.15f, halfDepth = 0.12f, baseX = 0f, amplitude = 0.30f, periodSec = 3.0f)
+        val atQuarter = BowlingPhysicsEngine.stepObstacles(listOf(slider), elapsedSec = 0.75f, dt = 0.016f).first()
+        assertEquals(0.30f, atQuarter.x, 0.01f)
+
+        val gate = LaneObstacle(id = 5, type = ObstacleType.GATE_PAIR, x = 0f, z = 7f, halfWidth = 0.525f, halfDepth = 0.12f, periodSec = 2.5f, gapWidth = 0.34f)
+        val openSample = BowlingPhysicsEngine.stepObstacles(listOf(gate), elapsedSec = 0.5f, dt = 0.016f).first()
+        assertEquals("Gate must be fully open in first 40%+ of cycle", 0.34f, openSample.currentOpenGap, 0.01f)
+
+        // 5. Fallback special lanes exist
+        assertTrue(SpecialLaneRepository.loadAllLanes(null).isNotEmpty())
+    }
+
+    @Test
+    fun gaussianAiGeneratesBoundedMeterSpaceThrowsAndHooksAroundCenterPost() {
+        val fullRack = BowlingPhysicsEngine.createFreshPinRack()
+        val centerPost = listOf(
+            LaneObstacle(id = 1, type = ObstacleType.POST, x = 0f, z = 8.0f, halfWidth = 0.14f, halfDepth = 0.14f, radius = 0.14f)
+        )
+        val rng = Random(42)
+
+        for (skill in AiSkillLevel.entries) {
+            val impulse = AiBowlerEngine.computeThrow(skill, fullRack, emptyList(), rng)
+            assertTrue("Aim should stay on lane in meters", impulse.aimOffsetMeters in -0.45f..0.45f)
+            assertTrue("Speed should stay in [4, 9] m/s", impulse.speedMps in 4.0f..9.0f)
+            assertTrue("Spin should stay bounded in [-1, 1]", impulse.spinNormalized in -1f..1f)
+        }
+
+        val hardCurve = AiBowlerEngine.computeThrow(
+            AiSkillLevel.HARD,
+            fullRack,
+            centerPost,
+            Random(7)
+        )
+        assertTrue("Hard AI should apply strong hook spin around center obstacle", abs(hardCurve.spinNormalized) >= 0.45f)
     }
 }

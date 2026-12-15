@@ -15,21 +15,40 @@ import com.kodersoft.data.MatchRecordEntity
 import com.kodersoft.data.PlayerScoreEntity
 import com.kodersoft.data.ScoreRepository
 import com.kodersoft.data.SettingsRepository
+import com.kodersoft.data.SpecialLaneRepository
+import com.kodersoft.engine.AiBowlerEngine
 import com.kodersoft.engine.BowlingPhysicsEngine
 import com.kodersoft.engine.BowlingRulesEngine
+import com.kodersoft.model.AchievementId
+import com.kodersoft.model.AiSkillLevel
 import com.kodersoft.model.AppSettings
 import com.kodersoft.model.BallState
 import com.kodersoft.model.BallTheme
+import com.kodersoft.model.BodyCalibration
 import com.kodersoft.model.BowlingUiState
 import com.kodersoft.model.CameraLensOption
 import com.kodersoft.model.CelebrationCallout
+import com.kodersoft.model.ChallengeDef
+import com.kodersoft.model.ChallengeGoalType
 import com.kodersoft.model.ConfettiParticle
+import com.kodersoft.model.DifficultyLevel
+import com.kodersoft.model.FrameScore
+import com.kodersoft.model.GameMode
 import com.kodersoft.model.Handedness
+import com.kodersoft.model.LaneTheme
+import com.kodersoft.model.MatchConfig
 import com.kodersoft.model.MatchPhase
+import com.kodersoft.model.ObstacleTier
+import com.kodersoft.model.PinSetTheme
+import com.kodersoft.model.PlayerAvatar
 import com.kodersoft.model.PlayerMatchState
 import com.kodersoft.model.PlayerSetupDraft
 import com.kodersoft.model.PoseSnapshot
+import com.kodersoft.model.ProgressionSummary
+import com.kodersoft.model.ReplayFrame
 import com.kodersoft.model.ScreenOrientationOption
+import com.kodersoft.model.SpareDrillPreset
+import com.kodersoft.model.SpecialLaneDef
 import com.kodersoft.model.ThrowImpulse
 import com.kodersoft.motion.BowlingGestureProcessor
 import com.kodersoft.ui.theme.ArcadeAqua
@@ -56,6 +75,8 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
     private val scoreRepository = ScoreRepository(BowlingDatabase.getInstance(application).bowlingDao())
     private val gestureProcessor = BowlingGestureProcessor()
     private val soundEngine = ArcadeSoundEngine()
+
+    val specialLanes: List<SpecialLaneDef> = SpecialLaneRepository.loadAllLanes(application)
 
     val settings: StateFlow<AppSettings> = settingsRepository.settingsFlow.stateIn(
         scope = viewModelScope,
@@ -87,14 +108,36 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
         initialValue = CareerStatsSummary()
     )
 
+    val progression: StateFlow<ProgressionSummary> = combine(
+        scoreRepository.unlockedAchievements,
+        scoreRepository.achievementStars,
+        scoreRepository.totalMatches,
+        scoreRepository.totalStrikes
+    ) { unlockedList, achStars, matches, strikes ->
+        val gameplayStars = matches + (strikes / 3)
+        ProgressionSummary(
+            totalStars = achStars + gameplayStars,
+            unlockedAchievementIds = unlockedList.map { it.id }.toSet()
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = ProgressionSummary()
+    )
+
+    private val _matchConfig = MutableStateFlow(MatchConfig())
+    val matchConfig: StateFlow<MatchConfig> = _matchConfig.asStateFlow()
+
     private val _setupDrafts = MutableStateFlow(
         listOf(
             PlayerSetupDraft(
                 id = 1,
                 name = "Player 1",
                 ballTheme = BallTheme.CORAL_SWIRL,
+                avatar = PlayerAvatar.STRIKER,
                 handedness = Handedness.RIGHT,
-                bumpersEnabled = false
+                bumpersEnabled = false,
+                isAi = false
             )
         )
     )
@@ -105,8 +148,21 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
     )
     val gameState: StateFlow<BowlingUiState> = _gameState.asStateFlow()
 
+    private val _obstacleAnimPhase = MutableStateFlow(0f)
+    val obstacleAnimPhase: StateFlow<Float> = _obstacleAnimPhase.asStateFlow()
+
     private var physicsJob: Job? = null
     private var transitionJob: Job? = null
+    private var readyCountdownJob: Job? = null
+    private var lanePreviewJob: Job? = null
+    private var obstacleLoopJob: Job? = null
+    private var aiTurnJob: Job? = null
+    private var replayJob: Job? = null
+    private var obstacleElapsedSec: Float = 0f
+    private var lastRollReplayFrames: List<ReplayFrame> = emptyList()
+    private var lastRollHadLungeBoost: Boolean = false
+
+    // ---- Settings & Themes ----
 
     fun setCameraLens(lens: CameraLensOption) {
         viewModelScope.launch { settingsRepository.setCameraLens(lens) }
@@ -133,6 +189,34 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
         viewModelScope.launch { settingsRepository.setHandsFreeMode(enabled) }
     }
 
+    fun setRequireReadyPose(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setRequireReadyPose(enabled) }
+    }
+
+    fun setBackCameraCountdownEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setBackCameraCountdownEnabled(enabled) }
+    }
+
+    fun setLungeBoostEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setLungeBoostEnabled(enabled) }
+    }
+
+    fun setAutoReplayOnStrike(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setAutoReplayOnStrike(enabled) }
+    }
+
+    fun setBumperAutoDisableStreak(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setBumperAutoDisableStreak(enabled) }
+    }
+
+    fun setBumperAutoDisableTenthFrame(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setBumperAutoDisableTenthFrame(enabled) }
+    }
+
+    fun setDeadZoneRatio(value: Float) {
+        viewModelScope.launch { settingsRepository.setDeadZoneRatio(value) }
+    }
+
     fun setSwingSensitivity(value: Float) {
         viewModelScope.launch { settingsRepository.setSwingSensitivity(value) }
     }
@@ -153,30 +237,230 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
         viewModelScope.launch { settingsRepository.setHapticsEnabled(enabled) }
     }
 
+    fun selectLaneTheme(theme: LaneTheme) {
+        if (progression.value.totalStars < theme.requiredStars) return
+        viewModelScope.launch { settingsRepository.setSelectedLaneTheme(theme) }
+        _matchConfig.update { it.copy(laneTheme = theme) }
+    }
+
+    fun selectPinSetTheme(theme: PinSetTheme) {
+        if (progression.value.totalStars < theme.requiredStars) return
+        viewModelScope.launch { settingsRepository.setSelectedPinSetTheme(theme) }
+        _matchConfig.update { it.copy(pinSetTheme = theme) }
+    }
+
+    fun playCountdownTickSound(isFinalThree: Boolean) {
+        if (settings.value.soundEnabled) {
+            soundEngine.playCountdownTick(isFinalThree)
+        }
+    }
+
+    fun saveBodyCalibration(calibration: BodyCalibration) {
+        viewModelScope.launch { settingsRepository.saveCalibration(calibration) }
+        if (settings.value.soundEnabled) soundEngine.playCalibrationSuccess()
+        if (settings.value.hapticsEnabled) triggerHaptic(55L)
+
+        _setupDrafts.update { list ->
+            list.mapIndexed { idx, draft ->
+                if (idx == 0 && !draft.isAi) draft.copy(handedness = calibration.dominantHand) else draft
+            }
+        }
+        _gameState.update { state ->
+            if (state.matchPhase == MatchPhase.READY_CHECK && state.players.isNotEmpty()) {
+                val updated = state.players.mapIndexed { idx, p ->
+                    if (idx == state.activePlayerIndex && !p.isAi) p.copy(handedness = calibration.dominantHand) else p
+                }
+                state.copy(players = updated)
+            } else {
+                state
+            }
+        }
+    }
+
+    fun clearBodyCalibration() {
+        viewModelScope.launch { settingsRepository.clearCalibration() }
+    }
+
     fun clearHistory() {
         viewModelScope.launch { scoreRepository.clearAllHistory() }
     }
 
+    // ---- Match Setup, Presets, Independent Assist Toggles & Special Lanes ----
+
+    fun isSpecialLaneUnlocked(lane: SpecialLaneDef, stars: Int = progression.value.totalStars): Boolean {
+        return stars >= lane.tier.requiredStars
+    }
+
+    fun setGameMode(mode: GameMode) {
+        _matchConfig.update { current ->
+            val nextDifficulty = if (mode == GameMode.SPECIAL && current.difficulty == DifficultyLevel.EASY) {
+                DifficultyLevel.NORMAL
+            } else {
+                current.difficulty
+            }
+            val nextTier = when (mode) {
+                GameMode.SPECIAL -> if (current.obstacleTier == ObstacleTier.NONE) ObstacleTier.BEGINNER else current.obstacleTier
+                GameMode.STANDARD, GameMode.QUICK_5, GameMode.PRACTICE -> ObstacleTier.NONE
+                GameMode.KNOCKOUT -> ObstacleTier.BEGINNER
+                GameMode.CHALLENGE -> current.selectedChallenge.specialLaneId?.let { ObstacleTier.BEGINNER } ?: ObstacleTier.NONE
+            }
+            current.copy(
+                mode = mode,
+                difficulty = nextDifficulty,
+                assistConfig = if (nextDifficulty != current.difficulty) nextDifficulty.toDefaultAssistConfig() else current.assistConfig,
+                obstacleTier = nextTier
+            )
+        }
+        // Knockout requires 2-6 players
+        if (mode == GameMode.KNOCKOUT && _setupDrafts.value.size < 2) {
+            setPlayerCount(2)
+        }
+    }
+
+    fun setDifficulty(difficulty: DifficultyLevel) {
+        _matchConfig.update { current ->
+            val allowedTier = when {
+                current.mode != GameMode.SPECIAL -> current.obstacleTier
+                difficulty == DifficultyLevel.EASY -> ObstacleTier.NONE
+                difficulty == DifficultyLevel.NORMAL && current.obstacleTier == ObstacleTier.ADVANCED -> ObstacleTier.INTERMEDIATE
+                else -> current.obstacleTier
+            }
+            val safeLaneId = if (allowedTier == ObstacleTier.NONE) {
+                current.selectedSpecialLaneId
+            } else {
+                val lane = specialLanes.firstOrNull { it.id == current.selectedSpecialLaneId }
+                if (lane == null || lane.tier.ordinal > difficulty.maxSpecialTier.ordinal) {
+                    specialLanes.firstOrNull { it.tier == ObstacleTier.BEGINNER }?.id ?: "B1"
+                } else {
+                    current.selectedSpecialLaneId
+                }
+            }
+            current.copy(
+                difficulty = difficulty,
+                assistConfig = difficulty.toDefaultAssistConfig(),
+                obstacleTier = allowedTier,
+                selectedSpecialLaneId = safeLaneId
+            )
+        }
+        // Apply difficulty's default bumpers and AI level to drafts
+        _setupDrafts.update { list ->
+            list.map {
+                it.copy(
+                    bumpersEnabled = if (it.isAi) false else difficulty.defaultBumpers,
+                    aiSkill = if (it.isAi) difficulty.defaultAiSkill else it.aiSkill
+                )
+            }
+        }
+    }
+
+    fun setAimMagnetEnabled(enabled: Boolean) {
+        _matchConfig.update { cfg ->
+            val maxDeg = if (enabled && cfg.assistConfig.aimMagnetMaxDeg <= 0.01f) 0.8f else cfg.assistConfig.aimMagnetMaxDeg
+            cfg.copy(assistConfig = cfg.assistConfig.copy(aimMagnetEnabled = enabled, aimMagnetMaxDeg = maxDeg))
+        }
+    }
+
+    fun setReleaseForgivenessEnabled(enabled: Boolean) {
+        _matchConfig.update { cfg ->
+            cfg.copy(assistConfig = cfg.assistConfig.copy(releaseForgivenessEnabled = enabled))
+        }
+    }
+
+    fun setTrackingGraceEnabled(enabled: Boolean) {
+        _matchConfig.update { cfg ->
+            cfg.copy(assistConfig = cfg.assistConfig.copy(trackingGraceEnabled = enabled))
+        }
+    }
+
+    fun setSpinDampingEnabled(enabled: Boolean) {
+        _matchConfig.update { cfg ->
+            val scale = if (enabled && cfg.assistConfig.spinScale >= 0.99f) 0.8f else cfg.assistConfig.spinScale
+            cfg.copy(assistConfig = cfg.assistConfig.copy(spinDampingEnabled = enabled, spinScale = scale))
+        }
+    }
+
+    fun selectSpecialLane(laneId: String) {
+        val lane = specialLanes.firstOrNull { it.id == laneId } ?: return
+        if (!isSpecialLaneUnlocked(lane)) return
+        _matchConfig.update { current ->
+            val adjustedDiff = if (current.difficulty.maxSpecialTier.ordinal < lane.tier.ordinal) {
+                if (lane.tier == ObstacleTier.ADVANCED) DifficultyLevel.HARD else DifficultyLevel.NORMAL
+            } else {
+                current.difficulty
+            }
+            current.copy(
+                mode = GameMode.SPECIAL,
+                difficulty = adjustedDiff,
+                assistConfig = if (adjustedDiff != current.difficulty) adjustedDiff.toDefaultAssistConfig() else current.assistConfig,
+                obstacleTier = lane.tier,
+                selectedSpecialLaneId = lane.id
+            )
+        }
+    }
+
+    fun selectChallenge(challenge: ChallengeDef) {
+        _matchConfig.update {
+            it.copy(
+                mode = GameMode.CHALLENGE,
+                selectedChallenge = challenge
+            )
+        }
+    }
+
     fun setPlayerCount(count: Int) {
-        val clamped = count.coerceIn(1, 4)
+        val minP = if (_matchConfig.value.mode == GameMode.KNOCKOUT) 2 else 1
+        val clamped = count.coerceIn(minP, 6)
         _setupDrafts.update { current ->
             if (clamped <= current.size) {
                 current.take(clamped)
             } else {
-                val themes = BallTheme.entries
+                val unlockedBalls = BallTheme.entries.filter { it.requiredStars <= progression.value.totalStars }
+                val avatars = PlayerAvatar.entries.filter { it != PlayerAvatar.ROBO }
+                val defaultBumpers = _matchConfig.value.difficulty.defaultBumpers
                 val mutable = current.toMutableList()
                 for (i in current.size until clamped) {
                     mutable.add(
                         PlayerSetupDraft(
                             id = i + 1,
                             name = "Player ${i + 1}",
-                            ballTheme = themes[i % themes.size],
+                            ballTheme = unlockedBalls[i % unlockedBalls.size],
+                            avatar = avatars[i % avatars.size],
                             handedness = Handedness.RIGHT,
-                            bumpersEnabled = false
+                            bumpersEnabled = defaultBumpers,
+                            isAi = false,
+                            aiSkill = _matchConfig.value.difficulty.defaultAiSkill
                         )
                     )
                 }
                 mutable
+            }
+        }
+    }
+
+    fun toggleSoloAiOpponent(skill: AiSkillLevel) {
+        _setupDrafts.update { current ->
+            val existingAi = current.indexOfFirst { it.isAi }
+            if (existingAi >= 0 && current[existingAi].aiSkill == skill) {
+                val minP = if (_matchConfig.value.mode == GameMode.KNOCKOUT) 2 else 1
+                if (current.size > minP) current.filterIndexed { i, _ -> i != existingAi } else current
+            } else if (existingAi >= 0) {
+                current.mapIndexed { idx, draft ->
+                    if (idx == existingAi) draft.copy(name = skill.label, aiSkill = skill) else draft
+                }
+            } else if (current.size < 6) {
+                val nextId = (current.maxOfOrNull { it.id } ?: 0) + 1
+                current + PlayerSetupDraft(
+                    id = nextId,
+                    name = skill.label,
+                    ballTheme = BallTheme.AQUA_WAVE,
+                    avatar = PlayerAvatar.ROBO,
+                    handedness = Handedness.RIGHT,
+                    bumpersEnabled = false,
+                    isAi = true,
+                    aiSkill = skill
+                )
+            } else {
+                current
             }
         }
     }
@@ -188,8 +472,15 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun updatePlayerBallTheme(playerId: Int, theme: BallTheme) {
+        if (progression.value.totalStars < theme.requiredStars) return
         _setupDrafts.update { list ->
             list.map { if (it.id == playerId) it.copy(ballTheme = theme) else it }
+        }
+    }
+
+    fun updatePlayerAvatar(playerId: Int, avatar: PlayerAvatar) {
+        _setupDrafts.update { list ->
+            list.map { if (it.id == playerId) it.copy(avatar = avatar) else it }
         }
     }
 
@@ -205,72 +496,298 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
+    fun updatePlayerAi(playerId: Int, isAi: Boolean, skill: AiSkillLevel = AiSkillLevel.NORMAL) {
+        _setupDrafts.update { list ->
+            list.map { draft ->
+                if (draft.id == playerId) {
+                    draft.copy(
+                        isAi = isAi,
+                        aiSkill = skill,
+                        bumpersEnabled = if (isAi) false else draft.bumpersEnabled,
+                        avatar = if (isAi) PlayerAvatar.ROBO else PlayerAvatar.STRIKER,
+                        name = if (isAi) skill.label else if (draft.name.contains("Bot")) "Player ${draft.id}" else draft.name
+                    )
+                } else draft
+            }
+        }
+    }
+
+    // ---- Match Lifecycle ----
+
     fun startNewMatch(startInTouchMode: Boolean = false) {
-        physicsJob?.cancel()
-        transitionJob?.cancel()
+        stopMatchLoop()
         gestureProcessor.resetForNextThrow()
         gestureProcessor.resetOverheadGesture()
+        obstacleElapsedSec = 0f
+        lastRollReplayFrames = emptyList()
 
-        val players = _setupDrafts.value.mapIndexed { idx, draft ->
+        val cfg = settings.value
+        val resolvedConfig = _matchConfig.value.copy(
+            laneTheme = cfg.selectedLaneTheme,
+            pinSetTheme = cfg.selectedPinSetTheme
+        )
+        _matchConfig.value = resolvedConfig
+
+        val mode = resolvedConfig.mode
+        val drafts = when (mode) {
+            GameMode.PRACTICE, GameMode.CHALLENGE -> listOf(_setupDrafts.value.first().copy(isAi = false))
+            GameMode.KNOCKOUT -> {
+                if (_setupDrafts.value.size < 2) setPlayerCount(2)
+                _setupDrafts.value
+            }
+            else -> _setupDrafts.value
+        }
+
+        val frameCount = when (mode) {
+            GameMode.CHALLENGE -> resolvedConfig.selectedChallenge.frameCount
+            GameMode.KNOCKOUT -> ((drafts.size - 1).coerceAtLeast(1) * 3)
+            else -> mode.frameCount
+        }
+
+        val activeLaneDef: SpecialLaneDef? = when (mode) {
+            GameMode.SPECIAL -> specialLanes.firstOrNull { it.id == resolvedConfig.selectedSpecialLaneId }
+                ?: specialLanes.firstOrNull()
+            GameMode.CHALLENGE -> resolvedConfig.selectedChallenge.specialLaneId?.let { id ->
+                specialLanes.firstOrNull { it.id == id }
+            }
+            GameMode.KNOCKOUT -> null // Round 1 starts on Standard lane, Round 2 alternates to Special lane
+            else -> null
+        }
+
+        val players = drafts.mapIndexed { idx, draft ->
+            val startBumpers = when {
+                draft.isAi -> false
+                mode == GameMode.CHALLENGE && !resolvedConfig.selectedChallenge.allowBumpers -> false
+                else -> draft.bumpersEnabled
+            }
             PlayerMatchState(
                 id = draft.id,
                 name = draft.name.trim().ifEmpty { "Player ${idx + 1}" },
                 ballTheme = draft.ballTheme,
+                avatar = draft.avatar,
                 handedness = draft.handedness,
-                bumpersEnabled = draft.bumpersEnabled
+                bumpersEnabled = startBumpers,
+                usedBumpersInMatch = startBumpers,
+                isAi = draft.isAi,
+                aiSkill = draft.aiSkill,
+                frames = (1..frameCount).map { FrameScore(it) }
             )
         }
 
+        val initialObstacles = activeLaneDef?.obstacles ?: emptyList()
+        val firstIsAi = players.firstOrNull()?.isAi == true
+        val initialChallengeStatus = if (mode == GameMode.CHALLENGE) {
+            buildChallengeStatusText(resolvedConfig.selectedChallenge, players.first())
+        } else null
+
+        val shouldPreviewLane = initialObstacles.isNotEmpty()
+        val startPhase = when {
+            !startInTouchMode && !firstIsAi -> MatchPhase.READY_CHECK
+            shouldPreviewLane -> MatchPhase.LANE_PREVIEW
+            else -> MatchPhase.ACTIVE_TURN
+        }
+
         _gameState.value = BowlingUiState(
-            matchPhase = if (startInTouchMode) MatchPhase.ACTIVE_TURN else MatchPhase.READY_CHECK,
+            matchPhase = startPhase,
+            matchConfig = resolvedConfig,
             players = players,
             activePlayerIndex = 0,
             currentFrameIndex = 0,
             ballInFrame = 1,
+            practiceRollsCount = 0,
+            selectedSpareDrill = SpareDrillPreset.FULL_RACK,
+            activeSpecialLane = activeLaneDef,
+            lanePreviewCountdownSec = if (startPhase == MatchPhase.LANE_PREVIEW) 3 else 0,
+            lastThrowTrail = emptyList(),
+            knockoutRound = 1,
+            knockoutEliminatedBanner = null,
+            challengeStatusText = initialChallengeStatus,
+            challengeCompleted = false,
             ball = BallState(),
             pins = BowlingPhysicsEngine.createFreshPinRack(),
+            obstacles = initialObstacles,
             motion = _gameState.value.motion.copy(isTouchFallback = startInTouchMode),
             celebration = null,
+            achievementToast = null,
             confetti = emptyList(),
+            readyCountdownSec = 0,
+            isReadyCountdownActive = false,
+            isAiThinking = false,
+            cameraFollowProgress = 0f,
+            isPinDeckCloseUp = false,
+            hasLastReplay = false,
+            replayProgress = 0f,
             isPaused = false,
             matchSaved = false
         )
+
+        startObstacleLoopIfNeeded()
+
+        when (startPhase) {
+            MatchPhase.LANE_PREVIEW -> startThreeSecondLanePreview()
+            MatchPhase.ACTIVE_TURN -> if (firstIsAi) scheduleAiThrowIfActive()
+            MatchPhase.READY_CHECK -> {
+                if (cfg.cameraLens == CameraLensOption.BACK && cfg.backCameraCountdownEnabled) {
+                    startBackCameraCountdown(10)
+                }
+            }
+            else -> {}
+        }
+    }
+
+    /**
+     * UX rule: preview special lane obstacles for 3 seconds before play,
+     * then enter ACTIVE_TURN where the player can wait as long as needed to time their throw.
+     */
+    private fun startThreeSecondLanePreview() {
+        lanePreviewJob?.cancel()
+        lanePreviewJob = viewModelScope.launch {
+            _gameState.update { it.copy(matchPhase = MatchPhase.LANE_PREVIEW, lanePreviewCountdownSec = 3) }
+            for (sec in 3 downTo 1) {
+                while (_gameState.value.isPaused) delay(80L)
+                if (_gameState.value.matchPhase != MatchPhase.LANE_PREVIEW) return@launch
+                _gameState.update { it.copy(lanePreviewCountdownSec = sec) }
+                if (settings.value.soundEnabled) soundEngine.playCountdownTick(finalThree = sec == 1)
+                delay(1000L)
+            }
+            if (_gameState.value.matchPhase == MatchPhase.LANE_PREVIEW) {
+                gestureProcessor.resetForNextThrow()
+                _gameState.update {
+                    it.copy(
+                        matchPhase = MatchPhase.ACTIVE_TURN,
+                        lanePreviewCountdownSec = 0
+                    )
+                }
+                scheduleAiThrowIfActive()
+            }
+        }
+    }
+
+    fun skipLanePreview() {
+        lanePreviewJob?.cancel()
+        if (_gameState.value.matchPhase == MatchPhase.LANE_PREVIEW) {
+            gestureProcessor.resetForNextThrow()
+            _gameState.update { it.copy(matchPhase = MatchPhase.ACTIVE_TURN, lanePreviewCountdownSec = 0) }
+            scheduleAiThrowIfActive()
+        }
+    }
+
+    fun startBackCameraCountdown(seconds: Int = 10) {
+        readyCountdownJob?.cancel()
+        readyCountdownJob = viewModelScope.launch {
+            _gameState.update { it.copy(isReadyCountdownActive = true, readyCountdownSec = seconds) }
+            for (sec in seconds downTo 1) {
+                if (_gameState.value.matchPhase != MatchPhase.READY_CHECK) {
+                    _gameState.update { it.copy(isReadyCountdownActive = false, readyCountdownSec = 0) }
+                    return@launch
+                }
+                _gameState.update { it.copy(readyCountdownSec = sec, isReadyCountdownActive = true) }
+                if (settings.value.soundEnabled) soundEngine.playCountdownTick(finalThree = sec <= 3)
+                if (settings.value.hapticsEnabled && sec <= 3) triggerHaptic(20L)
+                delay(1000L)
+            }
+            _gameState.update { it.copy(isReadyCountdownActive = false, readyCountdownSec = 0) }
+            if (_gameState.value.matchPhase == MatchPhase.READY_CHECK) {
+                confirmReadyAndBegin()
+            }
+        }
+    }
+
+    fun cancelBackCameraCountdown() {
+        readyCountdownJob?.cancel()
+        _gameState.update { it.copy(isReadyCountdownActive = false, readyCountdownSec = 0) }
     }
 
     fun rematch() {
         val wasTouch = _gameState.value.motion.isTouchFallback
         startNewMatch(startInTouchMode = wasTouch)
-        if (!wasTouch) {
+        if (!wasTouch && _gameState.value.matchPhase == MatchPhase.READY_CHECK) {
             confirmReadyAndBegin()
         }
     }
 
     fun confirmReadyAndBegin() {
+        readyCountdownJob?.cancel()
         val current = _gameState.value
         if (current.matchPhase != MatchPhase.READY_CHECK) return
         if (settings.value.soundEnabled) soundEngine.playReadyLock()
         gestureProcessor.resetForNextThrow()
         gestureProcessor.resetOverheadGesture()
+        if (current.obstacles.isNotEmpty()) {
+            _gameState.update {
+                it.copy(
+                    isReadyCountdownActive = false,
+                    readyCountdownSec = 0,
+                    motion = it.motion.copy(overheadHoldProgress = 0f)
+                )
+            }
+            startThreeSecondLanePreview()
+        } else {
+            _gameState.update {
+                it.copy(
+                    matchPhase = MatchPhase.ACTIVE_TURN,
+                    isReadyCountdownActive = false,
+                    readyCountdownSec = 0,
+                    motion = it.motion.copy(overheadHoldProgress = 0f)
+                )
+            }
+            scheduleAiThrowIfActive()
+        }
+    }
+
+    fun selectSpareDrill(preset: SpareDrillPreset) {
+        if (_gameState.value.matchConfig.mode != GameMode.PRACTICE) return
+        if (_gameState.value.matchPhase == MatchPhase.ROLLING || _gameState.value.matchPhase == MatchPhase.REPLAYING) return
+        gestureProcessor.resetForNextThrow()
         _gameState.update {
             it.copy(
-                matchPhase = MatchPhase.ACTIVE_TURN,
-                motion = it.motion.copy(overheadHoldProgress = 0f)
+                selectedSpareDrill = preset,
+                pins = BowlingPhysicsEngine.createFreshPinRack(preset),
+                ball = BallState(x = it.motion.aimOffsetMeters, z = 0f),
+                ballInFrame = 1,
+                cameraFollowProgress = 0f,
+                isPinDeckCloseUp = false
+            )
+        }
+    }
+
+    fun resetPracticePins() {
+        if (_gameState.value.matchConfig.mode != GameMode.PRACTICE) return
+        if (_gameState.value.matchPhase == MatchPhase.ROLLING || _gameState.value.matchPhase == MatchPhase.REPLAYING) return
+        gestureProcessor.resetForNextThrow()
+        val drill = _gameState.value.selectedSpareDrill
+        _gameState.update {
+            it.copy(
+                pins = BowlingPhysicsEngine.createFreshPinRack(drill),
+                ball = BallState(x = it.motion.aimOffsetMeters, z = 0f),
+                ballInFrame = 1,
+                cameraFollowProgress = 0f,
+                isPinDeckCloseUp = false
             )
         }
     }
 
     fun toggleTouchFallback(forceTouch: Boolean? = null) {
+        readyCountdownJob?.cancel()
+        val current = _gameState.value
+        val nextTouch = forceTouch ?: !current.motion.isTouchFallback
+        val leavingReady = nextTouch && current.matchPhase == MatchPhase.READY_CHECK
+        val startPreview = leavingReady && current.obstacles.isNotEmpty()
         _gameState.update { state ->
-            val nextTouch = forceTouch ?: !state.motion.isTouchFallback
-            val nextPhase = if (nextTouch && state.matchPhase == MatchPhase.READY_CHECK) {
-                MatchPhase.ACTIVE_TURN
-            } else {
-                state.matchPhase
+            val nextPhase = when {
+                startPreview -> MatchPhase.LANE_PREVIEW
+                leavingReady -> MatchPhase.ACTIVE_TURN
+                else -> state.matchPhase
             }
             state.copy(
                 matchPhase = nextPhase,
+                isReadyCountdownActive = false,
+                readyCountdownSec = 0,
                 motion = state.motion.copy(isTouchFallback = nextTouch)
             )
+        }
+        if (startPreview) {
+            startThreeSecondLanePreview()
         }
     }
 
@@ -282,7 +799,13 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
         _gameState.update { state ->
             val activeIdx = state.activePlayerIndex
             val updated = state.players.mapIndexed { idx, p ->
-                if (idx == activeIdx) p.copy(bumpersEnabled = !p.bumpersEnabled) else p
+                if (idx == activeIdx) {
+                    val nextOn = !p.bumpersEnabled
+                    p.copy(
+                        bumpersEnabled = nextOn,
+                        usedBumpersInMatch = p.usedBumpersInMatch || nextOn
+                    )
+                } else p
             }
             state.copy(players = updated)
         }
@@ -304,37 +827,124 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
     fun stopMatchLoop() {
         physicsJob?.cancel()
         transitionJob?.cancel()
+        readyCountdownJob?.cancel()
+        lanePreviewJob?.cancel()
+        obstacleLoopJob?.cancel()
+        aiTurnJob?.cancel()
+        replayJob?.cancel()
     }
+
+    // ---- Deterministic obstacle animation while player previews or waits to throw ----
+
+    private fun startObstacleLoopIfNeeded() {
+        obstacleLoopJob?.cancel()
+        if (_gameState.value.obstacles.isEmpty()) return
+
+        obstacleLoopJob = viewModelScope.launch {
+            val dt = 1f / 30f
+            while (isActive) {
+                val state = _gameState.value
+                if (!state.isPaused && (state.matchPhase == MatchPhase.ACTIVE_TURN || state.matchPhase == MatchPhase.LANE_PREVIEW)) {
+                    obstacleElapsedSec += dt
+                    _obstacleAnimPhase.value = obstacleElapsedSec
+                    val moved = BowlingPhysicsEngine.stepObstacles(state.obstacles, obstacleElapsedSec, dt)
+                    _gameState.update { it.copy(obstacles = moved) }
+                }
+                delay(33L)
+            }
+        }
+    }
+
+    // ---- AI Opponent Turn (Gaussian noise through identical physics) ----
+
+    private fun scheduleAiThrowIfActive() {
+        aiTurnJob?.cancel()
+        val state = _gameState.value
+        val active = state.activePlayer ?: return
+        if (!active.isAi || state.matchPhase != MatchPhase.ACTIVE_TURN) return
+
+        aiTurnJob = viewModelScope.launch {
+            _gameState.update { it.copy(isAiThinking = true) }
+            delay(900L)
+            while (_gameState.value.isPaused) delay(100L)
+            val current = _gameState.value
+            val bot = current.activePlayer ?: return@launch
+            if (!bot.isAi || current.matchPhase != MatchPhase.ACTIVE_TURN) {
+                _gameState.update { it.copy(isAiThinking = false) }
+                return@launch
+            }
+            val impulse = AiBowlerEngine.computeThrow(
+                skill = bot.aiSkill,
+                standingPins = current.pins,
+                obstacles = current.obstacles
+            )
+            _gameState.update {
+                it.copy(
+                    motion = it.motion.copy(
+                        aimOffsetMeters = impulse.aimOffsetMeters,
+                        spinPreview = impulse.spinNormalized,
+                        lastSpeedMps = impulse.speedMps,
+                        lastLungeBoostPercent = impulse.lungeBoostPercent
+                    ),
+                    ball = it.ball.copy(x = impulse.aimOffsetMeters, z = 0f)
+                )
+            }
+            delay(420L)
+            _gameState.update { it.copy(isAiThinking = false) }
+            launchRoll(impulse)
+        }
+    }
+
+    // ---- Pose & Touch Input ----
 
     fun onPoseDetected(pose: PoseSnapshot?) {
         val state = _gameState.value
         val cfg = settings.value
-        val activeHand = state.activePlayer?.handedness ?: Handedness.RIGHT
-        val canThrow = !state.isPaused && state.matchPhase == MatchPhase.ACTIVE_TURN && !state.motion.isTouchFallback
+        val activePlayer = state.activePlayer
+        val activeHand = activePlayer?.handedness ?: Handedness.RIGHT
+        val isHumanTurn = activePlayer?.isAi != true
+        val canThrow = isHumanTurn && !state.isPaused && state.matchPhase == MatchPhase.ACTIVE_TURN && !state.motion.isTouchFallback
         val allowOverhead = !state.isPaused && (
             state.matchPhase == MatchPhase.READY_CHECK || state.matchPhase == MatchPhase.MATCH_COMPLETE
             )
 
+        val effectiveSwingSensitivity = cfg.swingSensitivity * state.matchConfig.difficulty.trackingToleranceMultiplier
+
         val result = gestureProcessor.processFrame(
             pose = pose,
             handedness = activeHand,
-            swingSensitivity = cfg.swingSensitivity,
+            swingSensitivity = effectiveSwingSensitivity,
             spinSensitivity = cfg.spinSensitivity,
+            deadZoneRatio = cfg.deadZoneRatio,
+            requireReadyPose = cfg.requireReadyPose,
+            lungeBoostEnabled = cfg.lungeBoostEnabled,
+            calibration = cfg.calibration,
             canThrow = canThrow,
             allowOverheadAction = allowOverhead,
             handsFreeMode = cfg.handsFreeMode,
-            isTouchFallback = state.motion.isTouchFallback
+            isTouchFallback = state.motion.isTouchFallback,
+            assistConfig = state.matchConfig.assistConfig
         )
 
+        if (result.readyPoseJustLocked) {
+            if (cfg.soundEnabled) soundEngine.playReadyLock()
+            if (cfg.hapticsEnabled) triggerHaptic(18L)
+        }
+
         _gameState.update { current ->
-            val updatedBall = if (current.matchPhase == MatchPhase.ACTIVE_TURN && !current.ball.isRolling) {
-                current.ball.copy(x = result.motionState.aimOffset, z = 0.02f)
+            val updatedBall = if (isHumanTurn && current.matchPhase == MatchPhase.ACTIVE_TURN && !current.ball.isRolling) {
+                current.ball.copy(x = result.motionState.aimOffsetMeters, z = 0f)
             } else {
                 current.ball
             }
             current.copy(
                 motion = result.motionState.copy(
-                    lastSpeedMph = if (result.releasedThrow != null) result.releasedThrow.speedMph else current.motion.lastSpeedMph
+                    lastSpeedMps = if (result.releasedThrow != null) result.releasedThrow.speedMps else current.motion.lastSpeedMps,
+                    lastLungeBoostPercent = if (result.releasedThrow != null) {
+                        result.releasedThrow.lungeBoostPercent
+                    } else {
+                        current.motion.lastLungeBoostPercent
+                    }
                 ),
                 ball = updatedBall
             )
@@ -351,59 +961,94 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
-    fun onTouchPreviewDrag(aimOffset: Float, spinPreview: Float, chargePower: Float) {
+    fun onTouchPreviewDrag(aimOffsetMeters: Float, spinPreview: Float, chargePower: Float) {
         val state = _gameState.value
-        if (state.isPaused || state.matchPhase != MatchPhase.ACTIVE_TURN) return
-        val clampedAim = aimOffset.coerceIn(-0.82f, 0.82f)
-        val clampedSpin = spinPreview.coerceIn(-1f, 1f)
+        if (state.isPaused || state.matchPhase != MatchPhase.ACTIVE_TURN || state.activePlayer?.isAi == true) return
+        val maxAim = BowlingPhysicsEngine.BUMPER_RAIL_X * 0.96f
+        val clampedAim = aimOffsetMeters.coerceIn(-maxAim, maxAim)
+        val spinScale = state.matchConfig.assistConfig.effectiveSpinScale
+        val clampedSpin = (spinPreview * spinScale).coerceIn(-1f, 1f)
         _gameState.update {
             it.copy(
                 motion = it.motion.copy(
-                    aimOffset = clampedAim,
+                    aimOffsetMeters = clampedAim,
                     spinPreview = clampedSpin,
                     chargePower = chargePower.coerceIn(0f, 1f)
                 ),
-                ball = it.ball.copy(x = clampedAim, z = 0.02f)
+                ball = it.ball.copy(x = clampedAim, z = 0f)
             )
         }
     }
 
     fun onTouchLaunch(impulse: ThrowImpulse) {
         val state = _gameState.value
-        if (state.isPaused || state.matchPhase != MatchPhase.ACTIVE_TURN) return
+        if (state.isPaused || state.matchPhase != MatchPhase.ACTIVE_TURN || state.activePlayer?.isAi == true) return
+        val spinScale = state.matchConfig.assistConfig.effectiveSpinScale
+        val dampedImpulse = impulse.copy(
+            spinNormalized = (impulse.spinNormalized * spinScale).coerceIn(-1f, 1f)
+        )
         _gameState.update {
             it.copy(
                 motion = it.motion.copy(
-                    aimOffset = impulse.aimOffset,
-                    spinPreview = impulse.spinNormalized,
+                    aimOffsetMeters = dampedImpulse.aimOffsetMeters,
+                    spinPreview = dampedImpulse.spinNormalized,
                     chargePower = 0f,
-                    lastSpeedMph = impulse.speedMph
+                    lastSpeedMps = dampedImpulse.speedMps,
+                    lastLungeBoostPercent = 0
                 )
             )
         }
-        launchRoll(impulse)
+        launchRoll(dampedImpulse)
     }
+
+    // ---- Physics Roll + Pin-Deck Camera Cut at z=16m + Ghost Trail + Replay ----
 
     private fun launchRoll(impulse: ThrowImpulse) {
         physicsJob?.cancel()
-        val launchedBall = BowlingPhysicsEngine.launchBall(impulse)
-        val cfg = settings.value
-        if (cfg.soundEnabled) soundEngine.playRollRelease()
-        if (cfg.hapticsEnabled) triggerHaptic(32L)
+        replayJob?.cancel()
+        val stateBefore = _gameState.value
+        val activePlayer = stateBefore.activePlayer
+        val bumpers = activePlayer?.bumpersEnabled ?: false
+        val aimMagnetDeg = if (activePlayer?.isAi == true) {
+            0f
+        } else {
+            stateBefore.matchConfig.assistConfig.effectiveAimMagnetDeg
+        }
 
-        val standingBeforeRoll = _gameState.value.pins.count { it.isStanding }
+        val launchedBall = BowlingPhysicsEngine.launchBall(
+            impulse = impulse,
+            aimMagnetMaxDeg = aimMagnetDeg,
+            bumpersEnabled = bumpers,
+            standingPins = stateBefore.pins
+        )
+        val cfg = settings.value
+        lastRollHadLungeBoost = impulse.lungeBoostPercent > 0
+
+        if (cfg.soundEnabled) {
+            if (lastRollHadLungeBoost) soundEngine.playPowerBoost()
+            soundEngine.playRollRelease()
+        }
+        if (cfg.hapticsEnabled) {
+            triggerHaptic(if (lastRollHadLungeBoost) 54L else 32L)
+        }
+
+        val standingBeforeRoll = stateBefore.pins.count { it.isStanding }
+        val recordedFrames = ArrayList<ReplayFrame>(110)
 
         _gameState.update {
             it.copy(
                 matchPhase = MatchPhase.ROLLING,
                 ball = launchedBall,
-                celebration = null
+                celebration = null,
+                cameraFollowProgress = 0f,
+                isPinDeckCloseUp = false
             )
         }
 
         physicsJob = viewModelScope.launch {
             var settleTimer = 0f
             var hitAudioCooldown = 0f
+            var frameTick = 0
             val dt = 1f / 60f
 
             while (isActive) {
@@ -412,28 +1057,43 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
                     delay(50L)
                     continue
                 }
-                val bumpers = current.activePlayer?.bumpersEnabled ?: false
+                obstacleElapsedSec += dt
+                _obstacleAnimPhase.value = obstacleElapsedSec
+                val curBumpers = current.activePlayer?.bumpersEnabled ?: false
+                val pinMassKg = current.matchConfig.difficulty.pinMassKg
+
                 val step = BowlingPhysicsEngine.step(
                     ball = current.ball,
                     pins = current.pins,
-                    bumpersEnabled = bumpers,
+                    bumpersEnabled = curBumpers,
                     dt = dt,
-                    settleTimerSec = settleTimer
+                    settleTimerSec = settleTimer,
+                    obstacles = current.obstacles,
+                    pinMassKg = pinMassKg,
+                    elapsedSec = obstacleElapsedSec
                 )
 
-                if (step.ball.z >= 1.04f) {
+                if (frameTick % 2 == 0 && recordedFrames.size < 130) {
+                    recordedFrames.add(ReplayFrame(step.ball, step.pins, step.obstacles))
+                }
+                frameTick++
+
+                if (step.ball.z >= BowlingPhysicsEngine.PIT_Z - 0.12f) {
                     settleTimer += dt
                 }
-                if (hitAudioCooldown > 0f) {
-                    hitAudioCooldown -= dt
-                }
+                if (hitAudioCooldown > 0f) hitAudioCooldown -= dt
 
                 var shake = (current.cameraShake - dt * 3.5f).coerceAtLeast(0f)
 
-                if (step.events.bumperBounce) {
-                    if (settings.value.soundEnabled) soundEngine.playBumperBoing()
-                    if (settings.value.hapticsEnabled) triggerHaptic(22L)
+                if (step.events.boostTriggered) {
+                    if (settings.value.soundEnabled) soundEngine.playPowerBoost()
+                    if (settings.value.hapticsEnabled) triggerHaptic(32L)
                     shake = maxOf(shake, 0.25f)
+                }
+                if (step.events.bumperBounce || step.events.obstacleHit) {
+                    if (settings.value.soundEnabled) soundEngine.playBumperBoing()
+                    if (settings.value.hapticsEnabled) triggerHaptic(24L)
+                    shake = maxOf(shake, if (step.events.obstacleHit) 0.42f else 0.25f)
                 }
                 if (step.events.droppedInGutter && settings.value.soundEnabled) {
                     soundEngine.playGutterWhomp()
@@ -441,26 +1101,37 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
                 if (step.events.newPinHits > 0) {
                     shake = maxOf(shake, (step.events.newPinHits * 0.16f).coerceIn(0.2f, 0.85f))
                     if (hitAudioCooldown <= 0f) {
-                        if (settings.value.soundEnabled) {
-                            soundEngine.playPinCrash(step.events.newPinHits + 2)
-                        }
+                        if (settings.value.soundEnabled) soundEngine.playPinCrash(step.events.newPinHits + 2)
                         if (settings.value.hapticsEnabled) triggerHaptic(45L)
                         hitAudioCooldown = 0.14f
                     }
                 }
 
+                // Follow cam behind ball, cutting cleanly to pin-deck close-up at z = 16 m
+                val pinDeckCut = step.ball.z >= BowlingPhysicsEngine.PIN_DECK_CUT_Z
+                val progress = (step.ball.z / BowlingPhysicsEngine.HEAD_PIN_Z).coerceIn(0f, 1f)
                 val updatedConfetti = stepConfetti(current.confetti, dt)
 
                 _gameState.update {
                     it.copy(
                         ball = step.ball,
                         pins = step.pins,
+                        obstacles = step.obstacles,
                         cameraShake = shake,
+                        cameraFollowProgress = progress,
+                        isPinDeckCloseUp = pinDeckCut,
                         confetti = updatedConfetti
                     )
                 }
 
                 if (step.events.rollFinished) {
+                    lastRollReplayFrames = recordedFrames
+                    _gameState.update {
+                        it.copy(
+                            hasLastReplay = recordedFrames.size >= 8,
+                            lastThrowTrail = step.ball.trail
+                        )
+                    }
                     val standingAfter = step.pins.count { it.isStanding }
                     val knockedThisRoll = (standingBeforeRoll - standingAfter).coerceAtLeast(0)
                     handleRollCompleted(knockedThisRoll, standingBeforeRoll, step.ball.inGutter)
@@ -472,32 +1143,417 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
+    fun playLastShotReplay() {
+        val frames = lastRollReplayFrames
+        val state = _gameState.value
+        if (frames.size < 6 || state.matchPhase == MatchPhase.ROLLING || state.matchPhase == MatchPhase.REPLAYING) return
+
+        val savedBall = state.ball
+        val savedPins = state.pins
+        val savedObstacles = state.obstacles
+        val returnPhase = state.matchPhase
+
+        replayJob?.cancel()
+        replayJob = viewModelScope.launch {
+            runReplayPlayback(frames)
+            _gameState.update {
+                it.copy(
+                    matchPhase = returnPhase,
+                    ball = savedBall,
+                    pins = savedPins,
+                    obstacles = savedObstacles,
+                    cameraFollowProgress = 0f,
+                    isPinDeckCloseUp = false,
+                    replayProgress = 0f
+                )
+            }
+        }
+    }
+
+    fun skipReplay() {
+        replayJob?.cancel()
+    }
+
+    private suspend fun runReplayPlayback(frames: List<ReplayFrame>) {
+        if (frames.isEmpty()) return
+        _gameState.update { it.copy(matchPhase = MatchPhase.REPLAYING, replayProgress = 0f) }
+        try {
+            frames.forEachIndexed { idx, frame ->
+                while (_gameState.value.isPaused) delay(50L)
+                val progress = (idx + 1f) / frames.size
+                _gameState.update {
+                    it.copy(
+                        ball = frame.ball,
+                        pins = frame.pins,
+                        obstacles = frame.obstacles,
+                        cameraFollowProgress = (frame.ball.z / BowlingPhysicsEngine.HEAD_PIN_Z).coerceIn(0f, 1f),
+                        isPinDeckCloseUp = frame.ball.z >= BowlingPhysicsEngine.PIN_DECK_CUT_Z,
+                        replayProgress = progress
+                    )
+                }
+                delay(40L)
+            }
+            delay(260L)
+        } finally {
+            _gameState.update { it.copy(cameraFollowProgress = 0f, isPinDeckCloseUp = false, replayProgress = 0f) }
+        }
+    }
+
+    // ---- Roll Completion, Bumper Auto-Disable, Knockout, Challenge & Scoreboard Overlay ----
+
     private fun handleRollCompleted(knockedThisRoll: Int, standingBeforeRoll: Int, wasGutter: Boolean) {
         val state = _gameState.value
         val activeIdx = state.activePlayerIndex
         val frameIdx = state.currentFrameIndex
         val activePlayer = state.players.getOrNull(activeIdx) ?: return
-
-        val updatedPlayer = BowlingRulesEngine.recordRoll(activePlayer, frameIdx, knockedThisRoll)
-        val updatedPlayers = state.players.toMutableList().apply { this[activeIdx] = updatedPlayer }
-        val updatedFrame = updatedPlayer.frames[frameIdx]
+        val mode = state.matchConfig.mode
+        val totalFrames = activePlayer.frames.size
 
         val isStrike = standingBeforeRoll == 10 && knockedThisRoll == 10
         val isSpare = !isStrike && standingBeforeRoll > 0 && knockedThisRoll == standingBeforeRoll
 
-        val callout = when {
+        // Practice mode: unlimited throws, trajectory line, pin reset, & Spare-Drill sub-mode
+        if (mode == GameMode.PRACTICE) {
+            val nextPracticeRolls = state.practiceRollsCount + 1
+            val callout = buildCallout(activePlayer.name, knockedThisRoll, standingBeforeRoll, isStrike, isSpare, wasGutter, 1)
+            val burst = if (callout.showConfetti) spawnConfettiBurst(56) else emptyList()
+            _gameState.update {
+                it.copy(
+                    practiceRollsCount = nextPracticeRolls,
+                    celebration = callout,
+                    confetti = burst
+                )
+            }
+            if (isStrike && !activePlayer.isAi) {
+                viewModelScope.launch { evaluateRollAchievements(1, lastRollHadLungeBoost) }
+            }
+            transitionJob?.cancel()
+            transitionJob = viewModelScope.launch {
+                animateCelebration(if (callout.showConfetti) 1350L else 900L)
+                if (isStrike && settings.value.autoReplayOnStrike && lastRollReplayFrames.size >= 8) {
+                    replayJob = launch { runReplayPlayback(lastRollReplayFrames) }
+                    replayJob?.join()
+                }
+                val drill = _gameState.value.selectedSpareDrill
+                val resetRack = isStrike || isSpare || state.ballInFrame >= 2 || drill != SpareDrillPreset.FULL_RACK
+                val nextPins = if (resetRack) BowlingPhysicsEngine.createFreshPinRack(drill)
+                else BowlingPhysicsEngine.preparePinsForSecondBall(_gameState.value.pins)
+                gestureProcessor.resetForNextThrow()
+                _gameState.update {
+                    it.copy(
+                        matchPhase = MatchPhase.ACTIVE_TURN,
+                        ballInFrame = if (resetRack) 1 else 2,
+                        ball = BallState(x = it.motion.aimOffsetMeters, z = 0f),
+                        pins = nextPins,
+                        celebration = null,
+                        confetti = emptyList(),
+                        cameraFollowProgress = 0f,
+                        isPinDeckCloseUp = false
+                    )
+                }
+            }
+            return
+        }
+
+        // Standard / Special / Quick 5 / Knockout / Challenge scoring
+        var updatedPlayer = BowlingRulesEngine.recordRoll(activePlayer, frameIdx, knockedThisRoll)
+        var bumperAutoOffMessage: String? = null
+
+        // Bumper auto-disable after 3 strikes or spares in a row
+        if (settings.value.bumperAutoDisableStreak &&
+            updatedPlayer.bumpersEnabled &&
+            updatedPlayer.consecutiveMarks >= 3
+        ) {
+            updatedPlayer = updatedPlayer.copy(
+                bumpersEnabled = false,
+                usedBumpersInMatch = true
+            )
+            bumperAutoOffMessage = "3 Marks in a Row! ${updatedPlayer.name}'s Bumpers Auto-OFF!"
+        }
+
+        val updatedPlayers = state.players.toMutableList().apply { this[activeIdx] = updatedPlayer }
+        val updatedFrame = updatedPlayer.frames[frameIdx]
+
+        val callout = buildCallout(
+            playerName = updatedPlayer.name,
+            knockedThisRoll = knockedThisRoll,
+            standingBeforeRoll = standingBeforeRoll,
+            isStrike = isStrike,
+            isSpare = isSpare,
+            wasGutter = wasGutter,
+            streak = updatedPlayer.consecutiveStrikes
+        )
+        val burst = if (callout.showConfetti) spawnConfettiBurst(64) else emptyList()
+
+        // Evaluate live Challenge goal status
+        val challengeWonNow = mode == GameMode.CHALLENGE &&
+            !state.challengeCompleted &&
+            isChallengeGoalMet(state.matchConfig.selectedChallenge, updatedPlayer)
+        val nextChallengeStatus = if (mode == GameMode.CHALLENGE) {
+            if (challengeWonNow || state.challengeCompleted) {
+                "GOAL COMPLETE! +${state.matchConfig.selectedChallenge.starsReward}★ Earned!"
+            } else {
+                buildChallengeStatusText(state.matchConfig.selectedChallenge, updatedPlayer)
+            }
+        } else null
+
+        _gameState.update {
+            it.copy(
+                players = updatedPlayers,
+                celebration = callout,
+                confetti = burst,
+                challengeStatusText = nextChallengeStatus,
+                challengeCompleted = it.challengeCompleted || challengeWonNow
+            )
+        }
+
+        bumperAutoOffMessage?.let { showBannerToast(it) }
+
+        if (challengeWonNow) {
+            viewModelScope.launch {
+                val achId = challengeToAchievement(state.matchConfig.selectedChallenge)
+                scoreRepository.unlockAchievementIfNew(achId)
+                showBannerToast("Challenge Complete: ${state.matchConfig.selectedChallenge.title} (+${state.matchConfig.selectedChallenge.starsReward}★)")
+            }
+        }
+
+        if (isStrike && !updatedPlayer.isAi) {
+            viewModelScope.launch {
+                evaluateRollAchievements(updatedPlayer.consecutiveStrikes, lastRollHadLungeBoost)
+            }
+        }
+
+        val frameComplete = BowlingRulesEngine.isFrameComplete(frameIdx + 1, updatedFrame.rolls, totalFrames)
+
+        transitionJob?.cancel()
+        transitionJob = viewModelScope.launch {
+            animateCelebration(if (callout.showConfetti) 1500L else 1050L)
+
+            if (isStrike && settings.value.autoReplayOnStrike && lastRollReplayFrames.size >= 8) {
+                _gameState.update { it.copy(celebration = null) }
+                replayJob = launch { runReplayPlayback(lastRollReplayFrames) }
+                replayJob?.join()
+            }
+
+            if (!frameComplete) {
+                val resetPins = BowlingRulesEngine.needsPinResetBeforeNextRoll(frameIdx + 1, updatedFrame.rolls, totalFrames)
+                val nextPins = if (resetPins) {
+                    BowlingPhysicsEngine.createFreshPinRack()
+                } else {
+                    BowlingPhysicsEngine.preparePinsForSecondBall(_gameState.value.pins)
+                }
+                gestureProcessor.resetForNextThrow()
+                _gameState.update {
+                    it.copy(
+                        matchPhase = MatchPhase.ACTIVE_TURN,
+                        ballInFrame = updatedFrame.rolls.size + 1,
+                        ball = BallState(x = it.motion.aimOffsetMeters, z = 0f),
+                        pins = nextPins,
+                        celebration = null,
+                        confetti = emptyList(),
+                        cameraFollowProgress = 0f,
+                        isPinDeckCloseUp = false
+                    )
+                }
+                scheduleAiThrowIfActive()
+            } else {
+                // Find next active (non-eliminated) player in this frame
+                val activeIndices = updatedPlayers.indices.filter { !updatedPlayers[it].isEliminated }
+                val posInActive = activeIndices.indexOf(activeIdx)
+                val isLastActiveInFrame = posInActive == activeIndices.lastIndex || posInActive < 0
+
+                var playersAfterRound = updatedPlayers.toList()
+                var eliminationBanner: String? = null
+                var nextRound = state.knockoutRound
+                var nextSpecialLane = state.activeSpecialLane
+                var nextObstacles = state.obstacles
+                var shouldPreviewNewLane = false
+
+                // Knockout elimination check after every 3-frame round
+                if (mode == GameMode.KNOCKOUT && isLastActiveInFrame && (frameIdx + 1) % 3 == 0 && activeIndices.size > 1) {
+                    val lowest = activeIndices
+                        .map { it to playersAfterRound[it] }
+                        .minWithOrNull(compareBy<Pair<Int, PlayerMatchState>> { it.second.totalScore }.thenBy { it.second.strikes })
+                    if (lowest != null) {
+                        playersAfterRound = playersAfterRound.mapIndexed { idx, p ->
+                            if (idx == lowest.first) p.copy(isEliminated = true) else p
+                        }
+                        eliminationBanner = "${lowest.second.name} Eliminated (${lowest.second.totalScore} pts)!"
+                        nextRound = state.knockoutRound + 1
+
+                        // Alternate between Standard open lane (odd rounds) and Special JSON lane (even rounds)
+                        val remainingSurvivors = playersAfterRound.count { !it.isEliminated }
+                        if (remainingSurvivors > 1) {
+                            if (nextRound % 2 == 0) {
+                                val unlocked = specialLanes.filter { isSpecialLaneUnlocked(it) }.ifEmpty { specialLanes.take(3) }
+                                val chosen = unlocked[(nextRound / 2 - 1) % unlocked.size]
+                                nextSpecialLane = chosen
+                                nextObstacles = chosen.obstacles
+                                shouldPreviewNewLane = true
+                            } else {
+                                nextSpecialLane = null
+                                nextObstacles = emptyList()
+                            }
+                        }
+                    }
+                }
+
+                val remainingActiveIndices = playersAfterRound.indices.filter { !playersAfterRound[it].isEliminated }
+                val isMatchOver = when {
+                    mode == GameMode.KNOCKOUT && remainingActiveIndices.size <= 1 -> true
+                    mode == GameMode.CHALLENGE && _gameState.value.challengeCompleted -> true
+                    isLastActiveInFrame && frameIdx >= (totalFrames - 1) -> true
+                    else -> false
+                }
+
+                if (isMatchOver) {
+                    if (settings.value.soundEnabled) soundEngine.playStrikeFanfare()
+                    gestureProcessor.resetOverheadGesture()
+                    _gameState.update {
+                        it.copy(
+                            players = playersAfterRound,
+                            matchPhase = MatchPhase.MATCH_COMPLETE,
+                            knockoutEliminatedBanner = eliminationBanner,
+                            celebration = null,
+                            cameraFollowProgress = 0f,
+                            isPinDeckCloseUp = false,
+                            confetti = spawnConfettiBurst(80)
+                        )
+                    }
+                    if (!_gameState.value.matchSaved) {
+                        scoreRepository.saveCompletedMatch(playersAfterRound)
+                        evaluateMatchCompleteAchievements(playersAfterRound, state.matchConfig)
+                        _gameState.update { it.copy(matchSaved = true) }
+                    }
+                } else {
+                    val nextPlayerIdx = if (isLastActiveInFrame) {
+                        remainingActiveIndices.first()
+                    } else {
+                        activeIndices[posInActive + 1]
+                    }
+                    val nextFrameIdx = if (isLastActiveInFrame) frameIdx + 1 else frameIdx
+
+                    // Optional setting: auto-disable bumpers in the 10th frame
+                    if (settings.value.bumperAutoDisableTenthFrame &&
+                        totalFrames >= 10 &&
+                        nextFrameIdx == totalFrames - 1
+                    ) {
+                        val target = playersAfterRound[nextPlayerIdx]
+                        if (target.bumpersEnabled) {
+                            playersAfterRound = playersAfterRound.mapIndexed { idx, p ->
+                                if (idx == nextPlayerIdx) p.copy(bumpersEnabled = false, usedBumpersInMatch = true) else p
+                            }
+                            showBannerToast("10th Frame! ${target.name}'s Bumpers Auto-OFF!")
+                        }
+                    }
+
+                    val nextPlayerIsAi = playersAfterRound[nextPlayerIdx].isAi
+                    val countdownSecs = when {
+                        eliminationBanner != null -> 3
+                        nextPlayerIsAi -> 1
+                        playersAfterRound.size > 1 -> 3
+                        else -> 2
+                    }
+
+                    _gameState.update {
+                        it.copy(
+                            players = playersAfterRound,
+                            matchPhase = MatchPhase.TURN_TRANSITION,
+                            activePlayerIndex = nextPlayerIdx,
+                            currentFrameIndex = nextFrameIdx,
+                            ballInFrame = 1,
+                            knockoutRound = nextRound,
+                            knockoutEliminatedBanner = eliminationBanner,
+                            activeSpecialLane = nextSpecialLane,
+                            ball = BallState(x = 0f, z = 0f),
+                            pins = BowlingPhysicsEngine.createFreshPinRack(),
+                            obstacles = nextObstacles,
+                            celebration = null,
+                            confetti = emptyList(),
+                            cameraFollowProgress = 0f,
+                            isPinDeckCloseUp = false,
+                            transitionCountdownSec = countdownSecs
+                        )
+                    }
+
+                    if (shouldPreviewNewLane) {
+                        startObstacleLoopIfNeeded()
+                    }
+
+                    for (sec in countdownSecs downTo 1) {
+                        _gameState.update { it.copy(transitionCountdownSec = sec) }
+                        delay(if (playersAfterRound.size > 1 && !nextPlayerIsAi) 1000L else 700L)
+                    }
+
+                    gestureProcessor.resetForNextThrow()
+                    if (shouldPreviewNewLane && nextObstacles.isNotEmpty()) {
+                        _gameState.update { it.copy(transitionCountdownSec = 0, knockoutEliminatedBanner = null) }
+                        startThreeSecondLanePreview()
+                    } else {
+                        _gameState.update {
+                            it.copy(
+                                matchPhase = MatchPhase.ACTIVE_TURN,
+                                transitionCountdownSec = 0,
+                                knockoutEliminatedBanner = null
+                            )
+                        }
+                        scheduleAiThrowIfActive()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun isChallengeGoalMet(challenge: ChallengeDef, player: PlayerMatchState): Boolean {
+        return when (challenge.goalType) {
+            ChallengeGoalType.TURKEY_STREAK -> player.consecutiveStrikes >= challenge.targetValue
+            ChallengeGoalType.SPARES_IN_FIVE -> player.spares >= challenge.targetValue
+            ChallengeGoalType.SCORE_NO_BUMPERS -> !player.usedBumpersInMatch && player.totalScore >= challenge.targetValue
+            ChallengeGoalType.SPECIAL_LANE_SCORE -> player.totalScore >= challenge.targetValue
+            ChallengeGoalType.FIVE_STRIKES_MATCH -> player.strikes >= challenge.targetValue
+        }
+    }
+
+    private fun buildChallengeStatusText(challenge: ChallengeDef, player: PlayerMatchState): String {
+        return when (challenge.goalType) {
+            ChallengeGoalType.TURKEY_STREAK -> "Goal: ${player.consecutiveStrikes}/${challenge.targetValue} Strikes in a row"
+            ChallengeGoalType.SPARES_IN_FIVE -> "Goal: ${player.spares}/${challenge.targetValue} Spares"
+            ChallengeGoalType.SCORE_NO_BUMPERS -> "Goal: ${player.totalScore}/${challenge.targetValue} pts (No Bumpers)"
+            ChallengeGoalType.SPECIAL_LANE_SCORE -> "Goal: ${player.totalScore}/${challenge.targetValue} pts on ${challenge.specialLaneId}"
+            ChallengeGoalType.FIVE_STRIKES_MATCH -> "Goal: ${player.strikes}/${challenge.targetValue} Total Strikes"
+        }
+    }
+
+    private fun challengeToAchievement(challenge: ChallengeDef): AchievementId = when (challenge) {
+        ChallengeDef.TURKEY_TIME -> AchievementId.CHALLENGE_TURKEY
+        ChallengeDef.SPARE_SHARK -> AchievementId.CHALLENGE_SPARES
+        ChallengeDef.CLEAN_140 -> AchievementId.CHALLENGE_CLEAN_140
+        ChallengeDef.SLIDER_ACE -> AchievementId.CHALLENGE_SLIDER
+        ChallengeDef.STRIKE_STORM -> AchievementId.CHALLENGE_STORM
+    }
+
+    private fun buildCallout(
+        playerName: String,
+        knockedThisRoll: Int,
+        standingBeforeRoll: Int,
+        isStrike: Boolean,
+        isSpare: Boolean,
+        wasGutter: Boolean,
+        streak: Int
+    ): CelebrationCallout {
+        return when {
             isStrike -> {
                 if (settings.value.soundEnabled) soundEngine.playStrikeFanfare()
                 if (settings.value.hapticsEnabled) triggerHaptic(85L)
                 val streakLabel = when {
-                    updatedPlayer.consecutiveStrikes >= 4 -> "${updatedPlayer.consecutiveStrikes}x STRIKE STREAK!"
-                    updatedPlayer.consecutiveStrikes == 3 -> "TURKEY!!"
-                    updatedPlayer.consecutiveStrikes == 2 -> "DOUBLE STRIKE!"
+                    streak >= 4 -> "${streak}x STRIKE STREAK!"
+                    streak == 3 -> "TURKEY!!"
+                    streak == 2 -> "DOUBLE STRIKE!"
                     else -> "STRIKE!"
                 }
                 CelebrationCallout(
                     title = streakLabel,
-                    subtitle = "${updatedPlayer.name} crushed all 10 pins!",
+                    subtitle = "$playerName crushed all 10 pins!",
                     accentColor = ArcadeCoral,
                     showConfetti = true
                 )
@@ -507,7 +1563,7 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
                 if (settings.value.hapticsEnabled) triggerHaptic(60L)
                 CelebrationCallout(
                     title = "SPARE!",
-                    subtitle = "Clean pickup by ${updatedPlayer.name}!",
+                    subtitle = "Clean pickup by $playerName!",
                     accentColor = ArcadeAqua,
                     showConfetti = true
                 )
@@ -523,106 +1579,74 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
             else -> {
                 CelebrationCallout(
                     title = "$knockedThisRoll ${if (knockedThisRoll == 1) "PIN" else "PINS"}!",
-                    subtitle = "${10 - knockedThisRoll} left standing",
+                    subtitle = "${(standingBeforeRoll - knockedThisRoll).coerceAtLeast(0)} left standing",
                     accentColor = ArcadeGold,
                     showConfetti = false
                 )
             }
         }
+    }
 
-        val burst = if (callout.showConfetti) spawnConfettiBurst(64) else emptyList()
-
-        _gameState.update {
-            it.copy(
-                players = updatedPlayers,
-                celebration = callout,
-                confetti = burst
-            )
+    private suspend fun animateCelebration(durationMs: Long) {
+        val framesCount = (durationMs / 16L).toInt()
+        repeat(framesCount) {
+            delay(16L)
+            if (_gameState.value.confetti.isNotEmpty()) {
+                _gameState.update { it.copy(confetti = stepConfetti(it.confetti, 1f / 60f)) }
+            }
         }
+    }
 
-        val frameComplete = BowlingRulesEngine.isFrameComplete(frameIdx + 1, updatedFrame.rolls)
+    private suspend fun evaluateRollAchievements(streak: Int, hadSlideBoost: Boolean) {
+        val newlyUnlocked = mutableListOf<AchievementId>()
+        if (scoreRepository.unlockAchievementIfNew(AchievementId.FIRST_STRIKE)) newlyUnlocked.add(AchievementId.FIRST_STRIKE)
+        if (streak >= 2 && scoreRepository.unlockAchievementIfNew(AchievementId.DOUBLE_STRIKE)) newlyUnlocked.add(AchievementId.DOUBLE_STRIKE)
+        if (streak >= 3 && scoreRepository.unlockAchievementIfNew(AchievementId.TURKEY)) newlyUnlocked.add(AchievementId.TURKEY)
+        if (hadSlideBoost && scoreRepository.unlockAchievementIfNew(AchievementId.SLIDE_STRIKE)) newlyUnlocked.add(AchievementId.SLIDE_STRIKE)
+        showAchievementToastIfAny(newlyUnlocked)
+    }
 
-        transitionJob?.cancel()
-        transitionJob = viewModelScope.launch {
-            val celebrationDurationMs = if (callout.showConfetti) 1650L else 1150L
-            val framesCount = (celebrationDurationMs / 16L).toInt()
-            repeat(framesCount) {
-                delay(16L)
-                if (_gameState.value.confetti.isNotEmpty()) {
-                    _gameState.update { it.copy(confetti = stepConfetti(it.confetti, 1f / 60f)) }
-                }
+    private suspend fun evaluateMatchCompleteAchievements(players: List<PlayerMatchState>, config: MatchConfig) {
+        val humans = players.filter { !it.isAi }
+        val bots = players.filter { it.isAi }
+        val bestHuman = humans.maxByOrNull { it.totalScore } ?: return
+        val newlyUnlocked = mutableListOf<AchievementId>()
+
+        if (bestHuman.spares >= 3 && scoreRepository.unlockAchievementIfNew(AchievementId.SPARE_PICKUP)) {
+            newlyUnlocked.add(AchievementId.SPARE_PICKUP)
+        }
+        if (config.mode == GameMode.SPECIAL && scoreRepository.unlockAchievementIfNew(AchievementId.OBSTACLE_CLEAR)) {
+            newlyUnlocked.add(AchievementId.OBSTACLE_CLEAR)
+        }
+        if (config.mode == GameMode.KNOCKOUT && players.firstOrNull { !it.isEliminated }?.isAi == false) {
+            if (scoreRepository.unlockAchievementIfNew(AchievementId.KNOCKOUT_CHAMP)) {
+                newlyUnlocked.add(AchievementId.KNOCKOUT_CHAMP)
             }
-
-            if (!frameComplete) {
-                val resetPins = BowlingRulesEngine.needsPinResetBeforeNextRoll(frameIdx + 1, updatedFrame.rolls)
-                val nextPins = if (resetPins) {
-                    BowlingPhysicsEngine.createFreshPinRack()
-                } else {
-                    BowlingPhysicsEngine.preparePinsForSecondBall(_gameState.value.pins)
-                }
-                gestureProcessor.resetForNextThrow()
-                _gameState.update {
-                    it.copy(
-                        matchPhase = MatchPhase.ACTIVE_TURN,
-                        ballInFrame = updatedFrame.rolls.size + 1,
-                        ball = BallState(x = it.motion.aimOffset, z = 0.02f),
-                        pins = nextPins,
-                        celebration = null,
-                        confetti = emptyList()
-                    )
-                }
-            } else {
-                val isLastPlayerInFrame = activeIdx >= updatedPlayers.lastIndex
-                val isMatchOver = isLastPlayerInFrame && frameIdx >= 9
-
-                if (isMatchOver) {
-                    if (settings.value.soundEnabled) soundEngine.playStrikeFanfare()
-                    gestureProcessor.resetOverheadGesture()
-                    _gameState.update {
-                        it.copy(
-                            matchPhase = MatchPhase.MATCH_COMPLETE,
-                            celebration = null,
-                            confetti = spawnConfettiBurst(80)
-                        )
-                    }
-                    if (!_gameState.value.matchSaved) {
-                        scoreRepository.saveCompletedMatch(updatedPlayers)
-                        _gameState.update { it.copy(matchSaved = true) }
-                    }
-                } else {
-                    val nextPlayerIdx = if (isLastPlayerInFrame) 0 else activeIdx + 1
-                    val nextFrameIdx = if (isLastPlayerInFrame) frameIdx + 1 else frameIdx
-                    val isPlayerSwitching = updatedPlayers.size > 1
-                    val countdownSecs = if (isPlayerSwitching) 3 else 1
-
-                    _gameState.update {
-                        it.copy(
-                            matchPhase = MatchPhase.TURN_TRANSITION,
-                            activePlayerIndex = nextPlayerIdx,
-                            currentFrameIndex = nextFrameIdx,
-                            ballInFrame = 1,
-                            ball = BallState(x = 0f, z = 0.02f),
-                            pins = BowlingPhysicsEngine.createFreshPinRack(),
-                            celebration = null,
-                            confetti = emptyList(),
-                            transitionCountdownSec = countdownSecs
-                        )
-                    }
-
-                    for (sec in countdownSecs downTo 1) {
-                        _gameState.update { it.copy(transitionCountdownSec = sec) }
-                        delay(if (isPlayerSwitching) 1000L else 700L)
-                    }
-
-                    gestureProcessor.resetForNextThrow()
-                    _gameState.update {
-                        it.copy(
-                            matchPhase = MatchPhase.ACTIVE_TURN,
-                            transitionCountdownSec = 0
-                        )
-                    }
-                }
+        }
+        if (bots.isNotEmpty() && bestHuman.totalScore > (bots.maxOfOrNull { it.totalScore } ?: 0)) {
+            if (scoreRepository.unlockAchievementIfNew(AchievementId.BOT_VICTORY)) {
+                newlyUnlocked.add(AchievementId.BOT_VICTORY)
             }
+        }
+        if (bestHuman.totalScore >= 150 && scoreRepository.unlockAchievementIfNew(AchievementId.CLUB_150)) {
+            newlyUnlocked.add(AchievementId.CLUB_150)
+        }
+        if (bestHuman.totalScore >= 200 && scoreRepository.unlockAchievementIfNew(AchievementId.CLUB_200)) {
+            newlyUnlocked.add(AchievementId.CLUB_200)
+        }
+        showAchievementToastIfAny(newlyUnlocked)
+    }
+
+    private fun showAchievementToastIfAny(list: List<AchievementId>) {
+        val first = list.firstOrNull() ?: return
+        showBannerToast("Unlocked: ${first.title} (+${first.starsReward}★)")
+    }
+
+    private fun showBannerToast(msg: String) {
+        _gameState.update { it.copy(achievementToast = msg) }
+        viewModelScope.launch {
+            delay(3200L)
+            _gameState.update { if (it.achievementToast == msg) it.copy(achievementToast = null) else it }
         }
     }
 

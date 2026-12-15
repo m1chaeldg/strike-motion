@@ -5,7 +5,13 @@ import com.kodersoft.model.PlayerMatchState
 
 object BowlingRulesEngine {
 
-    fun recordRoll(player: PlayerMatchState, frameIndex: Int, pinsKnocked: Int): PlayerMatchState {
+    fun recordRoll(
+        player: PlayerMatchState,
+        frameIndex: Int,
+        pinsKnocked: Int
+    ): PlayerMatchState {
+        val totalFrames = player.frames.size.coerceAtLeast(1)
+        val lastFrameIdx = totalFrames - 1
         val clampedPins = pinsKnocked.coerceIn(0, 10)
         val updatedFrames = player.frames.toMutableList()
         val current = updatedFrames[frameIndex]
@@ -17,12 +23,12 @@ object BowlingRulesEngine {
         var totalStrikes = 0
         var totalSpares = 0
 
-        for (i in 0 until 10) {
+        for (i in 0 until totalFrames) {
             val f = updatedFrames[i]
             val startIdx = allRolls.frameStartIndices[i]
             val r = f.rolls
 
-            if (i < 9) {
+            if (i < lastFrameIdx) {
                 if (r.isNotEmpty() && r[0] == 10) {
                     totalStrikes++
                     val bonus1 = allRolls.rolls.getOrNull(startIdx + 1)
@@ -58,7 +64,7 @@ object BowlingRulesEngine {
                 if (r.size >= 2 && r[0] < 10 && r[0] + r[1] == 10) totalSpares++
                 if (r.size >= 3 && r[0] == 10 && r[1] < 10 && r[1] + r[2] == 10) totalSpares++
 
-                if (isFrameComplete(10, r)) {
+                if (isFrameComplete(totalFrames, r, totalFrames)) {
                     runningTotal += r.sum()
                     updatedFrames[i] = f.copy(cumulativeScore = runningTotal)
                 } else {
@@ -68,14 +74,26 @@ object BowlingRulesEngine {
         }
 
         val isStrikeRoll = when {
-            frameIndex < 9 -> newRolls.size == 1 && clampedPins == 10
+            frameIndex < lastFrameIdx -> newRolls.size == 1 && clampedPins == 10
             else -> clampedPins == 10 && (
                 newRolls.size == 1 ||
                     (newRolls.size == 2 && newRolls[0] == 10) ||
                     (newRolls.size == 3 && (newRolls[1] == 10 || newRolls[0] + newRolls[1] == 10))
                 )
         }
-        val nextStreak = if (isStrikeRoll) player.consecutiveStrikes + 1 else 0
+        val isSpareRoll = when {
+            frameIndex < lastFrameIdx -> newRolls.size == 2 && newRolls[0] < 10 && (newRolls[0] + newRolls[1] == 10)
+            else -> (newRolls.size == 2 && newRolls[0] < 10 && newRolls[0] + newRolls[1] == 10) ||
+                (newRolls.size == 3 && newRolls[0] == 10 && newRolls[1] < 10 && newRolls[1] + newRolls[2] == 10)
+        }
+        val frameDone = isFrameComplete(frameIndex + 1, newRolls, totalFrames)
+
+        val nextStrikeStreak = if (isStrikeRoll) player.consecutiveStrikes + 1 else 0
+        val nextMarkStreak = when {
+            isStrikeRoll || isSpareRoll -> player.consecutiveMarks + 1
+            frameDone -> 0 // Open frame resets mark streak
+            else -> player.consecutiveMarks // First non-strike ball still has a chance for spare
+        }
 
         val bestDisplayTotal = updatedFrames.mapNotNull { it.cumulativeScore }.lastOrNull()
             ?: (runningTotal + currentUnresolvedPins(updatedFrames))
@@ -85,7 +103,8 @@ object BowlingRulesEngine {
             totalScore = updatedFrames.mapNotNull { it.cumulativeScore }.lastOrNull() ?: bestDisplayTotal,
             strikes = totalStrikes,
             spares = totalSpares,
-            consecutiveStrikes = nextStreak
+            consecutiveStrikes = nextStrikeStreak,
+            consecutiveMarks = nextMarkStreak
         )
     }
 
@@ -93,8 +112,8 @@ object BowlingRulesEngine {
         return frames.filter { it.cumulativeScore == null }.sumOf { it.rolls.sum() }
     }
 
-    fun isFrameComplete(frameNumber: Int, rolls: List<Int>): Boolean {
-        if (frameNumber < 10) {
+    fun isFrameComplete(frameNumber: Int, rolls: List<Int>, totalFrames: Int = 10): Boolean {
+        if (frameNumber < totalFrames) {
             return (rolls.size == 1 && rolls[0] == 10) || rolls.size >= 2
         }
         if (rolls.size < 2) return false
@@ -103,9 +122,9 @@ object BowlingRulesEngine {
         return if (earnedThird) rolls.size >= 3 else true
     }
 
-    fun needsPinResetBeforeNextRoll(frameNumber: Int, rolls: List<Int>): Boolean {
+    fun needsPinResetBeforeNextRoll(frameNumber: Int, rolls: List<Int>, totalFrames: Int = 10): Boolean {
         if (rolls.isEmpty()) return true
-        if (frameNumber < 10) return false
+        if (frameNumber < totalFrames) return false
         return when (rolls.size) {
             1 -> rolls[0] == 10
             2 -> rolls[1] == 10 || (rolls[0] < 10 && rolls[0] + rolls[1] == 10)
@@ -113,9 +132,9 @@ object BowlingRulesEngine {
         }
     }
 
-    fun formatRollSymbol(frameNumber: Int, rollIndex: Int, rolls: List<Int>): String {
+    fun formatRollSymbol(frameNumber: Int, rollIndex: Int, rolls: List<Int>, totalFrames: Int = 10): String {
         val value = rolls.getOrNull(rollIndex) ?: return ""
-        if (frameNumber < 10) {
+        if (frameNumber < totalFrames) {
             return when {
                 rollIndex == 0 && value == 10 -> "X"
                 rollIndex == 1 && rolls[0] + value == 10 -> "/"
@@ -151,9 +170,9 @@ object BowlingRulesEngine {
     )
 
     private fun flattenRollsWithFrameStart(frames: List<FrameScore>): FlattenedRolls {
-        val all = ArrayList<Int>(21)
-        val starts = IntArray(10)
-        for (i in 0 until 10) {
+        val all = ArrayList<Int>(frames.size * 2 + 1)
+        val starts = IntArray(frames.size)
+        for (i in frames.indices) {
             starts[i] = all.size
             all.addAll(frames[i].rolls)
         }

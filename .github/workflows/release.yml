@@ -1,0 +1,255 @@
+name: Release Pipeline
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      release_type:
+        description: "Release publishing mode"
+        type: choice
+        required: true
+        default: prerelease
+        options:
+          - prerelease
+          - release
+          - none
+      release_notes:
+        description: "Optional custom release notes (prepended to generated notes)"
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    name: Build & Publish Android Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          # Full Git history is required by Nerdbank.GitVersioning to compute version height
+          fetch-depth: 0
+
+      - name: Setup .NET SDK for Nerdbank.GitVersioning
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Calculate version with Nerdbank.GitVersioning
+        id: nbgv
+        uses: dotnet/nbgv@v0.4.2
+        with:
+          setAllVars: true
+
+      - name: Determine release metadata and Android version
+        id: release_meta
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_RELEASE_TYPE: ${{ inputs.release_type }}
+          INPUT_RELEASE_NOTES: ${{ inputs.release_notes }}
+        run: |
+          set -euo pipefail
+
+          # Determine release publishing mode:
+          # - Pushes to main always publish as a pre-release.
+          # - Manual workflow_dispatch allows choosing prerelease, release, or none (build only).
+          if [ "$EVENT_NAME" = "push" ]; then
+            SHOULD_RELEASE="true"
+            IS_PRERELEASE="true"
+          else
+            case "${INPUT_RELEASE_TYPE:-prerelease}" in
+              release)
+                SHOULD_RELEASE="true"
+                IS_PRERELEASE="false"
+                ;;
+              prerelease)
+                SHOULD_RELEASE="true"
+                IS_PRERELEASE="true"
+                ;;
+              none)
+                SHOULD_RELEASE="false"
+                IS_PRERELEASE="true"
+                ;;
+              *)
+                echo "Unexpected release_type: ${INPUT_RELEASE_TYPE}" >&2
+                exit 1
+                ;;
+            esac
+          fi
+
+          MAJOR="${NBGV_VersionMajor:-1}"
+          MINOR="${NBGV_VersionMinor:-0}"
+          HEIGHT="${NBGV_VersionHeight:-1}"
+          SIMPLE_VERSION="${NBGV_SimpleVersion:-${MAJOR}.${MINOR}.${HEIGHT}}"
+          SEMVER2="${NBGV_SemVer2:-$SIMPLE_VERSION}"
+
+          # Compute monotonically increasing Android versionCode across commits and version bumps
+          VERSION_CODE=$(( MAJOR * 1000000 + MINOR * 10000 + HEIGHT ))
+          if [ "$VERSION_CODE" -lt 1 ]; then
+            VERSION_CODE=1
+          fi
+
+          # Avoid tag collisions when promoting a main pre-release commit to a stable release
+          if [ "$IS_PRERELEASE" = "true" ]; then
+            if [[ "$SEMVER2" == *-* ]]; then
+              VERSION_NAME="$SEMVER2"
+            else
+              VERSION_NAME="${SIMPLE_VERSION}-pre"
+            fi
+          else
+            VERSION_NAME="$SIMPLE_VERSION"
+          fi
+
+          RELEASE_TAG="v${VERSION_NAME}"
+
+          {
+            echo "should_release=${SHOULD_RELEASE}"
+            echo "is_prerelease=${IS_PRERELEASE}"
+            echo "version_name=${VERSION_NAME}"
+            echo "version_code=${VERSION_CODE}"
+            echo "release_tag=${RELEASE_TAG}"
+            echo "simple_version=${SIMPLE_VERSION}"
+            echo "semver2=${SEMVER2}"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "Event: ${EVENT_NAME}"
+          echo "Should release: ${SHOULD_RELEASE}"
+          echo "Pre-release: ${IS_PRERELEASE}"
+          echo "Version name: ${VERSION_NAME}"
+          echo "Version code: ${VERSION_CODE}"
+          echo "Release tag: ${RELEASE_TAG}"
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare Android signing keystores
+        id: signing
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+
+          # Decode debug keystore so unit tests and debug builds work in CI
+          if [ -f "debug.keystore.base64" ] && [ ! -f "debug.keystore" ]; then
+            base64 --decode debug.keystore.base64 > debug.keystore
+          elif [ ! -f "debug.keystore" ]; then
+            keytool -genkeypair -v -keystore debug.keystore -storepass android \
+              -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
+              -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+          if [ -n "${KEYSTORE_BASE64}" ] && [ -n "${STORE_PASSWORD}" ] && [ -n "${KEY_PASSWORD}" ]; then
+            echo "${KEYSTORE_BASE64}" | tr -d '\n\r ' | base64 --decode > "${GITHUB_WORKSPACE}/my-upload-key.jks"
+            echo "has_release_signing=true" >> "$GITHUB_OUTPUT"
+            echo "build_variant=release" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Release signing secrets (KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD) are not configured. Building debug APK instead."
+            echo "has_release_signing=false" >> "$GITHUB_OUTPUT"
+            echo "build_variant=debug" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run unit tests
+        run: |
+          ./gradlew :app:testDebugUnitTest \
+            -PversionName="${{ steps.release_meta.outputs.version_name }}" \
+            -PversionCode="${{ steps.release_meta.outputs.version_code }}"
+
+      - name: Build signed release APK and AAB
+        if: steps.signing.outputs.has_release_signing == 'true'
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          ./gradlew :app:assembleRelease :app:bundleRelease \
+            -PversionName="${{ steps.release_meta.outputs.version_name }}" \
+            -PversionCode="${{ steps.release_meta.outputs.version_code }}"
+
+      - name: Build fallback debug APK (when release signing secrets are not set)
+        if: steps.signing.outputs.has_release_signing != 'true'
+        run: |
+          ./gradlew :app:assembleDebug \
+            -PversionName="${{ steps.release_meta.outputs.version_name }}" \
+            -PversionCode="${{ steps.release_meta.outputs.version_code }}"
+
+      - name: Stage release artifacts and checksums
+        shell: bash
+        env:
+          VERSION_NAME: ${{ steps.release_meta.outputs.version_name }}
+          VERSION_CODE: ${{ steps.release_meta.outputs.version_code }}
+          BUILD_VARIANT: ${{ steps.signing.outputs.build_variant }}
+          IS_PRERELEASE: ${{ steps.release_meta.outputs.is_prerelease }}
+          RELEASE_TAG: ${{ steps.release_meta.outputs.release_tag }}
+          INPUT_RELEASE_NOTES: ${{ inputs.release_notes }}
+        run: |
+          set -euo pipefail
+          rm -rf dist
+          mkdir -p dist
+
+          if [ "$BUILD_VARIANT" = "release" ]; then
+            cp app/build/outputs/apk/release/app-release.apk "dist/StrikeMotion-${VERSION_NAME}-release.apk"
+            cp app/build/outputs/bundle/release/app-release.aab "dist/StrikeMotion-${VERSION_NAME}-release.aab"
+          else
+            cp app/build/outputs/apk/debug/app-debug.apk "dist/StrikeMotion-${VERSION_NAME}-debug.apk"
+          fi
+
+          (cd dist && sha256sum * > SHA256SUMS.txt)
+          ls -la dist
+
+          NOTES_FILE="${RUNNER_TEMP}/release-notes.md"
+          {
+            if [ -n "${INPUT_RELEASE_NOTES}" ]; then
+              printf '%s\n\n' "${INPUT_RELEASE_NOTES}"
+            fi
+            echo "### Build Metadata"
+            echo "- **Version**: \`${VERSION_NAME}\` (\`versionCode\`: \`${VERSION_CODE}\`)"
+            echo "- **Channel**: \`$([ "$IS_PRERELEASE" = "true" ] && echo "Pre-release" || echo "Release")\`"
+            echo "- **Build Variant**: \`${BUILD_VARIANT}\`"
+            echo "- **Commit**: \`${GITHUB_SHA}\`"
+          } > "$NOTES_FILE"
+
+      - name: Upload workflow build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: StrikeMotion-${{ steps.release_meta.outputs.version_name }}-${{ steps.signing.outputs.build_variant }}
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: steps.release_meta.outputs.should_release == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.release_meta.outputs.release_tag }}
+          name: StrikeMotion ${{ steps.release_meta.outputs.release_tag }}
+          prerelease: ${{ steps.release_meta.outputs.is_prerelease == 'true' }}
+          make_latest: ${{ steps.release_meta.outputs.is_prerelease == 'true' && 'false' || 'true' }}
+          generate_release_notes: true
+          body_path: ${{ runner.temp }}/release-notes.md
+          files: dist/*
+          fail_on_unmatched_files: true
+
+      - name: Clean up temporary release keystore
+        if: always()
+        shell: bash
+        run: rm -f "${GITHUB_WORKSPACE}/my-upload-key.jks"

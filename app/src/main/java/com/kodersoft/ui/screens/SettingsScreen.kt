@@ -27,11 +27,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AccessibilityNew
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CameraFront
 import androidx.compose.material.icons.filled.CameraRear
 import androidx.compose.material.icons.filled.Flip
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PanTool
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.ScreenRotation
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.Videocam
@@ -41,6 +47,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -83,10 +90,19 @@ import com.kodersoft.ui.theme.ArcadeSurfaceWarm
 fun SettingsScreen(
     settings: AppSettings,
     onBack: () -> Unit,
+    onOpenCalibration: () -> Unit,
+    onResetCalibration: () -> Unit,
     onSelectCameraLens: (CameraLensOption) -> Unit,
     onToggleMirror: (Boolean) -> Unit,
     onSelectOrientation: (ScreenOrientationOption) -> Unit,
     onToggleHandsFree: (Boolean) -> Unit,
+    onToggleRequireReadyPose: (Boolean) -> Unit,
+    onToggleBackCameraCountdown: (Boolean) -> Unit,
+    onToggleLungeBoost: (Boolean) -> Unit,
+    onToggleAutoReplay: (Boolean) -> Unit,
+    onToggleBumperAutoDisableStreak: (Boolean) -> Unit,
+    onToggleBumperAutoDisableTenthFrame: (Boolean) -> Unit,
+    onDeadZoneChange: (Float) -> Unit,
     onSwingSensitivityChange: (Float) -> Unit,
     onSpinSensitivityChange: (Float) -> Unit,
     onToggleSound: (Boolean) -> Unit,
@@ -183,10 +199,19 @@ fun SettingsScreen(
                     ) {
                         SettingsControlsList(
                             settings = settings,
+                            onOpenCalibration = onOpenCalibration,
+                            onResetCalibration = onResetCalibration,
                             onSelectCameraLens = onSelectCameraLens,
                             onToggleMirror = onToggleMirror,
                             onSelectOrientation = onSelectOrientation,
                             onToggleHandsFree = onToggleHandsFree,
+                            onToggleRequireReadyPose = onToggleRequireReadyPose,
+                            onToggleBackCameraCountdown = onToggleBackCameraCountdown,
+                            onToggleLungeBoost = onToggleLungeBoost,
+                            onToggleAutoReplay = onToggleAutoReplay,
+                            onToggleBumperAutoDisableStreak = onToggleBumperAutoDisableStreak,
+                            onToggleBumperAutoDisableTenthFrame = onToggleBumperAutoDisableTenthFrame,
+                            onDeadZoneChange = onDeadZoneChange,
                             onSwingSensitivityChange = onSwingSensitivityChange,
                             onSpinSensitivityChange = onSpinSensitivityChange,
                             onToggleSound = onToggleSound,
@@ -214,10 +239,19 @@ fun SettingsScreen(
                     )
                     SettingsControlsList(
                         settings = settings,
+                        onOpenCalibration = onOpenCalibration,
+                        onResetCalibration = onResetCalibration,
                         onSelectCameraLens = onSelectCameraLens,
                         onToggleMirror = onToggleMirror,
                         onSelectOrientation = onSelectOrientation,
                         onToggleHandsFree = onToggleHandsFree,
+                        onToggleRequireReadyPose = onToggleRequireReadyPose,
+                        onToggleBackCameraCountdown = onToggleBackCameraCountdown,
+                        onToggleLungeBoost = onToggleLungeBoost,
+                        onToggleAutoReplay = onToggleAutoReplay,
+                        onToggleBumperAutoDisableStreak = onToggleBumperAutoDisableStreak,
+                        onToggleBumperAutoDisableTenthFrame = onToggleBumperAutoDisableTenthFrame,
+                        onDeadZoneChange = onDeadZoneChange,
                         onSwingSensitivityChange = onSwingSensitivityChange,
                         onSpinSensitivityChange = onSpinSensitivityChange,
                         onToggleSound = onToggleSound,
@@ -332,15 +366,65 @@ private fun LiveCameraPreviewPanel(
 @Composable
 private fun SettingsControlsList(
     settings: AppSettings,
+    onOpenCalibration: () -> Unit,
+    onResetCalibration: () -> Unit,
     onSelectCameraLens: (CameraLensOption) -> Unit,
     onToggleMirror: (Boolean) -> Unit,
     onSelectOrientation: (ScreenOrientationOption) -> Unit,
     onToggleHandsFree: (Boolean) -> Unit,
+    onToggleRequireReadyPose: (Boolean) -> Unit,
+    onToggleBackCameraCountdown: (Boolean) -> Unit,
+    onToggleLungeBoost: (Boolean) -> Unit,
+    onToggleAutoReplay: (Boolean) -> Unit,
+    onToggleBumperAutoDisableStreak: (Boolean) -> Unit,
+    onToggleBumperAutoDisableTenthFrame: (Boolean) -> Unit,
+    onDeadZoneChange: (Float) -> Unit,
     onSwingSensitivityChange: (Float) -> Unit,
     onSpinSensitivityChange: (Float) -> Unit,
     onToggleSound: (Boolean) -> Unit,
     onToggleHaptics: (Boolean) -> Unit
 ) {
+    SettingsCard(title = "Full-Body Calibration", icon = Icons.Filled.AccessibilityNew) {
+        val cal = settings.calibration
+        Text(
+            text = if (cal.isCalibrated) {
+                "Calibrated (${if (cal.fullBodyCaptured) "Full Body" else "Upper Body"}) • Height Scale ${(cal.bodyHeightNorm * 100).toInt()}% • ${cal.dominantHand.label}"
+            } else {
+                "Not calibrated yet — run a quick 2-second stance scan to match throw speed to your height."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = if (cal.isCalibrated) ArcadeNavy else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Button(
+                onClick = onOpenCalibration,
+                colors = ButtonDefaults.buttonColors(containerColor = ArcadeCoral),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .testTag("settings_calibrate_button")
+            ) {
+                Text(if (cal.isCalibrated) "Recalibrate Body" else "Run Calibration")
+            }
+            if (cal.isCalibrated) {
+                OutlinedButton(
+                    onClick = onResetCalibration,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("settings_reset_calibration_button")
+                ) {
+                    Text("Reset")
+                }
+            }
+        }
+    }
+
     SettingsCard(title = "Camera Lens (Below TV vs Standalone)", icon = Icons.Filled.Videocam) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -422,6 +506,42 @@ private fun SettingsControlsList(
 
     SettingsCard(title = "Living-Room Controls", icon = Icons.Filled.PanTool) {
         SettingToggleRow(
+            icon = Icons.Filled.Lock,
+            title = "Ready Pose Lock (0.5s Hip Hold)",
+            subtitle = "Hold ball hand near hip for 0.5s before backswing to prevent accidental throws",
+            checked = settings.requireReadyPose,
+            onCheckedChange = onToggleRequireReadyPose,
+            tag = "settings_ready_pose_switch"
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        SettingToggleRow(
+            icon = Icons.Filled.Timer,
+            title = "Back-Camera 10s Countdown",
+            subtitle = "Gives you 10 seconds with audio ticks to step back after propping phone on a tripod",
+            checked = settings.backCameraCountdownEnabled,
+            onCheckedChange = onToggleBackCameraCountdown,
+            tag = "settings_back_countdown_switch"
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        SettingToggleRow(
+            icon = Icons.Filled.Bolt,
+            title = "Lunge / Slide Power Boost",
+            subtitle = "Drop into a bowling lunge or slide during your throw for up to +18% ball speed",
+            checked = settings.lungeBoostEnabled,
+            onCheckedChange = onToggleLungeBoost,
+            tag = "settings_lunge_boost_switch"
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        SettingToggleRow(
+            icon = Icons.Filled.Replay,
+            title = "Auto Follow-Cam Strike Replay",
+            subtitle = "Automatically replay slow-motion ball-follow camera after every Strike",
+            checked = settings.autoReplayOnStrike,
+            onCheckedChange = onToggleAutoReplay,
+            tag = "settings_auto_replay_switch"
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        SettingToggleRow(
             icon = Icons.Filled.Flip,
             title = "Mirror Camera View",
             subtitle = "Moving right in front of the TV moves the ball right on screen",
@@ -438,9 +558,48 @@ private fun SettingsControlsList(
             onCheckedChange = onToggleHandsFree,
             tag = "settings_handsfree_switch"
         )
+        Spacer(modifier = Modifier.height(10.dp))
+        SettingToggleRow(
+            icon = Icons.Filled.Shield,
+            title = "Auto-Off Bumpers After 3 Marks",
+            subtitle = "Turns bumpers off for a player after 3 strikes or spares in a row",
+            checked = settings.bumperAutoDisableStreak,
+            onCheckedChange = onToggleBumperAutoDisableStreak,
+            tag = "settings_bumper_streak_switch"
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        SettingToggleRow(
+            icon = Icons.Filled.Shield,
+            title = "Auto-Off Bumpers in 10th Frame",
+            subtitle = "Automatically lowers bumpers in the final frame for extra drama",
+            checked = settings.bumperAutoDisableTenthFrame,
+            onCheckedChange = onToggleBumperAutoDisableTenthFrame,
+            tag = "settings_bumper_tenth_switch"
+        )
     }
 
-    SettingsCard(title = "Swing & Wrist Spin Tuning", icon = Icons.Filled.Tune) {
+    SettingsCard(title = "Swing, Spin & One-Euro Filter Tuning", icon = Icons.Filled.Tune) {
+        Text(
+            text = "Jitter Dead Zone (${(settings.deadZoneRatio * 100).toInt()}%)",
+            style = MaterialTheme.typography.titleSmall,
+            color = ArcadeNavy
+        )
+        Text(
+            text = "Ignores tiny standing wobble on aim and wrist spin (15% recommended)",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Slider(
+            value = settings.deadZoneRatio,
+            onValueChange = onDeadZoneChange,
+            valueRange = 0f..0.25f,
+            colors = SliderDefaults.colors(
+                thumbColor = ArcadeMint,
+                activeTrackColor = ArcadeMint
+            ),
+            modifier = Modifier.testTag("settings_deadzone_slider")
+        )
+        Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = "Arm Swing Power Sensitivity (${String.format("%.1fx", settings.swingSensitivity)})",
             style = MaterialTheme.typography.titleSmall,

@@ -46,6 +46,19 @@ class ArcadeSoundEngine {
         playAsync(generateChime(floatArrayOf(587.33f, 880f), noteMs = 70))
     }
 
+    fun playCountdownTick(finalThree: Boolean) {
+        val freq = if (finalThree) 880f else 523.25f
+        playAsync(generateChime(floatArrayOf(freq), noteMs = 65))
+    }
+
+    fun playCalibrationSuccess() {
+        playAsync(generateChime(floatArrayOf(523.25f, 659.25f, 1046.5f), noteMs = 85))
+    }
+
+    fun playPowerBoost() {
+        playAsync(generateSlide(startFreq = 360f, endFreq = 920f, durationMs = 210))
+    }
+
     private fun playAsync(pcm: ShortArray) {
         scope.launch {
             try {

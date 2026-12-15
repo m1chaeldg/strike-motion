@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SportsScore
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.outlined.Whatshot
@@ -70,6 +71,7 @@ import com.kodersoft.ui.theme.ArcadeSurfaceWarm
 fun HomeScreen(
     settings: AppSettings,
     careerStats: CareerStatsSummary,
+    totalStars: Int = 0,
     onPlayMatch: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenHallOfFame: () -> Unit,
@@ -104,6 +106,8 @@ fun HomeScreen(
                 ) {
                     HomeTopBar(
                         settings = settings,
+                        totalStars = totalStars,
+                        onOpenUnlocks = onOpenHallOfFame,
                         onQuickFlipCamera = onQuickFlipCamera,
                         onOpenSettings = onOpenSettings
                     )
@@ -170,6 +174,8 @@ fun HomeScreen(
             ) {
                 HomeTopBar(
                     settings = settings,
+                    totalStars = totalStars,
+                    onOpenUnlocks = onOpenHallOfFame,
                     onQuickFlipCamera = onQuickFlipCamera,
                     onOpenSettings = onOpenSettings
                 )
@@ -226,6 +232,8 @@ fun HomeScreen(
 @Composable
 private fun HomeTopBar(
     settings: AppSettings,
+    totalStars: Int,
+    onOpenUnlocks: () -> Unit,
     onQuickFlipCamera: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
@@ -252,6 +260,33 @@ private fun HomeTopBar(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = ArcadeGold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable(onClick = onOpenUnlocks)
+                    .testTag("home_stars_chip")
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Star,
+                        contentDescription = "Total Stars",
+                        tint = ArcadeNavy,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Text(
+                        text = "$totalStars",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = ArcadeNavy,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            }
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = ArcadeNavy,

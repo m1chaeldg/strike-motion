@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -24,86 +25,138 @@ import com.kodersoft.engine.BowlingPhysicsEngine
 import com.kodersoft.model.BallState
 import com.kodersoft.model.BallTheme
 import com.kodersoft.model.ConfettiParticle
+import com.kodersoft.model.LaneObstacle
+import com.kodersoft.model.LaneTheme
+import com.kodersoft.model.ObstacleType
+import com.kodersoft.model.PinSetTheme
 import com.kodersoft.model.PinState
 import com.kodersoft.model.ThrowImpulse
-import com.kodersoft.ui.theme.AlleyWallDark
-import com.kodersoft.ui.theme.AlleyWallMid
+import com.kodersoft.model.TrajectoryPreviewMode
 import com.kodersoft.ui.theme.ArcadeAqua
 import com.kodersoft.ui.theme.ArcadeCoral
 import com.kodersoft.ui.theme.ArcadeGold
+import com.kodersoft.ui.theme.ArcadeMint
 import com.kodersoft.ui.theme.BumperGlow
-import com.kodersoft.ui.theme.GutterSlate
-import com.kodersoft.ui.theme.LaneMapleDeep
-import com.kodersoft.ui.theme.LaneMapleLight
-import com.kodersoft.ui.theme.LaneMapleMid
-import com.kodersoft.ui.theme.PinRedStripe
-import com.kodersoft.ui.theme.PinWhite
 import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.pow
 import kotlin.math.sin
+
+private data class Camera3D(
+    val camX: Float,
+    val camY: Float,
+    val camZ: Float,
+    val pitchRad: Float,
+    val focalPx: Float,
+    val centerX: Float,
+    val centerY: Float
+) {
+    private val cosP = cos(pitchRad)
+    private val sinP = sin(pitchRad)
+
+    fun project(wx: Float, wy: Float, wz: Float): Offset? {
+        val dx = wx - camX
+        val dy = wy - camY
+        val dz = wz - camZ
+        // Rotate by camera pitch around X axis (positive pitch looks downward toward lane)
+        val ry = dy * cosP + dz * sinP
+        val rz = -dy * sinP + dz * cosP
+        if (rz <= 0.25f) return null
+        val sx = centerX + (dx / rz) * focalPx
+        val sy = centerY - (ry / rz) * focalPx
+        return Offset(sx, sy)
+    }
+
+    fun projectClamped(wx: Float, wy: Float, wz: Float): Offset {
+        val safeZ = maxOf(wz, camZ + 0.45f)
+        val dx = wx - camX
+        val dy = wy - camY
+        val dz = safeZ - camZ
+        val ry = dy * cosP + dz * sinP
+        val rz = (-dy * sinP + dz * cosP).coerceAtLeast(0.35f)
+        val sx = centerX + (dx / rz) * focalPx
+        val sy = centerY - (ry / rz) * focalPx
+        return Offset(sx, sy)
+    }
+
+    fun pixelsPerMeterAt(wz: Float, wy: Float = 0f): Float {
+        val dz = (wz - camZ).coerceAtLeast(0.45f)
+        val dy = wy - camY
+        val rz = (-dy * sinP + dz * cosP).coerceAtLeast(0.45f)
+        return focalPx / rz
+    }
+}
 
 @Composable
 fun BowlingAlleyCanvas(
     ball: BallState,
     ballTheme: BallTheme,
     pins: List<PinState>,
+    obstacles: List<LaneObstacle> = emptyList(),
+    laneTheme: LaneTheme = LaneTheme.SUNLIT_MAPLE,
+    pinSetTheme: PinSetTheme = PinSetTheme.CLASSIC_RED,
     bumpersEnabled: Boolean,
     showAimGuide: Boolean,
-    aimOffset: Float,
+    trajectoryPreviewMode: TrajectoryPreviewMode = TrajectoryPreviewMode.FULL,
+    lastThrowTrail: List<Pair<Float, Float>> = emptyList(),
+    aimOffsetMeters: Float,
     spinPreview: Float,
     chargePower: Float,
     confetti: List<ConfettiParticle>,
     cameraShake: Float,
+    cameraFollowProgress: Float = 0f,
+    isPinDeckCloseUp: Boolean = false,
+    obstacleAnimPhase: Float = 0f,
     touchControlsEnabled: Boolean,
-    onTouchPreview: (aim: Float, spin: Float, charge: Float) -> Unit,
+    onTouchPreview: (aimMeters: Float, spin: Float, charge: Float) -> Unit,
     onTouchRelease: (ThrowImpulse) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var dragStartOffset by remember { mutableFloatStateOf(0f) }
-    var dragStartY by remember { mutableFloatStateOf(0f) }
     var dragDeltaX by remember { mutableFloatStateOf(0f) }
     var dragDeltaY by remember { mutableFloatStateOf(0f) }
-    var currentAim by remember { mutableFloatStateOf(aimOffset) }
+    var currentAimM by remember { mutableFloatStateOf(aimOffsetMeters) }
+
+    val maxAimM = BowlingPhysicsEngine.BUMPER_RAIL_X * 0.96f
 
     val pointerMod = if (touchControlsEnabled) {
         Modifier.pointerInput(touchControlsEnabled, showAimGuide) {
             detectDragGestures(
                 onDragStart = { start ->
-                    dragStartOffset = ((start.x / size.width) - 0.5f) * 2.2f
-                    dragStartY = start.y
+                    dragStartOffset = (((start.x / size.width) - 0.5f) * 1.15f).coerceIn(-maxAimM, maxAimM)
                     dragDeltaX = 0f
                     dragDeltaY = 0f
-                    currentAim = dragStartOffset.coerceIn(-0.80f, 0.80f)
-                    onTouchPreview(currentAim, 0f, 0.25f)
+                    currentAimM = dragStartOffset
+                    onTouchPreview(currentAimM, 0f, 0.25f)
                 },
                 onDrag = { change, dragAmount ->
                     change.consume()
                     dragDeltaX += dragAmount.x
                     dragDeltaY += dragAmount.y
-                    val aim = (((change.position.x / size.width) - 0.5f) * 2.1f).coerceIn(-0.80f, 0.80f)
+                    val aim = (((change.position.x / size.width) - 0.5f) * 1.10f).coerceIn(-maxAimM, maxAimM)
                     val swipeUp = (-dragDeltaY / (size.height * 0.35f)).coerceIn(0f, 1f)
                     val spin = (dragDeltaX / (size.width * 0.32f)).coerceIn(-1f, 1f)
-                    currentAim = aim
+                    currentAimM = aim
                     onTouchPreview(aim, spin, swipeUp)
                 },
                 onDragEnd = {
                     val upwardDist = -dragDeltaY
-                    if (upwardDist > 45f && showAimGuide) {
-                        val speedRatio = (upwardDist / (size.height * 0.42f)).coerceIn(0.15f, 1f)
-                        val speedMph = 11.0f + speedRatio * 10.5f
+                    if (upwardDist > 42f && showAimGuide) {
+                        val speedRatio = (upwardDist / (size.height * 0.42f)).coerceIn(0.05f, 1f)
+                        val speedMps = (BowlingPhysicsEngine.MIN_SPEED_MPS +
+                            speedRatio * (BowlingPhysicsEngine.MAX_SPEED_MPS - BowlingPhysicsEngine.MIN_SPEED_MPS))
+                            .coerceIn(BowlingPhysicsEngine.MIN_SPEED_MPS, BowlingPhysicsEngine.MAX_SPEED_MPS)
                         val spin = (dragDeltaX / (size.width * 0.32f)).coerceIn(-1f, 1f)
-                        val launchAngle = (dragDeltaX / (size.width * 3.5f)).coerceIn(-0.08f, 0.08f)
+                        val launchAngle = (dragDeltaX / (size.width * 5.2f)).coerceIn(-0.09f, 0.09f)
                         onTouchRelease(
                             ThrowImpulse(
-                                aimOffset = currentAim,
+                                aimOffsetMeters = currentAimM,
                                 launchAngleRad = launchAngle,
-                                speedMph = speedMph,
+                                speedMps = speedMps,
                                 spinNormalized = spin
                             )
                         )
                     } else {
-                        onTouchPreview(currentAim, 0f, 0f)
+                        onTouchPreview(currentAimM, 0f, 0f)
                     }
                 }
             )
@@ -115,206 +168,352 @@ fun BowlingAlleyCanvas(
     Canvas(modifier = modifier.fillMaxSize().then(pointerMod)) {
         val w = size.width
         val h = size.height
-        val shakeX = if (cameraShake > 0.01f) sin(cameraShake * 55f) * cameraShake * 14f else 0f
-        val shakeY = if (cameraShake > 0.01f) cos(cameraShake * 48f) * cameraShake * 10f else 0f
+        val shakeX = if (cameraShake > 0.01f) sin(cameraShake * 55f) * cameraShake * 13f else 0f
+        val shakeY = if (cameraShake > 0.01f) cos(cameraShake * 48f) * cameraShake * 9f else 0f
 
-        val horizonY = h * 0.16f + shakeY
-        val foulLineY = h * 0.90f + shakeY
-        val centerX = w * 0.5f + shakeX
-        val farHalfWidth = w * 0.165f
-        val nearHalfWidth = w * 0.415f
-
-        fun project(laneX: Float, laneZ: Float): Offset {
-            val depth = laneZ.coerceIn(-0.06f, 1.12f)
-            val t = (1f - depth).coerceIn(0f, 1.1f).pow(1.22f)
-            val y = horizonY + (foulLineY - horizonY) * t
-            val halfW = farHalfWidth + (nearHalfWidth - farHalfWidth) * t
-            val x = centerX + laneX * halfW
-            return Offset(x, y)
+        // 3D Camera: follow cam (height 1.2 m, back 3.0 m behind ball), cutting to pin-deck close-up at z = 16 m
+        val cam = if (isPinDeckCloseUp) {
+            Camera3D(
+                camX = 0f,
+                camY = 0.78f,
+                camZ = 14.35f,
+                pitchRad = 0.145f,
+                focalPx = minOf(w, h) * 1.62f,
+                centerX = w * 0.5f + shakeX,
+                centerY = h * 0.45f + shakeY
+            )
+        } else {
+            val followBallZ = if (ball.isRolling) {
+                (ball.z - 3.0f).coerceIn(-3.0f, BowlingPhysicsEngine.PIN_DECK_CUT_Z - 3.0f)
+            } else {
+                -3.0f + cameraFollowProgress.coerceIn(0f, 1f) * 3.5f
+            }
+            val followX = if (ball.isRolling) (ball.x * 0.35f).coerceIn(-0.22f, 0.22f) else 0f
+            Camera3D(
+                camX = followX,
+                camY = 1.20f,
+                camZ = followBallZ,
+                pitchRad = 0.175f,
+                focalPx = minOf(w * 1.48f, h * 1.38f),
+                centerX = w * 0.5f + shakeX,
+                centerY = h * 0.34f + shakeY
+            )
         }
 
-        fun scaleAt(laneZ: Float): Float {
-            val depth = laneZ.coerceIn(0f, 1.1f)
-            val t = (1f - depth).coerceIn(0.05f, 1f).pow(1.15f)
-            return 0.36f + 0.64f * t
-        }
+        val nearVisibleZ = (cam.camZ + 0.65f).coerceAtLeast(BowlingPhysicsEngine.FOUL_LINE_Z - 0.4f)
+        val laneNearZ = nearVisibleZ.coerceAtLeast(BowlingPhysicsEngine.FOUL_LINE_Z)
+        val laneFarZ = BowlingPhysicsEngine.PIT_Z
 
+        // 1. Alley backdrop wall & ambient glow
         drawRect(
             brush = Brush.verticalGradient(
-                colors = listOf(AlleyWallDark, AlleyWallMid, Color(0xFF284170)),
+                colors = listOf(laneTheme.wallTop, laneTheme.wallMid, laneTheme.wallTop.copy(alpha = 0.95f)),
                 startY = 0f,
                 endY = h
             )
         )
 
+        val horizonPt = cam.projectClamped(0f, 0.45f, BowlingPhysicsEngine.PIT_Z)
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(ArcadeGold.copy(alpha = 0.28f), ArcadeCoral.copy(alpha = 0.10f), Color.Transparent),
-                center = Offset(centerX, horizonY + h * 0.04f),
-                radius = w * 0.52f
+                colors = listOf(
+                    laneTheme.pitGlow.copy(alpha = 0.30f),
+                    laneTheme.arrowAccent.copy(alpha = 0.12f),
+                    Color.Transparent
+                ),
+                center = Offset(horizonPt.x, horizonPt.y),
+                radius = w * 0.55f
             ),
-            radius = w * 0.52f,
-            center = Offset(centerX, horizonY + h * 0.04f)
+            radius = w * 0.55f,
+            center = Offset(horizonPt.x, horizonPt.y)
         )
 
-        val pitTopLeft = project(-1.26f, 1.04f)
-        val pitTopRight = project(1.26f, 1.04f)
-        val pitBotLeft = project(-1.26f, 0.74f)
+        // 2. Pin-deck back hood & pit neon bar
+        val halfTotal = BowlingPhysicsEngine.LANE_HALF_WIDTH + BowlingPhysicsEngine.GUTTER_WIDTH
+        val hoodTL = cam.projectClamped(-halfTotal - 0.12f, 0.72f, laneFarZ + 0.4f)
+        val hoodTR = cam.projectClamped(halfTotal + 0.12f, 0.72f, laneFarZ + 0.4f)
+        val hoodBL = cam.projectClamped(-halfTotal - 0.12f, -0.05f, laneFarZ)
+        val hoodW = (hoodTR.x - hoodTL.x).coerceAtLeast(40f)
+        val hoodH = (hoodBL.y - hoodTL.y).coerceAtLeast(24f)
         drawRoundRect(
-            color = Color(0xFF0D172B),
-            topLeft = Offset(pitTopLeft.x - w * 0.03f, horizonY - h * 0.11f),
-            size = Size((pitTopRight.x - pitTopLeft.x) + w * 0.06f, (pitBotLeft.y - (horizonY - h * 0.11f))),
-            cornerRadius = CornerRadius(18f, 18f)
+            color = Color(0xFF0C162A),
+            topLeft = Offset(hoodTL.x, hoodTL.y),
+            size = Size(hoodW, hoodH),
+            cornerRadius = CornerRadius(16f, 16f)
         )
         drawLine(
-            color = ArcadeAqua.copy(alpha = 0.85f),
-            start = Offset(pitTopLeft.x, horizonY - h * 0.075f),
-            end = Offset(pitTopRight.x, horizonY - h * 0.075f),
-            strokeWidth = 6f,
+            color = laneTheme.pitGlow.copy(alpha = 0.90f),
+            start = Offset(hoodTL.x + 8f, hoodTL.y + hoodH * 0.22f),
+            end = Offset(hoodTR.x - 8f, hoodTR.y + hoodH * 0.22f),
+            strokeWidth = 5.5f,
             cap = StrokeCap.Round
         )
 
-        drawLaneQuad(::project, -1.24f, -0.96f, 0f, 1.02f, GutterSlate)
-        drawLaneQuad(::project, 0.96f, 1.24f, 0f, 1.02f, GutterSlate)
+        // 3. Recessed gutters (0.23 m wide, 0.04 m deep on both sides)
+        val lw = BowlingPhysicsEngine.LANE_HALF_WIDTH
+        val gw = BowlingPhysicsEngine.GUTTER_WIDTH
+        val gd = -BowlingPhysicsEngine.GUTTER_DEPTH
+        drawQuad3D(cam, -lw - gw, -lw, gd, laneNearZ, laneFarZ, laneTheme.gutterColor)
+        drawQuad3D(cam, lw, lw + gw, gd, laneNearZ, laneFarZ, laneTheme.gutterColor)
+        // Inner gutter walls for crisp 3D depth
+        drawQuad3D(cam, -lw - 0.015f, -lw, 0f, laneNearZ, laneFarZ, Color.Black.copy(alpha = 0.35f))
+        drawQuad3D(cam, lw, lw + 0.015f, 0f, laneNearZ, laneFarZ, Color.Black.copy(alpha = 0.35f))
 
-        val lanePath = Path().apply {
-            val bl = project(-0.96f, 0f)
-            val br = project(0.96f, 0f)
-            val tr = project(0.96f, 1.02f)
-            val tl = project(-0.96f, 1.02f)
-            moveTo(bl.x, bl.y)
-            lineTo(br.x, br.y)
-            lineTo(tr.x, tr.y)
-            lineTo(tl.x, tl.y)
+        // 4. Main lane maple deck (1.05 m wide, z = 0..19.5 m)
+        val deckBL = cam.projectClamped(-lw, 0f, laneNearZ)
+        val deckBR = cam.projectClamped(lw, 0f, laneNearZ)
+        val deckTR = cam.projectClamped(lw, 0f, laneFarZ)
+        val deckTL = cam.projectClamped(-lw, 0f, laneFarZ)
+        val deckPath = Path().apply {
+            moveTo(deckBL.x, deckBL.y)
+            lineTo(deckBR.x, deckBR.y)
+            lineTo(deckTR.x, deckTR.y)
+            lineTo(deckTL.x, deckTL.y)
             close()
         }
         drawPath(
-            path = lanePath,
+            path = deckPath,
             brush = Brush.verticalGradient(
-                colors = listOf(LaneMapleDeep, LaneMapleMid, LaneMapleLight),
-                startY = horizonY,
-                endY = foulLineY
+                colors = listOf(laneTheme.laneDeep, laneTheme.laneMid, laneTheme.laneLight),
+                startY = deckTL.y,
+                endY = deckBL.y
             )
         )
 
-        for (board in -6..6) {
-            val bx = board * 0.145f
-            val p0 = project(bx, 0f)
-            val p1 = project(bx, 1.02f)
+        // 5. All 39 board lines (2.7 cm each across 1.05 m width)
+        for (board in 1 until BowlingPhysicsEngine.BOARD_COUNT) {
+            val bx = -lw + board * (BowlingPhysicsEngine.LANE_WIDTH / BowlingPhysicsEngine.BOARD_COUNT)
+            val pNear = cam.projectClamped(bx, 0f, laneNearZ)
+            val pFar = cam.projectClamped(bx, 0f, laneFarZ)
+            val isMajorBoard = board % 5 == 0
             drawLine(
-                color = Color(0xFFAD6D29).copy(alpha = 0.22f),
-                start = p0,
-                end = p1,
-                strokeWidth = 1.5f
+                color = laneTheme.boardLineColor.copy(alpha = if (isMajorBoard) 0.34f else 0.14f),
+                start = pNear,
+                end = pFar,
+                strokeWidth = if (isMajorBoard) 1.5f else 0.85f
             )
         }
-        drawPath(
-            path = Path().apply {
-                val bl = project(-0.45f, 0f)
-                val br = project(0.45f, 0f)
-                val tr = project(0.32f, 0.68f)
-                val tl = project(-0.32f, 0.68f)
-                moveTo(bl.x, bl.y)
-                lineTo(br.x, br.y)
-                lineTo(tr.x, tr.y)
-                lineTo(tl.x, tl.y)
-                close()
-            },
-            brush = Brush.verticalGradient(
-                colors = listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.04f)),
-                startY = project(0f, 0.68f).y,
-                endY = foulLineY
-            )
-        )
 
-        val arrowOffsets = floatArrayOf(-0.66f, -0.44f, -0.22f, 0f, 0.22f, 0.44f, 0.66f)
-        arrowOffsets.forEachIndexed { idx, ax ->
-            val az = 0.24f + (3 - abs(idx - 3)) * 0.022f
-            val tip = project(ax, az + 0.032f)
-            val left = project(ax - 0.045f, az)
-            val right = project(ax + 0.045f, az)
+        // 6. Oil zone sheen (z = 0..12 m oiled, fading to dry by z = 15 m)
+        if (laneNearZ < BowlingPhysicsEngine.DRY_START_Z) {
+            val oilNear = laneNearZ.coerceAtLeast(0f)
+            val oilFar = BowlingPhysicsEngine.DRY_START_Z
+            val oBL = cam.projectClamped(-0.36f, 0.002f, oilNear)
+            val oBR = cam.projectClamped(0.36f, 0.002f, oilNear)
+            val oTR = cam.projectClamped(0.28f, 0.002f, oilFar)
+            val oTL = cam.projectClamped(-0.28f, 0.002f, oilFar)
             drawPath(
                 path = Path().apply {
-                    moveTo(tip.x, tip.y)
-                    lineTo(right.x, right.y)
-                    lineTo(left.x, left.y)
+                    moveTo(oBL.x, oBL.y)
+                    lineTo(oBR.x, oBR.y)
+                    lineTo(oTR.x, oTR.y)
+                    lineTo(oTL.x, oTL.y)
                     close()
                 },
-                color = if (idx == 3) ArcadeCoral.copy(alpha = 0.85f) else Color(0xFF7B4818).copy(alpha = 0.55f)
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color.White.copy(alpha = 0.03f), Color.White.copy(alpha = 0.16f)),
+                    startY = oTL.y,
+                    endY = oBL.y
+                )
             )
         }
 
-        val flLeft = project(-0.96f, 0.01f)
-        val flRight = project(0.96f, 0.01f)
-        drawLine(
-            color = ArcadeCoral,
-            start = flLeft,
-            end = flRight,
-            strokeWidth = 6f
-        )
-
-        if (bumpersEnabled) {
-            drawBumperRail(::project, side = -1, flashed = ball.bumperFlashSide == -1)
-            drawBumperRail(::project, side = 1, flashed = ball.bumperFlashSide == 1)
+        // 7. Foul line at z = 0 m
+        if (cam.camZ < BowlingPhysicsEngine.FOUL_LINE_Z - 0.3f) {
+            val flL = cam.projectClamped(-lw, 0.003f, BowlingPhysicsEngine.FOUL_LINE_Z)
+            val flR = cam.projectClamped(lw, 0.003f, BowlingPhysicsEngine.FOUL_LINE_Z)
+            drawLine(
+                color = laneTheme.arrowAccent,
+                start = flL,
+                end = flR,
+                strokeWidth = 6f
+            )
         }
 
-        if (showAimGuide && !ball.isRolling) {
+        // 8. Alignment dots at z = 2.0 m (7 dots across boards 5, 10, 15, 20, 25, 30, 35)
+        if (cam.camZ < BowlingPhysicsEngine.DOTS_Z - 0.4f) {
+            val dotBoards = intArrayOf(5, 10, 15, 20, 25, 30, 35)
+            val dotR = (cam.pixelsPerMeterAt(BowlingPhysicsEngine.DOTS_Z) * 0.015f).coerceIn(2.5f, 7f)
+            dotBoards.forEachIndexed { idx, boardNum ->
+                val dx = -lw + (boardNum - 0.5f) * (BowlingPhysicsEngine.LANE_WIDTH / BowlingPhysicsEngine.BOARD_COUNT)
+                cam.project(dx, 0.003f, BowlingPhysicsEngine.DOTS_Z)?.let { pt ->
+                    drawCircle(
+                        color = if (idx == 3) laneTheme.arrowAccent else laneTheme.boardLineColor.copy(alpha = 0.78f),
+                        radius = if (idx == 3) dotR * 1.25f else dotR,
+                        center = pt
+                    )
+                }
+            }
+        }
+
+        // 9. Target arrows at z = 4.5 m (7 arrows in chevron pattern)
+        if (cam.camZ < BowlingPhysicsEngine.ARROWS_Z - 0.4f) {
+            val arrowBoards = intArrayOf(5, 10, 15, 20, 25, 30, 35)
+            arrowBoards.forEachIndexed { idx, boardNum ->
+                val ax = -lw + (boardNum - 0.5f) * (BowlingPhysicsEngine.LANE_WIDTH / BowlingPhysicsEngine.BOARD_COUNT)
+                val az = BowlingPhysicsEngine.ARROWS_Z + (3 - abs(idx - 3)) * 0.14f
+                val tip = cam.project(ax, 0.003f, az + 0.34f)
+                val left = cam.project(ax - 0.028f, 0.003f, az)
+                val right = cam.project(ax + 0.028f, 0.003f, az)
+                if (tip != null && left != null && right != null) {
+                    drawPath(
+                        path = Path().apply {
+                            moveTo(tip.x, tip.y)
+                            lineTo(right.x, right.y)
+                            lineTo(left.x, left.y)
+                            close()
+                        },
+                        color = if (idx == 3) laneTheme.arrowAccent.copy(alpha = 0.92f)
+                        else laneTheme.boardLineColor.copy(alpha = 0.68f)
+                    )
+                }
+            }
+        }
+
+        // 10. Flat lane zones first (Conveyor strips & Boost pads) so trails/ball draw on top
+        obstacles.filter { it.type == ObstacleType.CONVEYOR || it.type == ObstacleType.BOOST_PAD }.forEach { obs ->
+            if (obs.type == ObstacleType.CONVEYOR) {
+                drawConveyorStrip(cam, obs, obstacleAnimPhase)
+            } else {
+                drawBoostPad(cam, obs, obstacleAnimPhase)
+            }
+        }
+
+        // 11. Padded Bumper Rails over gutters (height 0.12 m)
+        if (bumpersEnabled) {
+            drawPaddedBumperRail(cam, side = -1, nearZ = laneNearZ, farZ = laneFarZ, flashed = ball.bumperFlashSide == -1)
+            drawPaddedBumperRail(cam, side = 1, nearZ = laneNearZ, farZ = laneFarZ, flashed = ball.bumperFlashSide == 1)
+        }
+
+        // 12. Ghost line of last throw (translucent dashed white/aqua trace)
+        if (lastThrowTrail.size >= 2 && !ball.isRolling) {
+            val ghostPath = Path()
+            var started = false
+            lastThrowTrail.forEach { (gx, gz) ->
+                val pt = cam.project(gx, 0.015f, gz)
+                if (pt != null) {
+                    if (!started) {
+                        ghostPath.moveTo(pt.x, pt.y)
+                        started = true
+                    } else {
+                        ghostPath.lineTo(pt.x, pt.y)
+                    }
+                }
+            }
+            if (started) {
+                drawPath(
+                    path = ghostPath,
+                    color = Color.White.copy(alpha = 0.42f),
+                    style = Stroke(
+                        width = 4.5f,
+                        cap = StrokeCap.Round,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f))
+                    )
+                )
+            }
+        }
+
+        // 13. Trajectory aim preview (respecting Easy=Full, Normal=First 3m, Hard=None)
+        if (showAimGuide && !ball.isRolling && trajectoryPreviewMode != TrajectoryPreviewMode.NONE) {
             val previewPoints = BowlingPhysicsEngine.predictTrajectoryPoints(
-                aimOffset = aimOffset,
+                aimOffsetMeters = aimOffsetMeters,
                 spinNormalized = spinPreview,
-                bumpersEnabled = bumpersEnabled
+                bumpersEnabled = bumpersEnabled,
+                previewMode = trajectoryPreviewMode
             )
             val ribbonColor = if (chargePower > 0.15f) ArcadeGold else ArcadeAqua
             for (i in 0 until previewPoints.size - 1) {
-                val p0 = project(previewPoints[i].first, previewPoints[i].second)
-                val p1 = project(previewPoints[i + 1].first, previewPoints[i + 1].second)
-                val alpha = (1f - i / previewPoints.size.toFloat()) * 0.85f
-                drawLine(
-                    color = ribbonColor.copy(alpha = alpha),
-                    start = p0,
-                    end = p1,
-                    strokeWidth = (10f * scaleAt(previewPoints[i].second)).coerceAtLeast(3f),
-                    cap = StrokeCap.Round
-                )
+                val p0 = cam.project(previewPoints[i].first, 0.02f, previewPoints[i].second)
+                val p1 = cam.project(previewPoints[i + 1].first, 0.02f, previewPoints[i + 1].second)
+                if (p0 != null && p1 != null) {
+                    val alpha = (1f - i / previewPoints.size.toFloat()) * 0.85f
+                    val strokeW = (cam.pixelsPerMeterAt(previewPoints[i].second) * 0.045f).coerceIn(2.5f, 12f)
+                    drawLine(
+                        color = ribbonColor.copy(alpha = alpha),
+                        start = p0,
+                        end = p1,
+                        strokeWidth = strokeW,
+                        cap = StrokeCap.Round
+                    )
+                }
             }
             previewPoints.lastOrNull()?.let { end ->
-                val endPt = project(end.first, end.second)
-                drawCircle(color = ribbonColor.copy(alpha = 0.35f), radius = 18f, center = endPt)
-                drawCircle(color = Color.White, radius = 7f, center = endPt, style = Stroke(width = 3f))
+                cam.project(end.first, 0.02f, end.second)?.let { endPt ->
+                    drawCircle(color = ribbonColor.copy(alpha = 0.35f), radius = 14f, center = endPt)
+                    drawCircle(color = Color.White, radius = 6f, center = endPt, style = Stroke(width = 2.5f))
+                }
             }
         }
 
+        // 14. Active rolling ball motion trail
         if (ball.trail.size >= 2) {
             for (i in 0 until ball.trail.size - 1) {
                 val t0 = ball.trail[i]
                 val t1 = ball.trail[i + 1]
-                val p0 = project(t0.first, t0.second)
-                val p1 = project(t1.first, t1.second)
-                val frac = (i + 1f) / ball.trail.size
+                val p0 = cam.project(t0.first, 0.02f, t0.second)
+                val p1 = cam.project(t1.first, 0.02f, t1.second)
+                if (p0 != null && p1 != null) {
+                    val frac = (i + 1f) / ball.trail.size
+                    val sw = (cam.pixelsPerMeterAt(t1.second) * 0.11f * frac).coerceIn(2f, 24f)
+                    drawLine(
+                        color = ballTheme.highlightColor.copy(alpha = frac * 0.52f),
+                        start = p0,
+                        end = p1,
+                        strokeWidth = sw,
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+        }
+
+        // 15. Depth-sorted 3D entities (far -> near): pins, solid obstacles, bowling ball
+        val solidObstacles = obstacles.filter {
+            it.type != ObstacleType.CONVEYOR && it.type != ObstacleType.BOOST_PAD
+        }.sortedByDescending { it.z }
+
+        // Draw slider guide tracks first
+        solidObstacles.filter { it.type == ObstacleType.SLIDER }.forEach { obs ->
+            val leftX = (obs.baseX - obs.amplitude - obs.halfWidth).coerceAtLeast(-lw)
+            val rightX = (obs.baseX + obs.amplitude + obs.halfWidth).coerceAtMost(lw)
+            val pL = cam.project(leftX, 0.008f, obs.z)
+            val pR = cam.project(rightX, 0.008f, obs.z)
+            if (pL != null && pR != null) {
                 drawLine(
-                    color = ballTheme.highlightColor.copy(alpha = frac * 0.55f),
-                    start = p0,
-                    end = p1,
-                    strokeWidth = 22f * scaleAt(t1.second) * frac,
+                    color = Color(0xFF0E1B33).copy(alpha = 0.52f),
+                    start = pL,
+                    end = pR,
+                    strokeWidth = (cam.pixelsPerMeterAt(obs.z) * 0.05f).coerceIn(3f, 9f),
                     cap = StrokeCap.Round
                 )
             }
         }
 
         val visiblePins = pins.filter { !it.wasAlreadyDown }.sortedByDescending { it.z }
-        val ballDrawnBehindPins = ball.z > 0.86f
-        if (ballDrawnBehindPins && ball.z < 1.07f) {
-            drawBowlingBall(ball, ballTheme, ::project, ::scaleAt, w)
+        val ballBehindPins = ball.z > BowlingPhysicsEngine.HEAD_PIN_Z + 0.35f
+
+        if (ballBehindPins && ball.z < BowlingPhysicsEngine.PIT_Z) {
+            drawBowlingBall3D(cam, ball, ballTheme)
         }
 
         visiblePins.forEach { pin ->
-            drawBowlingPin(pin, ::project, ::scaleAt, h)
+            drawBowlingPin3D(cam, pin, pinSetTheme)
         }
 
-        if (!ballDrawnBehindPins && ball.z < 1.07f) {
-            drawBowlingBall(ball, ballTheme, ::project, ::scaleAt, w)
+        // Solid obstacles behind ball
+        solidObstacles.filter { it.z >= ball.z }.forEach { obs ->
+            drawSolidObstacle3D(cam, obs)
         }
 
+        if (!ballBehindPins && ball.z < BowlingPhysicsEngine.PIT_Z) {
+            drawBowlingBall3D(cam, ball, ballTheme)
+        }
+
+        // Solid obstacles in front of ball
+        solidObstacles.filter { it.z < ball.z }.forEach { obs ->
+            drawSolidObstacle3D(cam, obs)
+        }
+
+        // 16. Confetti particles
         confetti.forEach { c ->
             val pos = Offset(c.x * w, c.y * h)
             rotate(degrees = c.rotation, pivot = pos) {
@@ -329,19 +528,20 @@ fun BowlingAlleyCanvas(
     }
 }
 
-private fun DrawScope.drawLaneQuad(
-    project: (Float, Float) -> Offset,
+private fun DrawScope.drawQuad3D(
+    cam: Camera3D,
     xLeft: Float,
     xRight: Float,
+    y: Float,
     zNear: Float,
     zFar: Float,
     color: Color
 ) {
+    val bl = cam.projectClamped(xLeft, y, zNear)
+    val br = cam.projectClamped(xRight, y, zNear)
+    val tr = cam.projectClamped(xRight, y, zFar)
+    val tl = cam.projectClamped(xLeft, y, zFar)
     val path = Path().apply {
-        val bl = project(xLeft, zNear)
-        val br = project(xRight, zNear)
-        val tr = project(xRight, zFar)
-        val tl = project(xLeft, zFar)
         moveTo(bl.x, bl.y)
         lineTo(br.x, br.y)
         lineTo(tr.x, tr.y)
@@ -351,52 +551,282 @@ private fun DrawScope.drawLaneQuad(
     drawPath(path, color = color)
 }
 
-private fun DrawScope.drawBumperRail(
-    project: (Float, Float) -> Offset,
+private fun DrawScope.drawPaddedBumperRail(
+    cam: Camera3D,
     side: Int,
+    nearZ: Float,
+    farZ: Float,
     flashed: Boolean
 ) {
-    val xOuter = side * 1.04f
-    val xInner = side * 0.90f
+    val lw = BowlingPhysicsEngine.LANE_HALF_WIDTH
+    val barX = side * (lw + 0.045f)
+    val h = BowlingPhysicsEngine.BUMPER_HEIGHT
+    val pNearBot = cam.projectClamped(barX, 0.01f, nearZ)
+    val pFarBot = cam.projectClamped(barX, 0.01f, farZ)
+    val pNearTop = cam.projectClamped(barX, h, nearZ)
+    val pFarTop = cam.projectClamped(barX, h, farZ)
+
     val baseColor = if (flashed) ArcadeGold else BumperGlow
-    val pNear = project((xOuter + xInner) * 0.5f, 0.01f)
-    val pFar = project((xOuter + xInner) * 0.5f, 0.98f)
+    // Padded cushion body spanning the gutter
+    val padPath = Path().apply {
+        moveTo(pNearBot.x, pNearBot.y)
+        lineTo(pNearTop.x, pNearTop.y)
+        lineTo(pFarTop.x, pFarTop.y)
+        lineTo(pFarBot.x, pFarBot.y)
+        close()
+    }
+    drawPath(padPath, color = baseColor.copy(alpha = if (flashed) 0.92f else 0.72f))
     drawLine(
-        color = baseColor.copy(alpha = if (flashed) 0.55f else 0.28f),
-        start = pNear,
-        end = pFar,
-        strokeWidth = if (flashed) 26f else 18f,
-        cap = StrokeCap.Round
-    )
-    drawLine(
-        color = baseColor,
-        start = pNear,
-        end = pFar,
-        strokeWidth = 9f,
-        cap = StrokeCap.Round
-    )
-    drawLine(
-        color = Color.White.copy(alpha = 0.75f),
-        start = Offset(pNear.x - side * 2f, pNear.y),
-        end = Offset(pFar.x - side * 1f, pFar.y),
-        strokeWidth = 2.5f,
+        color = Color.White.copy(alpha = 0.80f),
+        start = pNearTop,
+        end = pFarTop,
+        strokeWidth = if (flashed) 5f else 3f,
         cap = StrokeCap.Round
     )
 }
 
-private fun DrawScope.drawBowlingPin(
-    pin: PinState,
-    project: (Float, Float) -> Offset,
-    scaleAt: (Float) -> Float,
-    canvasHeight: Float
+private fun DrawScope.drawConveyorStrip(
+    cam: Camera3D,
+    obs: LaneObstacle,
+    animPhase: Float
 ) {
-    val base = project(pin.x, pin.z)
-    val s = scaleAt(pin.z)
-    val pinHeight = canvasHeight * 0.145f * s
+    val zNear = (obs.z - obs.halfDepth).coerceAtLeast(cam.camZ + 0.5f)
+    val zFar = obs.z + obs.halfDepth
+    if (zFar <= cam.camZ + 0.5f) return
+
+    val xL = (obs.x - obs.halfWidth).coerceAtLeast(-BowlingPhysicsEngine.LANE_HALF_WIDTH)
+    val xR = (obs.x + obs.halfWidth).coerceAtMost(BowlingPhysicsEngine.LANE_HALF_WIDTH)
+    val tint = if (obs.hitFlash > 0.1f) ArcadeGold else ArcadeAqua
+    drawQuad3D(cam, xL, xR, 0.005f, zNear, zFar, tint.copy(alpha = 0.28f))
+
+    // Animated directional chevrons pointing left or right
+    val dir = if (obs.lateralVel >= 0f) 1f else -1f
+    val shift = ((animPhase * 1.1f) % 1f) * dir
+    for (row in 0..2) {
+        val rz = zNear + (zFar - zNear) * ((row + 0.5f) / 3f)
+        for (col in -2..2) {
+            var cx = col * 0.22f + shift * 0.22f
+            if (cx > xR - 0.06f) cx -= 1.0f
+            if (cx < xL + 0.06f) cx += 1.0f
+            if (cx !in (xL + 0.04f)..(xR - 0.04f)) continue
+            val tip = cam.project(cx + dir * 0.055f, 0.008f, rz)
+            val top = cam.project(cx - dir * 0.035f, 0.008f, rz + 0.12f)
+            val bot = cam.project(cx - dir * 0.035f, 0.008f, rz - 0.12f)
+            if (tip != null && top != null && bot != null) {
+                drawLine(Color.White.copy(alpha = 0.80f), top, tip, strokeWidth = 2.6f, cap = StrokeCap.Round)
+                drawLine(Color.White.copy(alpha = 0.80f), bot, tip, strokeWidth = 2.6f, cap = StrokeCap.Round)
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawBoostPad(
+    cam: Camera3D,
+    obs: LaneObstacle,
+    animPhase: Float
+) {
+    val zNear = (obs.z - obs.halfDepth).coerceAtLeast(cam.camZ + 0.5f)
+    val zFar = obs.z + obs.halfDepth
+    if (zFar <= cam.camZ + 0.5f) return
+
+    val xL = obs.x - obs.halfWidth
+    val xR = obs.x + obs.halfWidth
+    val color = if (obs.hitFlash > 0.1f) ArcadeGold else ArcadeMint
+    drawQuad3D(cam, xL, xR, 0.006f, zNear, zFar, color.copy(alpha = 0.34f))
+
+    // Animated forward speed chevrons (+20% speed)
+    val shift = (animPhase * 1.4f) % 1f
+    for (i in 0..2) {
+        val frac = ((i / 3f) + shift * 0.33f) % 1f
+        val cz = zNear + (zFar - zNear) * frac
+        val tip = cam.project(obs.x, 0.009f, cz + 0.20f)
+        val left = cam.project(obs.x - obs.halfWidth * 0.65f, 0.009f, cz)
+        val right = cam.project(obs.x + obs.halfWidth * 0.65f, 0.009f, cz)
+        if (tip != null && left != null && right != null) {
+            drawLine(color, left, tip, strokeWidth = 3.5f, cap = StrokeCap.Round)
+            drawLine(color, right, tip, strokeWidth = 3.5f, cap = StrokeCap.Round)
+        }
+    }
+}
+
+private fun DrawScope.drawSolidObstacle3D(cam: Camera3D, obs: LaneObstacle) {
+    if (obs.z <= cam.camZ + 0.45f) return
+    when (obs.type) {
+        ObstacleType.BLOCK, ObstacleType.SLIDER -> {
+            drawBlockBox3D(
+                cam = cam,
+                centerX = obs.x,
+                z = obs.z,
+                halfW = obs.halfWidth,
+                heightM = 0.24f,
+                topColor = when {
+                    obs.hitFlash > 0.1f -> ArcadeGold
+                    obs.type == ObstacleType.SLIDER -> ArcadeCoral
+                    else -> Color(0xFF283A63)
+                },
+                rimColor = when {
+                    obs.hitFlash > 0.1f -> Color.White
+                    obs.type == ObstacleType.SLIDER -> ArcadeGold
+                    else -> ArcadeAqua
+                }
+            )
+        }
+        ObstacleType.GATE_PAIR -> {
+            val lw = BowlingPhysicsEngine.LANE_HALF_WIDTH
+            val halfGap = obs.currentOpenGap * 0.5f
+            val panelW = (lw - halfGap).coerceAtLeast(0.03f)
+            val isOpenWide = obs.currentOpenGap >= obs.gapWidth * 0.78f
+            val trimColor = if (isOpenWide) ArcadeMint else ArcadeCoral
+            // Left gate panel
+            drawBlockBox3D(
+                cam = cam,
+                centerX = -halfGap - panelW * 0.5f,
+                z = obs.z,
+                halfW = panelW * 0.5f,
+                heightM = 0.26f,
+                topColor = if (obs.hitFlash > 0.1f) ArcadeGold else Color(0xFF1F2F52),
+                rimColor = trimColor
+            )
+            // Right gate panel
+            drawBlockBox3D(
+                cam = cam,
+                centerX = halfGap + panelW * 0.5f,
+                z = obs.z,
+                halfW = panelW * 0.5f,
+                heightM = 0.26f,
+                topColor = if (obs.hitFlash > 0.1f) ArcadeGold else Color(0xFF1F2F52),
+                rimColor = trimColor
+            )
+        }
+        ObstacleType.POST -> {
+            val base = cam.project(obs.x, 0f, obs.z) ?: return
+            val top = cam.project(obs.x, 0.28f, obs.z) ?: return
+            val ppm = cam.pixelsPerMeterAt(obs.z)
+            val rPx = (obs.radius * ppm).coerceIn(8f, 44f)
+            val hPx = (base.y - top.y).coerceAtLeast(14f)
+            val ringColor = if (obs.hitFlash > 0.1f) Color.White else ArcadeCoral
+
+            drawOval(
+                color = Color.Black.copy(alpha = 0.30f),
+                topLeft = Offset(base.x - rPx * 1.1f, base.y - rPx * 0.3f),
+                size = Size(rPx * 2.2f, rPx * 0.65f)
+            )
+            drawRoundRect(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(Color(0xFF2B1C4E), Color(0xFF5D3FD3), Color(0xFF2B1C4E)),
+                    startX = base.x - rPx,
+                    endX = base.x + rPx
+                ),
+                topLeft = Offset(base.x - rPx, top.y),
+                size = Size(rPx * 2f, hPx),
+                cornerRadius = CornerRadius(rPx * 0.45f, rPx * 0.45f)
+            )
+            // Pinball bumper glowing top cap
+            drawOval(
+                color = if (obs.hitFlash > 0.1f) ArcadeGold else ArcadeAqua,
+                topLeft = Offset(top.x - rPx, top.y - rPx * 0.35f),
+                size = Size(rPx * 2f, rPx * 0.70f)
+            )
+            drawOval(
+                color = ringColor,
+                topLeft = Offset(top.x - rPx, top.y - rPx * 0.35f),
+                size = Size(rPx * 2f, rPx * 0.70f),
+                style = Stroke(width = 3f)
+            )
+        }
+        ObstacleType.SPINNER -> {
+            val hub = cam.project(obs.x, 0.14f, obs.z) ?: return
+            val rad = Math.toRadians(obs.angleDeg.toDouble()).toFloat()
+            val dx = cos(rad) * obs.halfWidth
+            val dz = sin(rad) * obs.halfWidth
+            val p1 = cam.project(obs.x - dx, 0.14f, obs.z - dz)
+            val p2 = cam.project(obs.x + dx, 0.14f, obs.z + dz)
+            val ppm = cam.pixelsPerMeterAt(obs.z)
+            val bladeThick = (ppm * 0.085f).coerceIn(5f, 18f)
+            if (p1 != null && p2 != null) {
+                // Ground shadow
+                val s1 = cam.project(obs.x - dx, 0.01f, obs.z - dz)
+                val s2 = cam.project(obs.x + dx, 0.01f, obs.z + dz)
+                if (s1 != null && s2 != null) {
+                    drawLine(Color.Black.copy(alpha = 0.28f), s1, s2, strokeWidth = bladeThick, cap = StrokeCap.Round)
+                }
+                // Spinning paddle blade
+                drawLine(
+                    color = if (obs.hitFlash > 0.1f) Color.White else ArcadeGold,
+                    start = p1,
+                    end = p2,
+                    strokeWidth = bladeThick + 3f,
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = ArcadeCoral,
+                    start = p1,
+                    end = p2,
+                    strokeWidth = bladeThick * 0.65f,
+                    cap = StrokeCap.Round
+                )
+            }
+            val hubR = (ppm * 0.065f).coerceIn(5f, 16f)
+            drawCircle(color = Color(0xFF13203B), radius = hubR, center = hub)
+            drawCircle(color = ArcadeAqua, radius = hubR * 0.6f, center = hub)
+        }
+        else -> {}
+    }
+}
+
+private fun DrawScope.drawBlockBox3D(
+    cam: Camera3D,
+    centerX: Float,
+    z: Float,
+    halfW: Float,
+    heightM: Float,
+    topColor: Color,
+    rimColor: Color
+) {
+    val bl = cam.project(centerX - halfW, 0f, z) ?: return
+    val br = cam.project(centerX + halfW, 0f, z) ?: return
+    val tl = cam.project(centerX - halfW, heightM, z) ?: return
+    val widthPx = (br.x - bl.x).coerceAtLeast(10f)
+    val heightPx = (bl.y - tl.y).coerceAtLeast(10f)
+    val corner = (heightPx * 0.22f).coerceIn(4f, 14f)
+
+    drawRoundRect(
+        color = Color.Black.copy(alpha = 0.28f),
+        topLeft = Offset(bl.x - 3f, bl.y - 3f),
+        size = Size(widthPx + 6f, (heightPx * 0.26f).coerceIn(4f, 12f)),
+        cornerRadius = CornerRadius(6f, 6f)
+    )
+    drawRoundRect(
+        brush = Brush.verticalGradient(
+            colors = listOf(topColor, Color(0xFF13203B)),
+            startY = tl.y,
+            endY = bl.y
+        ),
+        topLeft = Offset(bl.x, tl.y),
+        size = Size(widthPx, heightPx),
+        cornerRadius = CornerRadius(corner, corner)
+    )
+    drawRoundRect(
+        color = rimColor,
+        topLeft = Offset(bl.x, tl.y),
+        size = Size(widthPx, heightPx),
+        cornerRadius = CornerRadius(corner, corner),
+        style = Stroke(width = 2.4f)
+    )
+}
+
+private fun DrawScope.drawBowlingPin3D(
+    cam: Camera3D,
+    pin: PinState,
+    pinSetTheme: PinSetTheme
+) {
+    val base = cam.project(pin.x, 0f, pin.z) ?: return
+    val top = cam.project(pin.x, BowlingPhysicsEngine.PIN_HEIGHT, pin.z) ?: return
+    val pinHeight = (base.y - top.y).coerceIn(14f, 220f)
     val pinWidth = pinHeight * 0.34f
 
     drawOval(
-        color = Color.Black.copy(alpha = 0.25f * (1f - pin.fallProgress * 0.5f)),
+        color = Color.Black.copy(alpha = 0.26f * (1f - pin.fallProgress * 0.5f)),
         topLeft = Offset(base.x - pinWidth * 0.7f, base.y - pinWidth * 0.2f),
         size = Size(pinWidth * 1.4f, pinWidth * 0.45f)
     )
@@ -433,7 +863,11 @@ private fun DrawScope.drawBowlingPin(
         drawPath(
             path = bodyPath,
             brush = Brush.horizontalGradient(
-                colors = listOf(Color(0xFFDCE3F0).copy(alpha = alpha), PinWhite.copy(alpha = alpha), Color(0xFFCED8EB).copy(alpha = alpha)),
+                colors = listOf(
+                    pinSetTheme.bodyShadow.copy(alpha = alpha),
+                    pinSetTheme.bodyLight.copy(alpha = alpha),
+                    pinSetTheme.bodyShadow.copy(alpha = alpha)
+                ),
                 startX = base.x - pinWidth * 0.6f,
                 endX = base.x + pinWidth * 0.6f
             )
@@ -442,13 +876,13 @@ private fun DrawScope.drawBowlingPin(
         val neckY1 = base.y - pinHeight * 0.68f
         val neckY2 = base.y - pinHeight * 0.74f
         drawLine(
-            color = PinRedStripe.copy(alpha = alpha),
+            color = pinSetTheme.stripeColor.copy(alpha = alpha),
             start = Offset(base.x - pinWidth * 0.24f, neckY1),
             end = Offset(base.x + pinWidth * 0.24f, neckY1),
             strokeWidth = (pinHeight * 0.055f).coerceAtLeast(2f)
         )
         drawLine(
-            color = PinRedStripe.copy(alpha = alpha),
+            color = pinSetTheme.stripeColor.copy(alpha = alpha),
             start = Offset(base.x - pinWidth * 0.21f, neckY2),
             end = Offset(base.x + pinWidth * 0.21f, neckY2),
             strokeWidth = (pinHeight * 0.045f).coerceAtLeast(1.8f)
@@ -456,17 +890,15 @@ private fun DrawScope.drawBowlingPin(
     }
 }
 
-private fun DrawScope.drawBowlingBall(
+private fun DrawScope.drawBowlingBall3D(
+    cam: Camera3D,
     ball: BallState,
-    theme: BallTheme,
-    project: (Float, Float) -> Offset,
-    scaleAt: (Float) -> Float,
-    canvasWidth: Float
+    theme: BallTheme
 ) {
-    val groundPt = project(ball.x, ball.z)
-    val s = scaleAt(ball.z)
-    val radius = (canvasWidth * 0.072f * s).coerceIn(14f, 68f)
-    val center = Offset(groundPt.x, groundPt.y - radius * 0.78f)
+    val groundY = if (ball.inGutter) -BowlingPhysicsEngine.GUTTER_DEPTH else 0f
+    val groundPt = cam.project(ball.x, groundY, ball.z) ?: return
+    val centerPt = cam.project(ball.x, ball.y, ball.z) ?: return
+    val radius = (cam.pixelsPerMeterAt(ball.z, ball.y) * BowlingPhysicsEngine.BALL_RADIUS).coerceIn(9f, 92f)
 
     drawOval(
         color = Color.Black.copy(alpha = 0.32f),
@@ -477,11 +909,11 @@ private fun DrawScope.drawBowlingBall(
     drawCircle(
         brush = Brush.radialGradient(
             colors = listOf(theme.highlightColor, theme.primaryColor, theme.accentColor),
-            center = Offset(center.x - radius * 0.30f, center.y - radius * 0.30f),
+            center = Offset(centerPt.x - radius * 0.30f, centerPt.y - radius * 0.30f),
             radius = radius * 1.38f
         ),
         radius = radius,
-        center = center
+        center = centerPt
     )
 
     val rad = Math.toRadians(ball.rollAngleDeg.toDouble())
@@ -490,14 +922,14 @@ private fun DrawScope.drawBowlingBall(
     if (cos(rad) > -0.25) {
         val holeColor = Color(0xFF101B33).copy(alpha = 0.72f)
         val holeR = radius * 0.12f
-        drawCircle(holeColor, holeR, Offset(center.x - radius * 0.16f + holeXSpin, center.y + holeYOffset - radius * 0.10f))
-        drawCircle(holeColor, holeR, Offset(center.x + radius * 0.16f + holeXSpin, center.y + holeYOffset - radius * 0.10f))
-        drawCircle(holeColor, holeR * 1.15f, Offset(center.x + holeXSpin, center.y + holeYOffset + radius * 0.18f))
+        drawCircle(holeColor, holeR, Offset(centerPt.x - radius * 0.16f + holeXSpin, centerPt.y + holeYOffset - radius * 0.10f))
+        drawCircle(holeColor, holeR, Offset(centerPt.x + radius * 0.16f + holeXSpin, centerPt.y + holeYOffset - radius * 0.10f))
+        drawCircle(holeColor, holeR * 1.15f, Offset(centerPt.x + holeXSpin, centerPt.y + holeYOffset + radius * 0.18f))
     }
 
     drawCircle(
         color = Color.White.copy(alpha = 0.55f),
         radius = radius * 0.16f,
-        center = Offset(center.x - radius * 0.36f, center.y - radius * 0.38f)
+        center = Offset(centerPt.x - radius * 0.36f, centerPt.y - radius * 0.38f)
     )
 }

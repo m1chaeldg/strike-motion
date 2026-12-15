@@ -207,6 +207,50 @@ fun OverheadHoldBadge(
 }
 
 @Composable
+fun PlayerAvatarBadge(
+    avatar: com.kodersoft.model.PlayerAvatar,
+    size: Dp = 28.dp,
+    selected: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val clickMod = if (onClick != null) {
+        Modifier
+            .size(maxOf(size + 12.dp, 48.dp))
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+    } else {
+        Modifier.size(size)
+    }
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier.then(clickMod)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(size)
+                .clip(CircleShape)
+                .background(avatar.badgeColor)
+                .border(
+                    width = if (selected) 2.5.dp else 1.5.dp,
+                    color = if (selected) ArcadeNavy else Color.White.copy(alpha = 0.85f),
+                    shape = CircleShape
+                )
+        ) {
+            Text(
+                text = avatar.badgeText,
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = (size.value * 0.40f).coerceIn(9f, 15f).sp
+            )
+        }
+    }
+}
+
+@Composable
 fun ArcadeScoreboardStrip(
     player: PlayerMatchState,
     currentFrameIndex: Int,
@@ -214,6 +258,7 @@ fun ArcadeScoreboardStrip(
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
+    val totalFrames = player.frames.size.coerceAtLeast(1)
 
     Surface(
         shape = RoundedCornerShape(18.dp),
@@ -229,9 +274,11 @@ fun ArcadeScoreboardStrip(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    BowlingBallBadge(theme = player.ballTheme, size = if (compact) 22.dp else 28.dp)
+                    PlayerAvatarBadge(avatar = player.avatar, size = if (compact) 22.dp else 28.dp)
+                    BowlingBallBadge(theme = player.ballTheme, size = if (compact) 20.dp else 24.dp)
                     Text(
                         text = player.name,
                         style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
@@ -243,10 +290,20 @@ fun ArcadeScoreboardStrip(
                         shape = RoundedCornerShape(8.dp),
                         color = Color.White.copy(alpha = 0.14f)
                     ) {
+                        val badgeLabel = when {
+                            player.isAi -> "AI • ${player.aiSkill.shortLabel.uppercase()}"
+                            player.bumpersEnabled -> "${player.handedness.shortLabel} • BUMPERS"
+                            player.usedBumpersInMatch -> "${player.handedness.shortLabel} • BUMPERS (AUTO-OFF)"
+                            else -> "${player.handedness.shortLabel} • PRO"
+                        }
                         Text(
-                            text = "${player.handedness.shortLabel} • ${if (player.bumpersEnabled) "BUMPERS" else "PRO"}",
+                            text = badgeLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (player.bumpersEnabled) ArcadeAqua else ArcadeGold,
+                            color = when {
+                                player.isAi -> ArcadeMint
+                                player.bumpersEnabled || player.usedBumpersInMatch -> ArcadeAqua
+                                else -> ArcadeGold
+                            },
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
@@ -280,6 +337,7 @@ fun ArcadeScoreboardStrip(
                 player.frames.forEachIndexed { idx, frame ->
                     FrameCell(
                         frame = frame,
+                        totalFrames = totalFrames,
                         isCurrent = idx == currentFrameIndex,
                         compact = compact
                     )
@@ -292,13 +350,14 @@ fun ArcadeScoreboardStrip(
 @Composable
 private fun FrameCell(
     frame: FrameScore,
+    totalFrames: Int,
     isCurrent: Boolean,
     compact: Boolean
 ) {
-    val isTenth = frame.frameNumber == 10
+    val isFinalFrame = frame.frameNumber == totalFrames
     val cellWidth = when {
-        isTenth && compact -> 56.dp
-        isTenth -> 66.dp
+        isFinalFrame && compact -> 56.dp
+        isFinalFrame -> 66.dp
         compact -> 42.dp
         else -> 50.dp
     }
@@ -324,9 +383,14 @@ private fun FrameCell(
             horizontalArrangement = Arrangement.SpaceEvenly,
             modifier = Modifier.fillMaxWidth()
         ) {
-            val slots = if (isTenth) 3 else 2
+            val slots = if (isFinalFrame) 3 else 2
             for (rIdx in 0 until slots) {
-                val sym = BowlingRulesEngine.formatRollSymbol(frame.frameNumber, rIdx, frame.rolls)
+                val sym = BowlingRulesEngine.formatRollSymbol(
+                    frameNumber = frame.frameNumber,
+                    rollIndex = rIdx,
+                    rolls = frame.rolls,
+                    totalFrames = totalFrames
+                )
                 val symColor = when (sym) {
                     "X" -> ArcadeCoral
                     "/" -> ArcadeAqua

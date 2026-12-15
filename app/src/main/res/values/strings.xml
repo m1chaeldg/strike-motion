@@ -9,6 +9,7 @@
     <string name="setup_players_label">Players</string>
     <string name="setup_start_bowling">Step Up &amp; Bowl</string>
     <string name="settings_title">Camera &amp; TV Settings</string>
+    <string name="calibration_title">Body Calibration</string>
     <string name="hall_of_fame_title">Hall of Fame</string>
     <string name="camera_permission_title">Enable Motion Tracking</string>
     <string name="camera_permission_body">StrikeMotion uses your camera 100% on-device to track your arm swing and wrist spin. Video is never recorded or uploaded.</string>
