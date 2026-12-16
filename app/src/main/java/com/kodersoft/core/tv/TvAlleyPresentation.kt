@@ -108,6 +108,8 @@ import com.kodersoft.games.bladeorchard.BladeOrchardUiState
 import com.kodersoft.games.bonkburrow.BonkBurrowArenaCanvas
 import com.kodersoft.games.bonkburrow.BonkBurrowGameMode
 import com.kodersoft.games.bonkburrow.BonkBurrowUiState
+import com.kodersoft.games.barnyardblitz.BarnyardBlitzArenaCanvas
+import com.kodersoft.games.barnyardblitz.BarnyardUiState
 import com.kodersoft.games.netguardian.NetGuardianArenaCanvas
 import com.kodersoft.games.netguardian.NetGuardianGameMode
 import com.kodersoft.games.netguardian.NetGuardianUiState
@@ -142,7 +144,8 @@ enum class TvLobbyGame(val title: String, val subtitle: String, val accent: Colo
     PADDLE_SMASH("Paddle Smash", "Neon Motion Brick Buster", ArcadeAqua),
     BLADE_ORCHARD("Blade Orchard", "Katana Fruit Slicer & Combo Blitz", ArcadeCoral),
     BONK_BURROW("Bonk Burrow", "Whac-a-Mole Reflex Burrows", ArcadeGold),
-    NET_GUARDIAN("Net Guardian", "Full-Body Goalkeeper Saves", ArcadeMint)
+    NET_GUARDIAN("Net Guardian", "Full-Body Goalkeeper Saves", ArcadeMint),
+    BARNYARD_BLITZ("Barnyard Blitz", "2P Party Micro-Games", ArcadeGold)
 }
 
 data class TvLobbyUiState(
@@ -202,6 +205,9 @@ class TvAlleyPresentation(
     private val netGuardianStateFlow: StateFlow<NetGuardianUiState> = MutableStateFlow(NetGuardianUiState()),
     private val isInNetGuardianArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
     private val netGuardianLiveArFrameFlow: StateFlow<ImageBitmap?> = MutableStateFlow(null),
+    private val barnyardBlitzStateFlow: StateFlow<BarnyardUiState> = MutableStateFlow(BarnyardUiState()),
+    private val isInBarnyardBlitzArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
+    private val barnyardBlitzLiveArFrameFlow: StateFlow<ImageBitmap?> = MutableStateFlow(null),
     private val dashboardTvStateFlow: StateFlow<DashboardTvState> = MutableStateFlow(DashboardTvState()),
     private val tvLobbyStateFlow: StateFlow<TvLobbyUiState> = MutableStateFlow(TvLobbyUiState())
 ) : Presentation(outerContext, display), LifecycleOwner, SavedStateRegistryOwner {
@@ -242,6 +248,7 @@ class TvAlleyPresentation(
                 val isInBladeOrchardArena by isInBladeOrchardArenaFlow.collectAsStateWithLifecycle()
                 val isInBonkBurrowArena by isInBonkBurrowArenaFlow.collectAsStateWithLifecycle()
                 val isInNetGuardianArena by isInNetGuardianArenaFlow.collectAsStateWithLifecycle()
+                val isInBarnyardBlitzArena by isInBarnyardBlitzArenaFlow.collectAsStateWithLifecycle()
                 val gameState by gameStateFlow.collectAsStateWithLifecycle()
                 val courtState by courtStateFlow.collectAsStateWithLifecycle()
                 val soccerState by soccerStateFlow.collectAsStateWithLifecycle()
@@ -258,6 +265,8 @@ class TvAlleyPresentation(
                 val bonkBurrowLiveArFrame by bonkBurrowLiveArFrameFlow.collectAsStateWithLifecycle()
                 val netGuardianState by netGuardianStateFlow.collectAsStateWithLifecycle()
                 val netGuardianLiveArFrame by netGuardianLiveArFrameFlow.collectAsStateWithLifecycle()
+                val barnyardBlitzState by barnyardBlitzStateFlow.collectAsStateWithLifecycle()
+                val barnyardBlitzLiveArFrame by barnyardBlitzLiveArFrameFlow.collectAsStateWithLifecycle()
                 val tvLobbyState by tvLobbyStateFlow.collectAsStateWithLifecycle()
                 val kickerLoadout by kickerLoadoutFlow.collectAsStateWithLifecycle()
                 val obstaclePhase by obstacleAnimPhaseFlow.collectAsStateWithLifecycle()
@@ -273,6 +282,13 @@ class TvAlleyPresentation(
 
                 StrikeMotionTheme(darkTheme = useDarkTheme) {
                     when {
+                        isInBarnyardBlitzArena -> {
+                            TvBroadcastBarnyardBlitzContent(
+                                state = barnyardBlitzState,
+                                liveArFrame = barnyardBlitzLiveArFrame,
+                                displayName = display.name ?: "External TV"
+                            )
+                        }
                         isInNetGuardianArena -> {
                             TvBroadcastNetGuardianContent(
                                 state = netGuardianState,
@@ -2262,6 +2278,42 @@ private fun TvBroadcastNetGuardianContent(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     Icon(Icons.Filled.Tv, contentDescription = null, tint = ArcadeMint, modifier = Modifier.size(18.dp))
+                    Text(text = displayName, style = MaterialTheme.typography.labelMedium, color = Color.White)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvBroadcastBarnyardBlitzContent(
+    state: BarnyardUiState,
+    liveArFrame: ImageBitmap?,
+    displayName: String
+) {
+    Box(modifier = Modifier.fillMaxSize().background(Color(0xFF3E2723))) {
+        BarnyardBlitzArenaCanvas(state = state, liveArFrame = liveArFrame, modifier = Modifier.fillMaxSize())
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(shape = RoundedCornerShape(14.dp), color = Color.Black.copy(alpha = 0.72f)) {
+                Text(
+                    text = "BARNYARD BLITZ • ${state.currentMicroGame.title.uppercase()} • ${state.setup.player1Name} ${state.p1Wins} – ${state.p2Wins} ${state.setup.player2Name}",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = ArcadeGold,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            }
+            Surface(shape = RoundedCornerShape(14.dp), color = Color.Black.copy(alpha = 0.72f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Icon(Icons.Filled.Tv, contentDescription = null, tint = ArcadeGold, modifier = Modifier.size(18.dp))
                     Text(text = displayName, style = MaterialTheme.typography.labelMedium, color = Color.White)
                 }
             }

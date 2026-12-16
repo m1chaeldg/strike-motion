@@ -30,7 +30,8 @@ enum class GameId(val storageKey: String) {
     PADDLE_SMASH("paddlesmash"),
     BLADE_ORCHARD("bladeorchard"),
     BONK_BURROW("bonkburrow"),
-    NET_GUARDIAN("netguardian")
+    NET_GUARDIAN("netguardian"),
+    BARNYARD_BLITZ("barnyardblitz")
 }
 
 enum class DashboardLayoutMode(val label: String) {
@@ -243,6 +244,19 @@ object GameCatalog {
             contentColor = ArcadeNavy,
             icon = Icons.Filled.SportsSoccer,
             featuredOrder = 9
+        ),
+        GameCatalogEntry(
+            id = GameId.BARNYARD_BLITZ,
+            title = "Barnyard Blitz",
+            subtitle = "2P rapid-fire 15s party micro-games: squats, mud wipe & balance",
+            category = "Starter Pack",
+            playerCapacityLabel = "2P Party",
+            controlHint = "Full-Body Party",
+            primaryColor = ArcadeGold,
+            rimColor = ArcadeGoldDark,
+            contentColor = ArcadeNavy,
+            icon = Icons.Filled.Celebration,
+            featuredOrder = 10
         )
     )
 

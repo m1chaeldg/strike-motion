@@ -19,6 +19,7 @@ import com.kodersoft.games.airslash.AirSlashUiState
 import com.kodersoft.games.balloon.BalloonUiState
 import com.kodersoft.games.bladeorchard.BladeOrchardUiState
 import com.kodersoft.games.bonkburrow.BonkBurrowUiState
+import com.kodersoft.games.barnyardblitz.BarnyardUiState
 import com.kodersoft.games.netguardian.NetGuardianUiState
 import com.kodersoft.games.court.CourtUiState
 import com.kodersoft.games.juglr.JuglrUiState
@@ -67,6 +68,9 @@ class ExternalTvDisplayManager(
     private val netGuardianStateFlow: StateFlow<NetGuardianUiState> = MutableStateFlow(NetGuardianUiState()),
     private val isInNetGuardianArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
     private val netGuardianLiveArFrameFlow: StateFlow<ImageBitmap?> = MutableStateFlow(null),
+    private val barnyardBlitzStateFlow: StateFlow<BarnyardUiState> = MutableStateFlow(BarnyardUiState()),
+    private val isInBarnyardBlitzArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
+    private val barnyardBlitzLiveArFrameFlow: StateFlow<ImageBitmap?> = MutableStateFlow(null),
     private val dashboardTvStateFlow: StateFlow<DashboardTvState> = MutableStateFlow(DashboardTvState()),
     private val tvLobbyStateFlow: StateFlow<TvLobbyUiState> = MutableStateFlow(TvLobbyUiState())
 ) {
@@ -183,6 +187,9 @@ class ExternalTvDisplayManager(
                 netGuardianStateFlow = netGuardianStateFlow,
                 isInNetGuardianArenaFlow = isInNetGuardianArenaFlow,
                 netGuardianLiveArFrameFlow = netGuardianLiveArFrameFlow,
+                barnyardBlitzStateFlow = barnyardBlitzStateFlow,
+                isInBarnyardBlitzArenaFlow = isInBarnyardBlitzArenaFlow,
+                barnyardBlitzLiveArFrameFlow = barnyardBlitzLiveArFrameFlow,
                 dashboardTvStateFlow = dashboardTvStateFlow,
                 tvLobbyStateFlow = tvLobbyStateFlow
             )
