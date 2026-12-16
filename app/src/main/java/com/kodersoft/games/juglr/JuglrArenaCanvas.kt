@@ -269,8 +269,10 @@ fun JuglrArenaCanvas(
                     fontWeight = FontWeight.ExtraBold
                 )
                 val measuredTitle = textMeasurer.measure(popup.text, style = titleStyle)
-                val tx = (popup.x * w - measuredTitle.size.width * 0.5f).coerceIn(8f, w - measuredTitle.size.width - 8f)
-                val ty = (popup.y * h - measuredTitle.size.height * 0.5f).coerceIn(8f, h - measuredTitle.size.height - 24f)
+                val maxTx = (w - measuredTitle.size.width - 8f).coerceAtLeast(8f)
+                val maxTy = (h - measuredTitle.size.height - 24f).coerceAtLeast(8f)
+                val tx = (popup.x * w - measuredTitle.size.width * 0.5f).coerceIn(8f, maxTx)
+                val ty = (popup.y * h - measuredTitle.size.height * 0.5f).coerceIn(8f, maxTy)
 
                 drawText(
                     textMeasurer = textMeasurer,
@@ -292,7 +294,8 @@ fun JuglrArenaCanvas(
                         fontWeight = FontWeight.ExtraBold
                     )
                     val measuredSub = textMeasurer.measure(sub, style = subStyle)
-                    val sx = (popup.x * w - measuredSub.size.width * 0.5f).coerceIn(8f, w - measuredSub.size.width - 8f)
+                    val maxSx = (w - measuredSub.size.width - 8f).coerceAtLeast(8f)
+                    val sx = (popup.x * w - measuredSub.size.width * 0.5f).coerceIn(8f, maxSx)
                     val sy = (ty + measuredTitle.size.height + 2f).coerceAtMost(h - 24f)
                     drawText(
                         textMeasurer = textMeasurer,

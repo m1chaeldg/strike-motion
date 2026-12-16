@@ -352,4 +352,64 @@ class CourtPhysicsUnitTest {
         val smashRes = smashProc.processFrame(frame(170L, 0.48f, 0.48f), Handedness.RIGHT, 1.0f, true, true, false, false, sport = CourtSport.BADMINTON)
         assertEquals(ShotType.SMASH, smashRes.swing?.shotType)
     }
+
+    @Test
+    fun tennisAndBadmintonReturns_haveRealisticPlayableFlightTime() {
+        val tennisReturn = CourtPhysicsEngine.launchShot(
+            sport = CourtSport.TENNIS,
+            hitterTeam = CourtTeam.OPPONENT,
+            startX = 0f,
+            startY = 0.95f,
+            startZ = 0.88f,
+            impulse = RacketSwingImpulse(
+                aimX = 0.15f,
+                speedNorm = 0.82f,
+                shotType = ShotType.FOREHAND,
+                spinY = 0.30f,
+                spinType = ShotSpinType.TOPSPIN
+            ),
+            timingRating = SwingTimingRating.NICE,
+            isDoubles = false,
+            isServe = false
+        )
+        // After 0.50s (31 * 0.016s), a normal tennis groundstroke should still be in flight before reaching the near baseline
+        var tennisProj = tennisReturn
+        repeat(31) {
+            tennisProj = CourtPhysicsEngine.step(
+                projectile = tennisProj,
+                sport = CourtSport.TENNIS,
+                isDoubles = false,
+                dtSec = 0.016f
+            ).projectile
+        }
+        assertTrue("Tennis return should still be in flight at 0.50s (z=${tennisProj.z})", tennisProj.isInFlight && tennisProj.z > 0.25f)
+
+        val badmintonDrive = CourtPhysicsEngine.launchShot(
+            sport = CourtSport.BADMINTON,
+            hitterTeam = CourtTeam.OPPONENT,
+            startX = 0f,
+            startY = 1.25f,
+            startZ = 0.82f,
+            impulse = RacketSwingImpulse(
+                aimX = -0.15f,
+                speedNorm = 0.82f,
+                shotType = ShotType.FOREHAND,
+                spinY = 0.10f,
+                spinType = ShotSpinType.FLAT
+            ),
+            timingRating = SwingTimingRating.NICE,
+            isDoubles = false,
+            isServe = false
+        )
+        var shuttleProj = badmintonDrive
+        repeat(31) {
+            shuttleProj = CourtPhysicsEngine.step(
+                projectile = shuttleProj,
+                sport = CourtSport.BADMINTON,
+                isDoubles = false,
+                dtSec = 0.016f
+            ).projectile
+        }
+        assertTrue("Badminton return should still be in flight at 0.50s (z=${shuttleProj.z})", shuttleProj.isInFlight && shuttleProj.z > 0.20f)
+    }
 }

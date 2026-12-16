@@ -268,25 +268,25 @@ object CourtPhysicsEngine {
         if (isServe) {
             val serveDepth = (0.69f + (power - 0.72f) * 0.08f).coerceIn(0.62f, 0.75f)
             val tz = if (farSide) serveDepth else (1f - serveDepth)
-            val time = (0.58f / power).coerceIn(0.38f, 0.74f)
+            val time = (0.82f / power).coerceIn(0.62f, 1.05f)
             return ArcParams(tz, time, 0.10f, ShotType.SERVE)
         }
         return when (shotType) {
             ShotType.SMASH -> ArcParams(
                 targetZ = if (farSide) 0.72f else 0.28f,
-                flightTime = (0.42f / power).coerceIn(0.30f, 0.56f),
+                flightTime = (0.68f / power).coerceIn(0.52f, 0.85f),
                 netClearMargin = 0.07f,
                 shotType = ShotType.SMASH
             )
             ShotType.DROP_SHOT -> ArcParams(
                 targetZ = if (farSide) 0.60f else 0.40f,
-                flightTime = 0.74f,
+                flightTime = 0.96f,
                 netClearMargin = 0.12f,
                 shotType = ShotType.DROP_SHOT
             )
             ShotType.LOB_CLEAR -> ArcParams(
                 targetZ = if (farSide) 0.90f else 0.10f,
-                flightTime = 1.18f,
+                flightTime = 1.42f,
                 netClearMargin = 1.15f,
                 shotType = ShotType.LOB_CLEAR
             )
@@ -298,7 +298,7 @@ object CourtPhysicsEngine {
                 val maxDepth = if (mistimedOverdrive) 1.04f else 0.95f
                 val depth = rawDepth.coerceIn(0.66f, maxDepth)
                 val tz = if (farSide) depth else (1f - depth)
-                val time = (0.78f / power).coerceIn(0.46f, 0.98f)
+                val time = (1.12f / power).coerceIn(0.82f, 1.42f)
                 val netMargin = when {
                     spinY >= 0.30f -> 0.24f
                     spinY <= -0.30f -> 0.09f
@@ -322,20 +322,20 @@ object CourtPhysicsEngine {
             val isFlickServe = power >= 0.72f || spinY >= 0.15f
             val depth = if (isFlickServe) 0.88f else 0.65f
             val tz = if (farSide) depth else (1f - depth)
-            val time = if (isFlickServe) 1.02f else 0.68f
+            val time = if (isFlickServe) 1.24f else 0.88f
             val margin = if (isFlickServe) 1.18f else 0.08f
             return ArcParams(tz, time, margin, ShotType.SERVE)
         }
         return when (shotType) {
             ShotType.SMASH -> ArcParams(
                 targetZ = if (farSide) 0.73f else 0.27f,
-                flightTime = (0.36f / power).coerceIn(0.25f, 0.48f),
+                flightTime = (0.58f / power).coerceIn(0.44f, 0.74f),
                 netClearMargin = 0.05f,
                 shotType = ShotType.SMASH
             )
             ShotType.DROP_SHOT -> ArcParams(
                 targetZ = if (farSide) 0.58f else 0.42f,
-                flightTime = 0.66f,
+                flightTime = 0.88f,
                 netClearMargin = 0.08f,
                 shotType = ShotType.DROP_SHOT
             )
@@ -343,16 +343,16 @@ object CourtPhysicsEngine {
                 val depth = (0.90f + (power - 0.70f) * 0.08f).coerceIn(0.84f, 0.96f)
                 ArcParams(
                     targetZ = if (farSide) depth else (1f - depth),
-                    flightTime = 1.16f,
+                    flightTime = 1.38f,
                     netClearMargin = 1.55f,
                     shotType = ShotType.LOB_CLEAR
                 )
             }
             else -> {
-                // Fast flat drive across the net
+                // Crisp flat drive across the net with realistic shuttle deceleration
                 val depth = (0.76f + (power - 0.65f) * 0.22f).coerceIn(0.64f, 0.94f)
                 val tz = if (farSide) depth else (1f - depth)
-                val time = (0.64f / power).coerceIn(0.38f, 0.84f)
+                val time = (0.94f / power).coerceIn(0.68f, 1.22f)
                 ArcParams(tz, time, 0.14f, shotType)
             }
         }

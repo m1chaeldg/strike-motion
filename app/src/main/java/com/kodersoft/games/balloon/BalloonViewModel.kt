@@ -393,7 +393,7 @@ class BalloonViewModel(application: Application) : AndroidViewModel(application)
         touchZoneSlot: Int?
     ) {
         val current = _balloonState.value
-        if (current.phase != BalloonMatchPhase.PLAYING || current.isPaused) return
+        if (current.phase != BalloonMatchPhase.PLAYING || current.isPaused || current.players.isEmpty()) return
 
         // Find topmost (last-drawn) balloon under the cursor/finger
         val hitIndex = current.balloons.indexOfLast { b ->
@@ -840,7 +840,7 @@ class BalloonViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun persistAndRewardMatch(st: BalloonUiState) {
-        if (matchResultsPersisted) return
+        if (matchResultsPersisted || st.players.isEmpty()) return
         matchResultsPersisted = true
         val cfg = st.config
         val topScore = st.players.maxOfOrNull { it.score } ?: 0

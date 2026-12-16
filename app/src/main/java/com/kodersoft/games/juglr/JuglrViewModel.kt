@@ -367,7 +367,7 @@ class JuglrViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun evaluateColliderInteractions(colliders: List<JuglrBodyCollider>) {
         val cur = _juglrState.value
-        if (cur.phase != JuglrMatchPhase.PLAYING || cur.isPaused) return
+        if (cur.phase != JuglrMatchPhase.PLAYING || cur.isPaused || cur.players.isEmpty()) return
         val nowMs = System.currentTimeMillis()
         val cfg = cur.config
         val isSplit = cfg.mode.isSplitScreen
@@ -808,8 +808,10 @@ class JuglrViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 },
                 onBottomCrossed = { dropped ->
-                    if (!dropped.type.isHazard) {
-                        val ownerIdx = if (cfg.mode.isSplitScreen && dropped.zoneOwner == 2) 1 else 0
+                    if (!dropped.type.isHazard && playersUpdated.isNotEmpty()) {
+                        val ownerIdx = if (cfg.mode.isSplitScreen && dropped.zoneOwner == 2) {
+                            1.coerceAtMost(playersUpdated.lastIndex)
+                        } else 0
                         if (cfg.mode.usesLives) {
                             if (cfg.mode == JuglrGameMode.COOP_2P) {
                                 val nextLives = (playersUpdated[0].lives - 1).coerceAtLeast(0)
@@ -1026,7 +1028,7 @@ class JuglrViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun persistAndRewardMatch(st: JuglrUiState) {
-        if (matchResultsPersisted) return
+        if (matchResultsPersisted || st.players.isEmpty()) return
         matchResultsPersisted = true
         val cfg = st.config
         val topScore = if (cfg.mode == JuglrGameMode.COOP_2P) {

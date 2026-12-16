@@ -198,8 +198,10 @@ fun BalloonArenaCanvas(
                 fontWeight = FontWeight.ExtraBold
             )
             val measured = textMeasurer.measure(popup.text, style = style)
-            val tx = (popup.x * w - measured.size.width * 0.5f).coerceIn(8f, w - measured.size.width - 8f)
-            val ty = (popup.y * h - measured.size.height * 0.5f).coerceIn(8f, h - measured.size.height - 8f)
+            val maxTx = (w - measured.size.width - 8f).coerceAtLeast(8f)
+            val maxTy = (h - measured.size.height - 8f).coerceAtLeast(8f)
+            val tx = (popup.x * w - measured.size.width * 0.5f).coerceIn(8f, maxTx)
+            val ty = (popup.y * h - measured.size.height * 0.5f).coerceIn(8f, maxTy)
 
             // Crisp dark outline shadow for readability on bright skies
             val shadowStyle = style.copy(color = ArcadeNavy.copy(alpha = alpha * 0.75f))

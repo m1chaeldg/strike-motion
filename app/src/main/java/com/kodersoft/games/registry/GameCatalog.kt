@@ -7,6 +7,7 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.SportsScore
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.SportsTennis
+import androidx.compose.material.icons.filled.ViewModule
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.kodersoft.core.ui.theme.ArcadeAqua
@@ -24,7 +25,8 @@ enum class GameId(val storageKey: String) {
     SOCCER("soccer"),
     BALLOON("balloon"),
     JUGLR("juglr"),
-    AIR_SLASH("airslash")
+    AIR_SLASH("airslash"),
+    PADDLE_SMASH("paddlesmash")
 }
 
 enum class DashboardLayoutMode(val label: String) {
@@ -185,6 +187,19 @@ object GameCatalog {
             contentColor = Color.White,
             icon = Icons.Filled.MusicNote,
             featuredOrder = 5
+        ),
+        GameCatalogEntry(
+            id = GameId.PADDLE_SMASH,
+            title = "Paddle Smash",
+            subtitle = "Breakout-style neon brick buster with Multi-Ball, Wide Paddle & Twin Lasers",
+            category = "Arcade & Classic Action",
+            playerCapacityLabel = "1–2P",
+            controlHint = "Hip or Wrist X",
+            primaryColor = ArcadeAqua,
+            rimColor = ArcadeAquaDark,
+            contentColor = Color.White,
+            icon = Icons.Filled.ViewModule,
+            featuredOrder = 6
         )
     )
 

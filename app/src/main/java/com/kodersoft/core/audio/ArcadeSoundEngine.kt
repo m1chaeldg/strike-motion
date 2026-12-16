@@ -193,6 +193,38 @@ class ArcadeSoundEngine {
     fun playJuglrTrampoline() = playCached("juglr_trampoline") {
         generateSlide(startFreq = 220f, endFreq = 690f, durationMs = 150)
     }
+
+    fun playPaddleBounce() = playCached("paddle_bounce") {
+        generateChime(floatArrayOf(523.25f), noteMs = 70)
+    }
+
+    fun playBrickHit() = playCached("brick_hit") {
+        generateChime(floatArrayOf(392.0f), noteMs = 55)
+    }
+
+    fun playBrickBreak(combo: Int = 1) {
+        val pitchScale = 1f + (combo.coerceIn(1, 10) - 1) * 0.06f
+        playCached("brick_break_${combo.coerceIn(1, 10)}") {
+            generateChime(floatArrayOf(587.33f * pitchScale, 880.0f * pitchScale), noteMs = 45)
+        }
+    }
+
+    fun playLaserShoot() = playCached("paddle_laser") {
+        generateSlide(startFreq = 1150f, endFreq = 420f, durationMs = 80)
+    }
+
+    fun playPaddlePowerUp() = playCached("paddle_powerup") {
+        generateChime(floatArrayOf(523.25f, 659.25f, 783.99f, 1046.5f), noteMs = 55)
+    }
+
+    fun playPaddleLifeLost() = playCached("paddle_life_lost") {
+        generateSlide(startFreq = 320f, endFreq = 95f, durationMs = 260)
+    }
+
+    fun playStageClear() = playCached("paddle_stage_clear") {
+        generateChime(floatArrayOf(523.25f, 659.25f, 783.99f, 1046.5f, 1318.5f), noteMs = 75)
+    }
+
     fun release() {
         scope.cancel()
         pcmCache.clear()

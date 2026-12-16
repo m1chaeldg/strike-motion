@@ -90,6 +90,9 @@ import com.kodersoft.games.dashboard.HomeScreen
 import com.kodersoft.games.juglr.JuglrArenaScreen
 import com.kodersoft.games.juglr.JuglrSetupScreen
 import com.kodersoft.games.juglr.JuglrViewModel
+import com.kodersoft.games.paddlesmash.PaddleSmashArenaScreen
+import com.kodersoft.games.paddlesmash.PaddleSmashSetupScreen
+import com.kodersoft.games.paddlesmash.PaddleSmashViewModel
 import com.kodersoft.games.soccer.SoccerArenaScreen
 import com.kodersoft.games.soccer.SoccerSetupScreen
 import com.kodersoft.games.soccer.SoccerViewModel
@@ -108,6 +111,8 @@ private const val ROUTE_JUGLR_SETUP = "juglr_setup"
 private const val ROUTE_JUGLR_ARENA = "juglr_arena"
 private const val ROUTE_AIRSLASH_SETUP = "airslash_setup"
 private const val ROUTE_AIRSLASH_ARENA = "airslash_arena"
+private const val ROUTE_PADDLE_SMASH_SETUP = "paddle_smash_setup"
+private const val ROUTE_PADDLE_SMASH_ARENA = "paddle_smash_arena"
 private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_CALIBRATION = "calibration"
 private const val ROUTE_HALL_OF_FAME = "hall_of_fame"
@@ -158,6 +163,7 @@ fun StrikeMotionAuthGate(
             val balloonViewModel: BalloonViewModel = viewModel(key = "balloon_$uid")
             val juglrViewModel: JuglrViewModel = viewModel(key = "juglr_$uid")
             val airSlashViewModel: AirSlashViewModel = viewModel(key = "airslash_$uid")
+            val paddleSmashViewModel: PaddleSmashViewModel = viewModel(key = "paddlesmash_$uid")
             val cloudViewModel: CloudSyncViewModel = viewModel(
                 key = "cloud_$uid",
                 factory = viewModelFactory {
@@ -189,6 +195,7 @@ fun StrikeMotionAuthGate(
                 }
                 balloonViewModel.seedFromSavedProfiles(savedProfilesForBalloon, user.displayName)
                 juglrViewModel.seedFromSavedProfiles(savedProfilesForBalloon, user.displayName)
+                paddleSmashViewModel.seedFromSavedProfiles(savedProfilesForBalloon, user.displayName)
             }
 
             StrikeMotionRoot(
@@ -199,6 +206,7 @@ fun StrikeMotionAuthGate(
                 balloonViewModel = balloonViewModel,
                 juglrViewModel = juglrViewModel,
                 airSlashViewModel = airSlashViewModel,
+                paddleSmashViewModel = paddleSmashViewModel,
                 cloudViewModel = cloudViewModel,
                 currentUserId = uid
             )
@@ -215,6 +223,7 @@ fun StrikeMotionRoot(
     balloonViewModel: BalloonViewModel,
     juglrViewModel: JuglrViewModel,
     airSlashViewModel: AirSlashViewModel,
+    paddleSmashViewModel: PaddleSmashViewModel,
     cloudViewModel: CloudSyncViewModel,
     currentUserId: String
 ) {
@@ -234,6 +243,7 @@ fun StrikeMotionRoot(
             balloonViewModel = balloonViewModel,
             juglrViewModel = juglrViewModel,
             airSlashViewModel = airSlashViewModel,
+            paddleSmashViewModel = paddleSmashViewModel,
             cloudViewModel = cloudViewModel,
             currentUserId = currentUserId
         )
@@ -249,6 +259,7 @@ fun StrikeMotionApp(
     balloonViewModel: BalloonViewModel,
     juglrViewModel: JuglrViewModel,
     airSlashViewModel: AirSlashViewModel,
+    paddleSmashViewModel: PaddleSmashViewModel,
     cloudViewModel: CloudSyncViewModel,
     currentUserId: String
 ) {
@@ -267,12 +278,14 @@ fun StrikeMotionApp(
     val isInBalloonArena = currentRoute == ROUTE_BALLOON_ARENA
     val isInJuglrArena = currentRoute == ROUTE_JUGLR_ARENA
     val isInAirSlashArena = currentRoute == ROUTE_AIRSLASH_ARENA
+    val isInPaddleSmashArena = currentRoute == ROUTE_PADDLE_SMASH_ARENA
     val isInArenaFlow = remember { MutableStateFlow(false) }
     val isInCourtArenaFlow = remember { MutableStateFlow(false) }
     val isInSoccerArenaFlow = remember { MutableStateFlow(false) }
     val isInBalloonArenaFlow = remember { MutableStateFlow(false) }
     val isInJuglrArenaFlow = remember { MutableStateFlow(false) }
     val isInAirSlashArenaFlow = remember { MutableStateFlow(false) }
+    val isInPaddleSmashArenaFlow = remember { MutableStateFlow(false) }
     val tvLobbyStateFlow = remember { MutableStateFlow(TvLobbyUiState()) }
     val tvLobbyState by tvLobbyStateFlow.collectAsStateWithLifecycle()
     val lobbyGestureTracker = remember { LobbyGestureTracker() }
@@ -308,13 +321,16 @@ fun StrikeMotionApp(
     val balloonState by balloonViewModel.balloonState.collectAsStateWithLifecycle()
     val juglrSetupConfig by juglrViewModel.setupConfig.collectAsStateWithLifecycle()
     val juglrState by juglrViewModel.juglrState.collectAsStateWithLifecycle()
+    val paddleSmashSetupConfig by paddleSmashViewModel.setupConfig.collectAsStateWithLifecycle()
+    val paddleSmashState by paddleSmashViewModel.uiState.collectAsStateWithLifecycle()
+    val paddleSmashLiveArFrame by paddleSmashViewModel.liveArFrame.collectAsStateWithLifecycle()
 
     val cloudAccount by cloudViewModel.accountState.collectAsStateWithLifecycle()
     val globalLeaderboardState by cloudViewModel.globalLeaderboard.collectAsStateWithLifecycle()
     val dashboardPrefs by viewModel.dashboardPreferences.collectAsStateWithLifecycle()
     val dashboardGames by viewModel.dashboardGames.collectAsStateWithLifecycle()
 
-    val externalTvManager = remember(activity, viewModel, courtViewModel, soccerViewModel, balloonViewModel, juglrViewModel, airSlashViewModel) {
+    val externalTvManager = remember(activity, viewModel, courtViewModel, soccerViewModel, balloonViewModel, juglrViewModel, airSlashViewModel, paddleSmashViewModel) {
         activity?.let { act ->
             ExternalTvDisplayManager(
                 activity = act,
@@ -337,6 +353,9 @@ fun StrikeMotionApp(
                 juglrLiveArFrameFlow = juglrViewModel.liveArFrame,
                 airSlashStateFlow = airSlashViewModel.uiState,
                 isInAirSlashArenaFlow = isInAirSlashArenaFlow,
+                paddleSmashStateFlow = paddleSmashViewModel.uiState,
+                isInPaddleSmashArenaFlow = isInPaddleSmashArenaFlow,
+                paddleSmashLiveArFrameFlow = paddleSmashViewModel.liveArFrame,
                 dashboardTvStateFlow = viewModel.dashboardTvState,
                 tvLobbyStateFlow = tvLobbyStateFlow
             )
@@ -347,13 +366,14 @@ fun StrikeMotionApp(
 
     var hasAutoShownTutorial by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(isInArena, isInCourtArena, isInSoccerArena, isInBalloonArena, isInJuglrArena, isInAirSlashArena) {
+    LaunchedEffect(isInArena, isInCourtArena, isInSoccerArena, isInBalloonArena, isInJuglrArena, isInAirSlashArena, isInPaddleSmashArena) {
         isInArenaFlow.value = isInArena
         isInCourtArenaFlow.value = isInCourtArena
         isInSoccerArenaFlow.value = isInSoccerArena
         isInBalloonArenaFlow.value = isInBalloonArena
         isInJuglrArenaFlow.value = isInJuglrArena
         isInAirSlashArenaFlow.value = isInAirSlashArena
+        isInPaddleSmashArenaFlow.value = isInPaddleSmashArena
         viewModel.setInArena(isInArena)
     }
 
@@ -424,7 +444,7 @@ fun StrikeMotionApp(
     }
 
     val isSetupRoute = currentRoute in setOf(
-        ROUTE_SETUP, ROUTE_COURT_SETUP, ROUTE_SOCCER_SETUP, ROUTE_JUGLR_SETUP, ROUTE_AIRSLASH_SETUP
+        ROUTE_SETUP, ROUTE_COURT_SETUP, ROUTE_SOCCER_SETUP, ROUTE_JUGLR_SETUP, ROUTE_AIRSLASH_SETUP, ROUTE_PADDLE_SMASH_SETUP
     )
     val isLobbyOrSetupRoute = currentRoute == ROUTE_HOME || isSetupRoute
     val hasCameraPermission = remember(currentRoute) {
@@ -439,12 +459,13 @@ fun StrikeMotionApp(
             ROUTE_SOCCER_SETUP -> TvLobbyGame.SOCCER
             ROUTE_JUGLR_SETUP -> TvLobbyGame.JUGLR
             ROUTE_AIRSLASH_SETUP -> TvLobbyGame.AIRSLASH
+            ROUTE_PADDLE_SMASH_SETUP -> TvLobbyGame.PADDLE_SMASH
             else -> null
         }
         val maxPlayers = when (setupGame) {
             TvLobbyGame.BOWLING -> 6
-            TvLobbyGame.COURT, TvLobbyGame.SOCCER -> 2
-            TvLobbyGame.JUGLR -> 1
+            TvLobbyGame.COURT, TvLobbyGame.SOCCER, TvLobbyGame.PADDLE_SMASH -> 2
+            TvLobbyGame.JUGLR, TvLobbyGame.AIRSLASH -> 1
             null -> 6
         }
         tvLobbyStateFlow.value = tvLobbyStateFlow.value.copy(
@@ -491,6 +512,7 @@ fun StrikeMotionApp(
                 onPlayBalloon = { navController.navigate(ROUTE_BALLOON_SETUP) },
                 onPlayJuglr = { navController.navigate(ROUTE_JUGLR_SETUP) },
                 onPlayAirSlash = { navController.navigate(ROUTE_AIRSLASH_SETUP) },
+                onPlayPaddleSmash = { navController.navigate(ROUTE_PADDLE_SMASH_SETUP) },
                 onOpenProShop = { navController.navigate(ROUTE_PRO_SHOP) },
                 onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
                 onOpenHallOfFame = { navController.navigate(ROUTE_HALL_OF_FAME) },
@@ -847,6 +869,50 @@ fun StrikeMotionApp(
             )
         }
 
+        composable(ROUTE_PADDLE_SMASH_SETUP) {
+            PaddleSmashSetupScreen(
+                config = paddleSmashSetupConfig,
+                onSelectMode = paddleSmashViewModel::selectMode,
+                onSelectControlMode = paddleSmashViewModel::selectControlMode,
+                onSelectDominantHand = paddleSmashViewModel::selectDominantHand,
+                onSelectTheme = paddleSmashViewModel::selectTheme,
+                onSelectStartStage = paddleSmashViewModel::selectStartStage,
+                onPlayerNameChange = paddleSmashViewModel::updatePlayerName,
+                onStartMatch = {
+                    paddleSmashViewModel.startNewMatch()
+                    navController.navigate(ROUTE_PADDLE_SMASH_ARENA)
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(ROUTE_PADDLE_SMASH_ARENA) {
+            PaddleSmashArenaScreen(
+                state = paddleSmashState,
+                settings = settings,
+                liveArFrame = paddleSmashLiveArFrame,
+                onPoseDetected = paddleSmashViewModel::onPoseDetected,
+                onDualPoseDetected = paddleSmashViewModel::onDualPoseDetected,
+                onLiveCameraFrame = paddleSmashViewModel::onLiveCameraFrame,
+                onTouchDrag = paddleSmashViewModel::onTouchDrag,
+                onTouchLaunch = paddleSmashViewModel::onTouchLaunch,
+                onFlipCamera = paddleSmashViewModel::flipCameraLens,
+                onToggleTouchMode = paddleSmashViewModel::toggleTouchFallback,
+                onToggleLiveRoomAr = paddleSmashViewModel::toggleLiveRoomAr,
+                onToggleSound = paddleSmashViewModel::toggleSound,
+                onTogglePause = paddleSmashViewModel::togglePause,
+                onRematch = paddleSmashViewModel::rematch,
+                onBackToSetup = {
+                    paddleSmashViewModel.stopMatchLoop()
+                    navController.popBackStack()
+                },
+                onBackHome = {
+                    paddleSmashViewModel.stopMatchLoop()
+                    navController.popBackStack(ROUTE_HOME, inclusive = false)
+                }
+            )
+        }
+
         composable(ROUTE_AIRSLASH_SETUP) {
             AirSlashSetupScreen(
                 config = airSlashSetupConfig,
@@ -1081,6 +1147,7 @@ fun StrikeMotionApp(
                         ROUTE_SOCCER_SETUP -> TvLobbyGame.SOCCER
                         ROUTE_JUGLR_SETUP -> TvLobbyGame.JUGLR
                         ROUTE_AIRSLASH_SETUP -> TvLobbyGame.AIRSLASH
+                        ROUTE_PADDLE_SMASH_SETUP -> TvLobbyGame.PADDLE_SMASH
                         else -> nextSelected
                     }
                     val names = nextCheckedIn.map { it.name }
@@ -1110,6 +1177,11 @@ fun StrikeMotionApp(
                             airSlashViewModel.startNewSession()
                             navController.navigate(ROUTE_AIRSLASH_ARENA)
                         }
+                        TvLobbyGame.PADDLE_SMASH -> {
+                            paddleSmashViewModel.applyLobbyCheckedInPlayers(names)
+                            paddleSmashViewModel.startNewSession()
+                            navController.navigate(ROUTE_PADDLE_SMASH_ARENA)
+                        }
                     }
                 }
 
@@ -1124,6 +1196,7 @@ fun StrikeMotionApp(
                         TvLobbyGame.SOCCER -> ROUTE_SOCCER_SETUP
                         TvLobbyGame.JUGLR -> ROUTE_JUGLR_SETUP
                         TvLobbyGame.AIRSLASH -> ROUTE_AIRSLASH_SETUP
+                        TvLobbyGame.PADDLE_SMASH -> ROUTE_PADDLE_SMASH_SETUP
                     }
                     navController.navigate(setupRoute)
                 } else if (isSetupRoute && (res.launchTriggered || res.skipCheckInTriggered)) {

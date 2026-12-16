@@ -792,7 +792,12 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
 
         if (pointEndedEvent == null && proj.isInFlight && !aiShotTriggeredForFlight) {
             val aiHitter = pickEligibleAiHitter(movedPlayers, proj, isDoubles)
-            if (aiHitter != null && CourtPhysicsEngine.isInHittingWindow(proj, aiHitter.team, aiHitter.z)) {
+            val tennisReadyToHit = cfg.sport != CourtSport.TENNIS ||
+                aiHitter?.isFrontNetPlayer == true ||
+                proj.bounceCountOnSide >= 1 ||
+                proj.z >= 0.84f ||
+                proj.y >= 1.45f
+            if (aiHitter != null && tennisReadyToHit && CourtPhysicsEngine.isInHittingWindow(proj, aiHitter.team, aiHitter.z)) {
                 val reachDist = abs(aiHitter.x - proj.x)
                 val maxReach = when (aiHitter.aiSkill) {
                     AiSkillLevel.EASY -> 0.42f
@@ -1254,8 +1259,8 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
 
         val roll = Random.nextFloat()
         val shotType = when {
-            proj.isSmashChance && hitter.aiSkill != AiSkillLevel.EASY && roll < 0.70f -> ShotType.SMASH
-            proj.y >= 1.50f && roll < 0.45f -> ShotType.SMASH
+            proj.isSmashChance && hitter.aiSkill != AiSkillLevel.EASY && roll < 0.48f -> ShotType.SMASH
+            proj.y >= 1.65f && roll < 0.28f -> ShotType.SMASH
             roll < 0.16f -> ShotType.DROP_SHOT
             roll < 0.30f -> ShotType.LOB_CLEAR
             targetX > hitter.x -> ShotType.FOREHAND
@@ -1263,9 +1268,9 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         val speedNorm = when (hitter.aiSkill) {
-            AiSkillLevel.EASY -> 0.56f + Random.nextFloat() * 0.18f
-            AiSkillLevel.NORMAL -> 0.72f + Random.nextFloat() * 0.20f
-            AiSkillLevel.HARD -> 0.86f + Random.nextFloat() * 0.18f
+            AiSkillLevel.EASY -> 0.50f + Random.nextFloat() * 0.16f
+            AiSkillLevel.NORMAL -> 0.64f + Random.nextFloat() * 0.18f
+            AiSkillLevel.HARD -> 0.76f + Random.nextFloat() * 0.18f
         }
 
         val spinRoll = Random.nextFloat()

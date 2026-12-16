@@ -115,6 +115,8 @@ import com.kodersoft.games.court.CourtUiState
 import com.kodersoft.games.juglr.JuglrArenaCanvas
 import com.kodersoft.games.juglr.JuglrGameMode
 import com.kodersoft.games.juglr.JuglrUiState
+import com.kodersoft.games.paddlesmash.PaddleSmashArenaCanvas
+import com.kodersoft.games.paddlesmash.PaddleSmashUiState
 import com.kodersoft.games.registry.DashboardTvState
 import com.kodersoft.games.soccer.SoccerArenaCanvas
 import com.kodersoft.games.soccer.SoccerMatchPhase
@@ -127,7 +129,8 @@ enum class TvLobbyGame(val title: String, val subtitle: String, val accent: Colo
     COURT("Court Rally", "Tennis, Badminton & Pickleball", ArcadeAqua),
     SOCCER("Penalty Kick", "Shootout & Golden Ball", ArcadeMint),
     JUGLR("AR Juglr", "Full-Body Reflex Juggling", ArcadeGold),
-    AIRSLASH("AirSlash", "3D Slash & 2D Catch Rhythm", ArcadeCoral)
+    AIRSLASH("AirSlash", "3D Slash & 2D Catch Rhythm", ArcadeCoral),
+    PADDLE_SMASH("Paddle Smash", "Neon Motion Brick Buster", ArcadeAqua)
 }
 
 data class TvLobbyUiState(
@@ -175,6 +178,9 @@ class TvAlleyPresentation(
     private val juglrLiveArFrameFlow: StateFlow<ImageBitmap?> = MutableStateFlow(null),
     private val airSlashStateFlow: StateFlow<AirSlashUiState> = MutableStateFlow(AirSlashUiState()),
     private val isInAirSlashArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
+    private val paddleSmashStateFlow: StateFlow<PaddleSmashUiState> = MutableStateFlow(PaddleSmashUiState()),
+    private val isInPaddleSmashArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
+    private val paddleSmashLiveArFrameFlow: StateFlow<ImageBitmap?> = MutableStateFlow(null),
     private val dashboardTvStateFlow: StateFlow<DashboardTvState> = MutableStateFlow(DashboardTvState()),
     private val tvLobbyStateFlow: StateFlow<TvLobbyUiState> = MutableStateFlow(TvLobbyUiState())
 ) : Presentation(outerContext, display), LifecycleOwner, SavedStateRegistryOwner {
@@ -211,6 +217,7 @@ class TvAlleyPresentation(
                 val isInBalloonArena by isInBalloonArenaFlow.collectAsStateWithLifecycle()
                 val isInJuglrArena by isInJuglrArenaFlow.collectAsStateWithLifecycle()
                 val isInAirSlashArena by isInAirSlashArenaFlow.collectAsStateWithLifecycle()
+                val isInPaddleSmashArena by isInPaddleSmashArenaFlow.collectAsStateWithLifecycle()
                 val gameState by gameStateFlow.collectAsStateWithLifecycle()
                 val courtState by courtStateFlow.collectAsStateWithLifecycle()
                 val soccerState by soccerStateFlow.collectAsStateWithLifecycle()
@@ -219,6 +226,8 @@ class TvAlleyPresentation(
                 val juglrState by juglrStateFlow.collectAsStateWithLifecycle()
                 val juglrLiveArFrame by juglrLiveArFrameFlow.collectAsStateWithLifecycle()
                 val airSlashState by airSlashStateFlow.collectAsStateWithLifecycle()
+                val paddleSmashState by paddleSmashStateFlow.collectAsStateWithLifecycle()
+                val paddleSmashLiveArFrame by paddleSmashLiveArFrameFlow.collectAsStateWithLifecycle()
                 val tvLobbyState by tvLobbyStateFlow.collectAsStateWithLifecycle()
                 val kickerLoadout by kickerLoadoutFlow.collectAsStateWithLifecycle()
                 val obstaclePhase by obstacleAnimPhaseFlow.collectAsStateWithLifecycle()
@@ -234,6 +243,13 @@ class TvAlleyPresentation(
 
                 StrikeMotionTheme(darkTheme = useDarkTheme) {
                     when {
+                        isInPaddleSmashArena -> {
+                            TvBroadcastPaddleSmashContent(
+                                state = paddleSmashState,
+                                liveArFrame = paddleSmashLiveArFrame,
+                                displayName = display.name ?: "External TV"
+                            )
+                        }
                         isInAirSlashArena -> {
                             TvBroadcastAirSlashContent(
                                 state = airSlashState,
@@ -1958,6 +1974,62 @@ private fun TvBroadcastJuglrContent(
         state.callout?.let { callout ->
             Box(modifier = Modifier.align(Alignment.Center)) {
                 CelebrationOverlay(callout = callout, bowlerLoadout = bowlerLoadout)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvBroadcastPaddleSmashContent(
+    state: PaddleSmashUiState,
+    liveArFrame: ImageBitmap?,
+    displayName: String
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ArcadeNavy)
+    ) {
+        PaddleSmashArenaCanvas(
+            state = state,
+            liveArFrame = liveArFrame,
+            modifier = Modifier.fillMaxSize()
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = ArcadeNavy.copy(alpha = 0.85f)
+            ) {
+                Text(
+                    text = "PADDLE SMASH • ${if (state.config.mode.isEndless) "WAVE ${state.waveNumber}" else "STAGE ${state.stageNumber}/30"} • SCORE ${state.score} • LIVES ${state.lives}",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = ArcadeAqua,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            }
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = ArcadeNavy.copy(alpha = 0.85f)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Icon(Icons.Filled.Tv, contentDescription = null, tint = ArcadeAqua, modifier = Modifier.size(18.dp))
+                    Text(
+                        text = displayName,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White
+                    )
+                }
             }
         }
     }

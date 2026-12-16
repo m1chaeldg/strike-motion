@@ -87,6 +87,7 @@ class SettingsRepository(private val context: Context) {
         val DASHBOARD_SORT_MODE = stringPreferencesKey("dashboard_sort_mode")
         val DASHBOARD_BG_THEME = stringPreferencesKey("dashboard_bg_theme")
         val DASHBOARD_MOTION_NAV = booleanPreferencesKey("dashboard_motion_nav")
+        val PADDLE_SMASH_HIGHEST_STAGE = intPreferencesKey("paddle_smash_highest_stage")
 
         fun gameLaunchCountKey(id: GameId) = intPreferencesKey("game_launch_count_${id.storageKey}")
         fun gameLastLaunchKey(id: GameId) = longPreferencesKey("game_last_launch_${id.storageKey}")
@@ -360,6 +361,20 @@ class SettingsRepository(private val context: Context) {
             val tsKey = Keys.gameLastLaunchKey(gameId)
             prefs[countKey] = (prefs[countKey] ?: 0) + 1
             prefs[tsKey] = timestampMs
+        }
+    }
+
+    val paddleSmashHighestStageFlow: Flow<Int> = context.settingsDataStore.data.map { prefs ->
+        (prefs[Keys.PADDLE_SMASH_HIGHEST_STAGE] ?: 1).coerceIn(1, 30)
+    }
+
+    suspend fun unlockPaddleSmashStage(stage: Int) {
+        val clamped = stage.coerceIn(1, 30)
+        context.settingsDataStore.edit { prefs ->
+            val current = prefs[Keys.PADDLE_SMASH_HIGHEST_STAGE] ?: 1
+            if (clamped > current) {
+                prefs[Keys.PADDLE_SMASH_HIGHEST_STAGE] = clamped
+            }
         }
     }
 }

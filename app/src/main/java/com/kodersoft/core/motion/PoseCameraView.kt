@@ -84,6 +84,7 @@ fun PoseCameraView(
     val latestEmitLiveFrames by rememberUpdatedState(emitLiveFrames)
     val latestOnLiveFrame by rememberUpdatedState(onLiveFrame)
     val lastLiveFrameMsRef = remember { java.util.concurrent.atomic.AtomicLong(0L) }
+    val isDisposed = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
 
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
     val poseDetector = remember {
@@ -132,6 +133,10 @@ fun PoseCameraView(
                     .build()
                     .also { analysis ->
                         analysis.setAnalyzer(analysisExecutor) { imageProxy ->
+                            if (isDisposed.get()) {
+                                imageProxy.close()
+                                return@setAnalyzer
+                            }
                             val dualCb = latestOnDualPose
                             val shouldEmitFrame = latestEmitLiveFrames && latestOnLiveFrame != null &&
                                 run {
@@ -191,8 +196,16 @@ fun PoseCameraView(
 
     DisposableEffect(Unit) {
         onDispose {
-            poseDetector.close()
-            secondaryPoseDetector.close()
+            isDisposed.set(true)
+            try {
+                analysisExecutor.execute {
+                    runCatching { poseDetector.close() }
+                    runCatching { secondaryPoseDetector.close() }
+                }
+            } catch (_: Exception) {
+                runCatching { poseDetector.close() }
+                runCatching { secondaryPoseDetector.close() }
+            }
             analysisExecutor.shutdown()
         }
     }
@@ -288,16 +301,20 @@ private fun analyzeFrame(
         imageProxy.height.toFloat()
     }.coerceAtLeast(1f)
 
-    poseDetector.process(inputImage)
-        .addOnSuccessListener { pose ->
-            onPose(pose.toSnapshot(imageProxy, rotationDegrees, effectiveWidth, effectiveHeight, mirrorX))
-        }
-        .addOnFailureListener {
-            onPose(null)
-        }
-        .addOnCompleteListener {
-            imageProxy.close()
-        }
+    try {
+        poseDetector.process(inputImage)
+            .addOnSuccessListener { pose ->
+                onPose(pose.toSnapshot(imageProxy, rotationDegrees, effectiveWidth, effectiveHeight, mirrorX))
+            }
+            .addOnFailureListener {
+                onPose(null)
+            }
+            .addOnCompleteListener {
+                imageProxy.close()
+            }
+    } catch (_: Throwable) {
+        imageProxy.close()
+    }
 }
 
 private fun analyzeDualZoneFrame(

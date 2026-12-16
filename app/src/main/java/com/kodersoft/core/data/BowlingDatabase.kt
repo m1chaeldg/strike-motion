@@ -321,6 +321,21 @@ data class JuglrMatchRecordEntity(
     val goldenStarsPopped: Int
 )
 
+@Entity(tableName = "paddle_smash_matches")
+data class PaddleSmashMatchRecordEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val timestampMs: Long = System.currentTimeMillis(),
+    val playModeLabel: String,
+    val controlModeLabel: String,
+    val player1Name: String,
+    val stageReached: Int,
+    val score: Int,
+    val bricksBroken: Int,
+    val bestCombo: Int,
+    val powerUpsCaught: Int,
+    val won: Boolean
+)
+
 data class CareerStatsSummary(
     val highScore: Int = 0,
     val totalMatches: Int = 0,
@@ -394,6 +409,9 @@ interface BowlingDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertJuglrMatch(match: JuglrMatchRecordEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPaddleSmashMatch(match: PaddleSmashMatchRecordEntity): Long
 
     @Query("SELECT * FROM juglr_matches ORDER BY timestampMs DESC LIMIT 100")
     fun observeJuglrMatches(): Flow<List<JuglrMatchRecordEntity>>
@@ -504,6 +522,12 @@ interface BowlingDao {
     @Query("DELETE FROM juglr_matches")
     suspend fun clearJuglrMatches()
 
+    @Query("SELECT * FROM paddle_smash_matches ORDER BY timestampMs DESC LIMIT 100")
+    fun observePaddleSmashMatches(): Flow<List<PaddleSmashMatchRecordEntity>>
+
+    @Query("DELETE FROM paddle_smash_matches")
+    suspend fun clearPaddleSmashMatches()
+
     @Query("DELETE FROM player_scores")
     suspend fun clearScores()
 
@@ -584,9 +608,10 @@ interface BowlingDao {
         CourtMatchRecordEntity::class,
         SoccerMatchRecordEntity::class,
         BalloonMatchRecordEntity::class,
-        JuglrMatchRecordEntity::class
+        JuglrMatchRecordEntity::class,
+        PaddleSmashMatchRecordEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 abstract class BowlingDatabase : RoomDatabase() {
@@ -819,6 +844,28 @@ abstract class BowlingDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `paddle_smash_matches` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `timestampMs` INTEGER NOT NULL,
+                        `playModeLabel` TEXT NOT NULL,
+                        `controlModeLabel` TEXT NOT NULL,
+                        `player1Name` TEXT NOT NULL,
+                        `stageReached` INTEGER NOT NULL,
+                        `score` INTEGER NOT NULL,
+                        `bricksBroken` INTEGER NOT NULL,
+                        `bestCombo` INTEGER NOT NULL,
+                        `powerUpsCaught` INTEGER NOT NULL,
+                        `won` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): BowlingDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -834,7 +881,8 @@ abstract class BowlingDatabase : RoomDatabase() {
                         MIGRATION_5_6,
                         MIGRATION_6_7,
                         MIGRATION_7_8,
-                        MIGRATION_8_9
+                        MIGRATION_8_9,
+                        MIGRATION_9_10
                     )
                     .build()
                     .also { INSTANCE = it }
@@ -1368,5 +1416,38 @@ class ScoreRepository(private val dao: BowlingDao) {
         dao.clearSoccerMatches()
         dao.clearBalloonMatches()
         dao.clearJuglrMatches()
+        dao.clearPaddleSmashMatches()
+    }
+
+    val paddleSmashMatches: Flow<List<PaddleSmashMatchRecordEntity>> = dao.observePaddleSmashMatches()
+
+    suspend fun saveCompletedPaddleSmashMatch(
+        playModeLabel: String,
+        controlModeLabel: String,
+        player1Name: String,
+        stageReached: Int,
+        score: Int,
+        bricksBroken: Int,
+        bestCombo: Int,
+        powerUpsCaught: Int,
+        won: Boolean
+    ): Long {
+        val now = System.currentTimeMillis()
+        val insertedId = dao.insertPaddleSmashMatch(
+            PaddleSmashMatchRecordEntity(
+                timestampMs = now,
+                playModeLabel = playModeLabel,
+                controlModeLabel = controlModeLabel,
+                player1Name = player1Name,
+                stageReached = stageReached,
+                score = score,
+                bricksBroken = bricksBroken,
+                bestCombo = bestCombo,
+                powerUpsCaught = powerUpsCaught,
+                won = won
+            )
+        )
+        pruneOldMatches(now)
+        return insertedId
     }
 }

@@ -19,6 +19,7 @@ import com.kodersoft.games.airslash.AirSlashUiState
 import com.kodersoft.games.balloon.BalloonUiState
 import com.kodersoft.games.court.CourtUiState
 import com.kodersoft.games.juglr.JuglrUiState
+import com.kodersoft.games.paddlesmash.PaddleSmashUiState
 import com.kodersoft.games.registry.DashboardTvState
 import com.kodersoft.games.soccer.SoccerUiState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,6 +52,9 @@ class ExternalTvDisplayManager(
     private val juglrLiveArFrameFlow: StateFlow<ImageBitmap?> = MutableStateFlow(null),
     private val airSlashStateFlow: StateFlow<AirSlashUiState> = MutableStateFlow(AirSlashUiState()),
     private val isInAirSlashArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
+    private val paddleSmashStateFlow: StateFlow<PaddleSmashUiState> = MutableStateFlow(PaddleSmashUiState()),
+    private val isInPaddleSmashArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
+    private val paddleSmashLiveArFrameFlow: StateFlow<ImageBitmap?> = MutableStateFlow(null),
     private val dashboardTvStateFlow: StateFlow<DashboardTvState> = MutableStateFlow(DashboardTvState()),
     private val tvLobbyStateFlow: StateFlow<TvLobbyUiState> = MutableStateFlow(TvLobbyUiState())
 ) {
@@ -155,6 +159,9 @@ class ExternalTvDisplayManager(
                 juglrLiveArFrameFlow = juglrLiveArFrameFlow,
                 airSlashStateFlow = airSlashStateFlow,
                 isInAirSlashArenaFlow = isInAirSlashArenaFlow,
+                paddleSmashStateFlow = paddleSmashStateFlow,
+                isInPaddleSmashArenaFlow = isInPaddleSmashArenaFlow,
+                paddleSmashLiveArFrameFlow = paddleSmashLiveArFrameFlow,
                 dashboardTvStateFlow = dashboardTvStateFlow,
                 tvLobbyStateFlow = tvLobbyStateFlow
             )
