@@ -79,9 +79,11 @@ fun CourtSetupScreen(
     onSelectDifficulty: (DifficultyLevel) -> Unit,
     onSelectSurfaceTheme: (CourtSurfaceTheme) -> Unit,
     onSelectPlayer1Racket: (RacketTheme) -> Unit,
+    onSelectPlayer2Racket: (RacketTheme) -> Unit = {},
     onPlayer1NameChange: (String) -> Unit,
     onPlayer2NameChange: (String) -> Unit,
     onToggleHandedness: () -> Unit,
+    onTogglePlayer2Handedness: () -> Unit = {},
     onStartMatch: () -> Unit
 ) {
     Box(
@@ -322,41 +324,58 @@ fun CourtSetupScreen(
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    DifficultyLevel.entries.forEach { diff ->
-                        val selected = config.difficulty == diff
-                        val tint = when (diff) {
-                            DifficultyLevel.EASY -> ArcadeMint
-                            DifficultyLevel.NORMAL -> ArcadeGold
-                            DifficultyLevel.HARD -> ArcadeBerry
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (selected) tint else MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(
-                                1.5.dp,
-                                if (selected) tint else MaterialTheme.colorScheme.outline
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable { onSelectDifficulty(diff) }
-                                .testTag("court_diff_${diff.name.lowercase()}")
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(vertical = 12.dp)
+                if (config.playMode.isLocalPvp) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = ArcadeGold.copy(alpha = 0.14f),
+                        border = BorderStroke(1.5.dp, ArcadeGold),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Split-Screen TV & Dual-Zone Camera: Player 1 stands Left, Player 2 stands Right",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                        )
+                    }
+                } else {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        DifficultyLevel.entries.forEach { diff ->
+                            val selected = config.difficulty == diff
+                            val tint = when (diff) {
+                                DifficultyLevel.EASY -> ArcadeMint
+                                DifficultyLevel.NORMAL -> ArcadeGold
+                                DifficultyLevel.HARD -> ArcadeBerry
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (selected) tint else MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(
+                                    1.5.dp,
+                                    if (selected) tint else MaterialTheme.colorScheme.outline
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable { onSelectDifficulty(diff) }
+                                    .testTag("court_diff_${diff.name.lowercase()}")
                             ) {
-                                Text(
-                                    text = "${diff.label} AI",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (selected) ArcadeNavy else MaterialTheme.colorScheme.onSurface
-                                )
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(vertical = 12.dp)
+                                ) {
+                                    Text(
+                                        text = "${diff.label} AI",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (selected) ArcadeNavy else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
                             }
                         }
                     }
@@ -472,17 +491,107 @@ fun CourtSetupScreen(
                             }
                         }
 
-                        if (config.playMode == CourtPlayMode.DOUBLES_COOP) {
+                        if (config.playMode.isTwoPlayer) {
                             Spacer(modifier = Modifier.height(10.dp))
-                            OutlinedTextField(
-                                value = config.player2Name,
-                                onValueChange = onPlayer2NameChange,
-                                label = { Text("Player 2 (Co-op Partner)") },
-                                singleLine = true,
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                OutlinedTextField(
+                                    value = config.player2Name,
+                                    onValueChange = onPlayer2NameChange,
+                                    label = {
+                                        Text(
+                                            if (config.playMode.isLocalPvp) {
+                                                "Player 2 (Right Split)"
+                                            } else {
+                                                "Player 2 (Co-op Right)"
+                                            }
+                                        )
+                                    },
+                                    singleLine = true,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("court_p2_name_input")
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = ArcadeNavy,
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable(onClick = onTogglePlayer2Handedness)
+                                        .testTag("court_p2_hand_button")
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.SwapHoriz,
+                                            contentDescription = "Switch Player 2 Handedness",
+                                            tint = ArcadeCoral,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Text(
+                                            text = config.player2Handedness.shortLabel,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Player 2 Racket",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .testTag("court_p2_name_input")
-                            )
+                                    .horizontalScroll(rememberScrollState())
+                            ) {
+                                RacketTheme.entries.forEach { racket ->
+                                    val selected = config.player2Racket == racket
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (selected) racket.frameColor.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceVariant,
+                                        border = BorderStroke(
+                                            if (selected) 2.dp else 1.dp,
+                                            if (selected) racket.frameColor else MaterialTheme.colorScheme.outline
+                                        ),
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable { onSelectPlayer2Racket(racket) }
+                                            .testTag("court_p2_racket_${racket.name.lowercase()}")
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(14.dp)
+                                                    .clip(CircleShape)
+                                                    .background(racket.frameColor)
+                                            )
+                                            Text(
+                                                text = racket.displayName,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
 
                         Spacer(modifier = Modifier.height(12.dp))

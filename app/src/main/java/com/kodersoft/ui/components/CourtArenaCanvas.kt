@@ -15,15 +15,18 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import com.kodersoft.engine.CourtPhysicsEngine
 import com.kodersoft.model.CosmeticCatalog
+import com.kodersoft.model.CourtCameraPerspective
 import com.kodersoft.model.CourtPlayerState
 import com.kodersoft.model.CourtSport
 import com.kodersoft.model.CourtTeam
 import com.kodersoft.model.CourtUiState
 import com.kodersoft.model.Handedness
+import com.kodersoft.model.ShotSpinType
 import com.kodersoft.model.ShotType
 import com.kodersoft.ui.theme.ArcadeAqua
 import com.kodersoft.ui.theme.ArcadeCoral
 import com.kodersoft.ui.theme.ArcadeGold
+import com.kodersoft.ui.theme.ArcadeMint
 import com.kodersoft.ui.theme.ArcadeNavy
 import kotlin.math.PI
 import kotlin.math.cos
@@ -37,6 +40,7 @@ import kotlin.math.sin
 @Composable
 fun CourtArenaCanvas(
     state: CourtUiState,
+    perspective: CourtCameraPerspective = CourtCameraPerspective.NEAR_PLAYER,
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier = modifier.fillMaxSize()) {
@@ -52,6 +56,7 @@ fun CourtArenaCanvas(
         val theme = state.config.surfaceTheme
         val sport = state.config.sport
         val isDoubles = state.config.playMode.isDoubles
+        val isFarPerspective = perspective == CourtCameraPerspective.FAR_PLAYER
 
         // Perspective geometry anchors
         val topY = h * 0.25f + shakeY
@@ -61,12 +66,14 @@ fun CourtArenaCanvas(
         val centerX = w * 0.5f + shakeX
 
         fun project(cx: Float, cz: Float, cy: Float = 0f): Offset {
-            val clampedZ = cz.coerceIn(-0.25f, 1.25f)
+            val vx = if (isFarPerspective) -cx else cx
+            val vz = if (isFarPerspective) 1f - cz else cz
+            val clampedZ = vz.coerceIn(-0.25f, 1.25f)
             // Perspective depth mapping: z=0 (near) -> 0, z=1 (far) -> 1 with foreshortening
             val depthT = clampedZ / (1f + (1f - clampedZ) * 0.12f)
             val screenYFloor = bottomY - (bottomY - topY) * depthT
             val halfWAtZ = bottomHalfW + (topHalfW - bottomHalfW) * depthT
-            val screenX = centerX + cx * halfWAtZ
+            val screenX = centerX + vx * halfWAtZ
             val heightScale = (h * 0.095f) * (1f - depthT * 0.45f)
             return Offset(screenX, screenYFloor - cy * heightScale)
         }
@@ -157,12 +164,16 @@ fun CourtArenaCanvas(
             )
         }
 
-        // 5. Far Opponent Players (behind the net)
-        state.players.filter { it.team == CourtTeam.OPPONENT }
-            .sortedByDescending { it.z }
+        val farTeam = if (isFarPerspective) CourtTeam.PLAYER else CourtTeam.OPPONENT
+        val nearTeam = if (isFarPerspective) CourtTeam.OPPONENT else CourtTeam.PLAYER
+
+        // 5. Far Players (behind the net from active camera perspective)
+        state.players.filter { it.team == farTeam }
+            .sortedByDescending { if (isFarPerspective) 1f - it.z else it.z }
             .forEach { p ->
+                val viewZ = if (isFarPerspective) 1f - p.z else p.z
                 val pos = project(p.x, p.z)
-                val scale = (0.62f + (1f - p.z) * 0.45f).coerceIn(0.55f, 1.15f)
+                val scale = (0.62f + (1f - viewZ) * 0.45f).coerceIn(0.55f, 1.15f)
                 drawCourtPlayer(p, pos, scale, isNearSide = false, sport = sport)
             }
 
@@ -174,12 +185,13 @@ fun CourtArenaCanvas(
             netShake = state.netShake
         )
 
-        // 7. Near Players (in front of the net)
-        state.players.filter { it.team == CourtTeam.PLAYER }
-            .sortedByDescending { it.z }
+        // 7. Near Players (in front of the net from active camera perspective)
+        state.players.filter { it.team == nearTeam }
+            .sortedByDescending { if (isFarPerspective) 1f - it.z else it.z }
             .forEach { p ->
+                val viewZ = if (isFarPerspective) 1f - p.z else p.z
                 val pos = project(p.x, p.z)
-                val scale = (0.78f + (1f - p.z) * 0.48f).coerceIn(0.75f, 1.32f)
+                val scale = (0.78f + (1f - viewZ) * 0.48f).coerceIn(0.75f, 1.32f)
                 drawCourtPlayer(p, pos, scale, isNearSide = true, sport = sport)
             }
 
@@ -194,34 +206,54 @@ fun CourtArenaCanvas(
         )
 
         if (proj.trail.size >= 2) {
-            val trailColor = when (proj.lastShotType) {
-                ShotType.SMASH -> ArcadeCoral
-                ShotType.DROP_SHOT -> ArcadeGold
+            val trailColor = when {
+                proj.lastShotType == ShotType.SMASH -> ArcadeCoral
+                proj.lastShotType == ShotType.DROP_SHOT -> ArcadeGold
+                proj.spinType != ShotSpinType.FLAT -> proj.spinType.accentColor
                 else -> ArcadeAqua
             }
             for (i in 1 until proj.trail.size) {
                 val p0 = proj.trail[i - 1]
                 val p1 = proj.trail[i]
-                val a = (i.toFloat() / proj.trail.size) * if (proj.lastShotType == ShotType.SMASH) 0.85f else 0.45f
+                val baseAlpha = when {
+                    proj.lastShotType == ShotType.SMASH -> 0.85f
+                    proj.spinType != ShotSpinType.FLAT -> 0.65f
+                    else -> 0.45f
+                }
+                val a = (i.toFloat() / proj.trail.size) * baseAlpha
                 drawLine(
                     color = trailColor.copy(alpha = a),
                     start = project(p0.first, p0.third, p0.second),
                     end = project(p1.first, p1.third, p1.second),
-                    strokeWidth = if (proj.lastShotType == ShotType.SMASH) 7f else 4f,
+                    strokeWidth = if (proj.lastShotType == ShotType.SMASH) 7f else if (proj.spinType != ShotSpinType.FLAT) 5.2f else 4f,
                     cap = StrokeCap.Round
                 )
             }
         }
 
         val ballPos = project(proj.x, proj.z, proj.y)
-        val ballScale = (1f - proj.z * 0.42f + proj.y * 0.08f).coerceIn(0.55f, 1.35f)
+        val viewBallZ = if (isFarPerspective) 1f - proj.z else proj.z
+        val ballScale = (1f - viewBallZ * 0.42f + proj.y * 0.08f).coerceIn(0.55f, 1.35f)
         if (sport == CourtSport.TENNIS) {
-            drawTennisBall(ballPos, radius = 10.5f * ballScale, isSmash = proj.lastShotType == ShotType.SMASH)
+            drawTennisBall(
+                pos = ballPos,
+                radius = 10.5f * ballScale,
+                isSmash = proj.lastShotType == ShotType.SMASH,
+                spinY = proj.spinY,
+                spinColor = proj.spinType.accentColor,
+                rotationDeg = proj.ballRotationDeg
+            )
         } else {
+            val movingAway = if (isFarPerspective) proj.vz <= 0f else proj.vz >= 0f
+            val viewVx = if (isFarPerspective) -proj.vx else proj.vx
             drawShuttlecock(
                 pos = ballPos,
                 scale = ballScale,
-                movingAway = proj.vz >= 0f
+                movingAway = movingAway,
+                pitchDeg = proj.ballRotationDeg,
+                lateralTiltDeg = (viewVx * 22f).coerceIn(-35f, 35f),
+                isSmash = proj.lastShotType == ShotType.SMASH,
+                isInFlight = proj.isInFlight
             )
         }
 
@@ -316,8 +348,8 @@ private fun DrawScope.drawCourtNet(
     netShake: Float
 ) {
     val hw = 1.07f
-    val netH = if (sport == CourtSport.TENNIS) 0.72f else 1.05f
-    val bottomH = if (sport == CourtSport.TENNIS) 0f else 0.52f
+    val netH = if (sport == CourtSport.TENNIS) CourtPhysicsEngine.TENNIS_NET_HEIGHT else CourtPhysicsEngine.BADMINTON_NET_HEIGHT
+    val bottomH = if (sport == CourtSport.TENNIS) 0f else 0.56f
     val flexOffset = if (netShake > 0.01f) sin(netShake * 35f) * 0.05f * netShake else 0f
 
     val bl = project(-hw, CourtPhysicsEngine.NET_Z, bottomH)
@@ -514,11 +546,24 @@ private fun DrawScope.drawCourtPlayer(
     )
 }
 
-private fun DrawScope.drawTennisBall(pos: Offset, radius: Float, isSmash: Boolean) {
+private fun DrawScope.drawTennisBall(
+    pos: Offset,
+    radius: Float,
+    isSmash: Boolean,
+    spinY: Float,
+    spinColor: Color,
+    rotationDeg: Float
+) {
     if (isSmash) {
         drawCircle(
             color = ArcadeCoral.copy(alpha = 0.40f),
             radius = radius * 1.65f,
+            center = pos
+        )
+    } else if (kotlin.math.abs(spinY) >= 0.35f) {
+        drawCircle(
+            color = spinColor.copy(alpha = 0.28f),
+            radius = radius * 1.45f,
             center = pos
         )
     }
@@ -533,7 +578,7 @@ private fun DrawScope.drawTennisBall(pos: Offset, radius: Float, isSmash: Boolea
     )
     drawArc(
         color = Color.White.copy(alpha = 0.85f),
-        startAngle = 25f,
+        startAngle = 25f + rotationDeg,
         sweepAngle = 140f,
         useCenter = false,
         topLeft = Offset(pos.x - radius * 0.72f, pos.y - radius * 0.72f),
@@ -542,17 +587,47 @@ private fun DrawScope.drawTennisBall(pos: Offset, radius: Float, isSmash: Boolea
     )
 }
 
-private fun DrawScope.drawShuttlecock(pos: Offset, scale: Float, movingAway: Boolean) {
+private fun DrawScope.drawShuttlecock(
+    pos: Offset,
+    scale: Float,
+    movingAway: Boolean,
+    pitchDeg: Float,
+    lateralTiltDeg: Float,
+    isSmash: Boolean,
+    isInFlight: Boolean
+) {
     val r = 7.5f * scale
-    val dir = if (movingAway) 1f else -1f
-    val skirt = Path().apply {
-        moveTo(pos.x - r * 0.4f, pos.y)
-        lineTo(pos.x + r * 0.4f, pos.y)
-        lineTo(pos.x + r * 1.35f, pos.y - dir * r * 1.9f)
-        lineTo(pos.x - r * 1.35f, pos.y - dir * r * 1.9f)
-        close()
+    if (isSmash && isInFlight) {
+        drawCircle(
+            color = ArcadeCoral.copy(alpha = 0.36f),
+            radius = r * 1.8f,
+            center = pos
+        )
     }
-    drawPath(skirt, color = Color(0xFFF8FAFC))
-    drawPath(skirt, color = ArcadeAqua.copy(alpha = 0.55f), style = Stroke(width = 1.6f))
-    drawCircle(color = Color(0xFFFF5252), radius = r * 0.58f, center = pos)
+    // Base direction: pointing up/away when climbing or away, cork-down during steep drop
+    val baseRot = when {
+        !isInFlight -> 0f
+        movingAway -> (pitchDeg * 0.65f + lateralTiltDeg).coerceIn(-75f, 75f)
+        else -> (180f - pitchDeg * 0.65f - lateralTiltDeg)
+    }
+    rotate(degrees = baseRot, pivot = pos) {
+        val skirt = Path().apply {
+            moveTo(pos.x - r * 0.42f, pos.y)
+            lineTo(pos.x + r * 0.42f, pos.y)
+            lineTo(pos.x + r * 1.38f, pos.y - r * 2.0f)
+            lineTo(pos.x - r * 1.38f, pos.y - r * 2.0f)
+            close()
+        }
+        drawPath(skirt, color = Color(0xFFF8FAFC))
+        drawPath(skirt, color = ArcadeAqua.copy(alpha = 0.62f), style = Stroke(width = 1.5f))
+        // Feather rib lines
+        drawLine(
+            color = ArcadeAqua.copy(alpha = 0.38f),
+            start = Offset(pos.x, pos.y),
+            end = Offset(pos.x, pos.y - r * 1.95f),
+            strokeWidth = 1.1f
+        )
+        drawCircle(color = ArcadeCoral, radius = r * 0.58f, center = pos)
+        drawCircle(color = Color.White.copy(alpha = 0.55f), radius = r * 0.22f, center = Offset(pos.x - r * 0.16f, pos.y - r * 0.16f))
+    }
 }

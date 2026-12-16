@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -64,6 +65,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -76,13 +78,16 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.kodersoft.R
 import com.kodersoft.model.AppSettings
+import com.kodersoft.model.CourtCameraPerspective
 import com.kodersoft.model.CourtMatchPhase
+import com.kodersoft.model.CourtPlayMode
 import com.kodersoft.model.CourtSport
 import com.kodersoft.model.CourtTeam
 import com.kodersoft.model.CourtUiState
 import com.kodersoft.model.Handedness
 import com.kodersoft.model.PoseSnapshot
 import com.kodersoft.model.RacketSwingImpulse
+import com.kodersoft.model.ShotSpinType
 import com.kodersoft.model.ShotType
 import com.kodersoft.model.TrackingPhase
 import com.kodersoft.motion.PoseCameraView
@@ -103,6 +108,7 @@ fun CourtArenaScreen(
     state: CourtUiState,
     settings: AppSettings,
     onPoseDetected: (PoseSnapshot?) -> Unit,
+    onDualPoseDetected: (PoseSnapshot?, PoseSnapshot?) -> Unit = { _, _ -> },
     onTouchSwing: (RacketSwingImpulse) -> Unit,
     onFlipCamera: () -> Unit,
     onToggleTouchMode: () -> Unit,
@@ -147,62 +153,151 @@ fun CourtArenaScreen(
     var dragStart by remember { mutableStateOf(Offset.Zero) }
     var dragEnd by remember { mutableStateOf(Offset.Zero) }
 
-    val isPreServePlayer = state.phase == CourtMatchPhase.PRE_SERVE &&
-        state.score.servingTeam == CourtTeam.PLAYER
-    val canSmashNow = state.motion.isSmashWindowOpen
+    val isLocalPvp = state.config.playMode.isLocalPvp
+    val isTwoPlayer = state.config.playMode.isTwoPlayer
+    val isPreServeHuman = state.phase == CourtMatchPhase.PRE_SERVE &&
+        (state.score.servingTeam == CourtTeam.PLAYER || isLocalPvp)
+    val servingSlot = when {
+        isLocalPvp -> if (state.score.servingTeam == CourtTeam.OPPONENT) 2 else 1
+        state.config.playMode == CourtPlayMode.DOUBLES_COOP -> state.score.servingPlayerSlot
+        else -> 1
+    }
+    val canSmashNow = state.motion.isSmashWindowOpen || (isTwoPlayer && state.motion.p2SmashWindowOpen)
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        // 1. Full-bleed 3D Court Canvas + Swipe/Flick Gesture Layer
-        CourtArenaCanvas(
-            state = state,
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(state.phase, state.isPaused) {
-                    detectDragGestures(
-                        onDragStart = { offset ->
-                            dragStart = offset
-                            dragEnd = offset
-                        },
-                        onDrag = { change, _ ->
-                            change.consume()
-                            dragEnd = change.position
-                        },
-                        onDragEnd = {
-                            val dx = dragEnd.x - dragStart.x
-                            val dy = dragEnd.y - dragStart.y
-                            val dist = hypot(dx, dy)
-                            if (dist < 18f) {
-                                onTouchSwing(
-                                    RacketSwingImpulse(
-                                        aimX = 0f,
-                                        speedNorm = 0.72f,
-                                        shotType = if (isPreServePlayer) ShotType.SERVE else ShotType.FOREHAND
-                                    )
-                                )
-                            } else {
-                                val aimX = (dx / (size.width * 0.35f)).coerceIn(-0.92f, 0.92f)
-                                val power = (dist / (size.height * 0.30f)).coerceIn(0.45f, 1.0f)
-                                val shotType = when {
-                                    isPreServePlayer -> ShotType.SERVE
-                                    canSmashNow && dy > 25f -> ShotType.SMASH
-                                    dist < size.height * 0.10f -> ShotType.DROP_SHOT
-                                    dy < -size.height * 0.24f -> ShotType.LOB_CLEAR
-                                    dx < 0f -> ShotType.BACKHAND
-                                    else -> ShotType.FOREHAND
+    val isBadminton = state.config.sport == CourtSport.BADMINTON
+    val swipeModifier = Modifier
+        .fillMaxSize()
+        .pointerInput(state.phase, state.isPaused, isTwoPlayer, isLocalPvp, isBadminton) {
+            detectDragGestures(
+                onDragStart = { offset ->
+                    dragStart = offset
+                    dragEnd = offset
+                },
+                onDrag = { change, _ ->
+                    change.consume()
+                    dragEnd = change.position
+                },
+                onDragEnd = {
+                    val slot = if (isTwoPlayer && dragStart.x >= size.width * 0.5f) 2 else 1
+                    val dx = dragEnd.x - dragStart.x
+                    val dy = dragEnd.y - dragStart.y
+                    val dist = hypot(dx, dy)
+                    val isPreServeForSlot = state.phase == CourtMatchPhase.PRE_SERVE &&
+                        (!isLocalPvp && state.score.servingTeam == CourtTeam.PLAYER ||
+                            isLocalPvp && ((slot == 1 && state.score.servingTeam == CourtTeam.PLAYER) ||
+                                (slot == 2 && state.score.servingTeam == CourtTeam.OPPONENT)))
+                    if (dist < 18f) {
+                        onTouchSwing(
+                            RacketSwingImpulse(
+                                aimX = 0f,
+                                speedNorm = if (isPreServeForSlot && isBadminton) 0.58f else 0.72f,
+                                shotType = if (isPreServeForSlot) ShotType.SERVE else ShotType.FOREHAND,
+                                playerSlotHint = slot,
+                                spinY = if (isPreServeForSlot && isBadminton) -0.35f else 0f,
+                                spinType = if (isPreServeForSlot && isBadminton) ShotSpinType.SLICE else ShotSpinType.FLAT
+                            )
+                        )
+                    } else {
+                        val widthDenom = if (isLocalPvp) size.width * 0.18f else size.width * 0.35f
+                        val aimX = (dx / widthDenom).coerceIn(-0.92f, 0.92f)
+                        val power = (dist / (size.height * 0.28f)).coerceIn(0.42f, 1.12f)
+                        val slotSmash = if (slot == 2) state.motion.p2SmashWindowOpen else state.motion.isSmashWindowOpen
+                        val shotType = when {
+                            isPreServeForSlot -> ShotType.SERVE
+                            slotSmash && dy > 25f -> ShotType.SMASH
+                            isBadminton && dy < -size.height * 0.14f && abs(dx) < size.width * 0.24f -> ShotType.LOB_CLEAR
+                            isBadminton && (dist < size.height * 0.11f || dy > size.height * 0.06f) -> ShotType.DROP_SHOT
+                            dist < size.height * 0.10f -> ShotType.DROP_SHOT
+                            dy < -size.height * 0.30f && abs(dx) < size.width * 0.12f -> ShotType.LOB_CLEAR
+                            dx < 0f -> ShotType.BACKHAND
+                            else -> ShotType.FOREHAND
+                        }
+                        val (spinY, spinType) = if (isBadminton) {
+                            when (shotType) {
+                                ShotType.SERVE -> {
+                                    if (dist > size.height * 0.22f || dy < -size.height * 0.10f) {
+                                        0.35f to ShotSpinType.TOPSPIN
+                                    } else {
+                                        -0.35f to ShotSpinType.SLICE
+                                    }
                                 }
-                                onTouchSwing(
-                                    RacketSwingImpulse(
-                                        aimX = aimX,
-                                        speedNorm = power,
-                                        shotType = shotType,
-                                        isOverhead = shotType == ShotType.SMASH || shotType == ShotType.SERVE
-                                    )
-                                )
+                                ShotType.SMASH -> 0.15f to ShotSpinType.FLAT
+                                ShotType.DROP_SHOT -> -0.68f to ShotSpinType.SLICE
+                                ShotType.LOB_CLEAR -> 0.32f to ShotSpinType.TOPSPIN
+                                else -> 0.05f to ShotSpinType.FLAT
+                            }
+                        } else {
+                            when (shotType) {
+                                ShotType.SERVE -> {
+                                    if (abs(dx) > size.width * 0.11f) 0.45f to ShotSpinType.KICK
+                                    else 0.18f to ShotSpinType.FLAT
+                                }
+                                ShotType.SMASH -> 0.16f to ShotSpinType.FLAT
+                                ShotType.DROP_SHOT -> -0.62f to ShotSpinType.SLICE
+                                ShotType.LOB_CLEAR -> 0.28f to ShotSpinType.TOPSPIN
+                                else -> when {
+                                    dy < -size.height * 0.08f -> {
+                                        val amt = ((-dy / (size.height * 0.25f))).coerceIn(0.38f, 0.95f)
+                                        amt to ShotSpinType.TOPSPIN
+                                    }
+                                    dy > size.height * 0.05f -> {
+                                        val amt = (-(dy / (size.height * 0.24f))).coerceIn(-0.88f, -0.38f)
+                                        amt to ShotSpinType.SLICE
+                                    }
+                                    else -> 0.12f to ShotSpinType.FLAT
+                                }
                             }
                         }
+                        onTouchSwing(
+                            RacketSwingImpulse(
+                                aimX = aimX,
+                                speedNorm = power,
+                                shotType = shotType,
+                                isOverhead = shotType == ShotType.SMASH || (shotType == ShotType.SERVE && !isBadminton),
+                                playerSlotHint = slot,
+                                spinY = spinY,
+                                spinType = spinType
+                            )
+                        )
+                    }
+                }
+            )
+        }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // 1. Full-bleed 3D Court Canvas (Split-Screen when 1v1 Local PvP) + Swipe Layer
+        if (isLocalPvp) {
+            Row(modifier = swipeModifier) {
+                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    CourtArenaCanvas(
+                        state = state,
+                        perspective = CourtCameraPerspective.NEAR_PLAYER,
+                        modifier = Modifier.fillMaxSize()
                     )
                 }
-        )
+                Box(
+                    modifier = Modifier
+                        .width(3.dp)
+                        .fillMaxHeight()
+                        .background(
+                            Brush.verticalGradient(listOf(ArcadeAqua, ArcadeGold, ArcadeCoral))
+                        )
+                )
+                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    CourtArenaCanvas(
+                        state = state,
+                        perspective = CourtCameraPerspective.FAR_PLAYER,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+        } else {
+            CourtArenaCanvas(
+                state = state,
+                perspective = CourtCameraPerspective.NEAR_PLAYER,
+                modifier = swipeModifier
+            )
+        }
 
         // 2. Top Scoreboard HUD & Utility Controls
         Column(
@@ -316,7 +411,7 @@ fun CourtArenaScreen(
             }
         }
 
-        // 3. Camera PiP Overlay (when Camera permission granted and Touch Fallback is OFF)
+        // 3. Camera PiP Overlay (supports Single-Zone or Left/Right Split-Zone 2P tracking)
         if (hasCameraPermission && !state.motion.isTouchFallback) {
             val mappedPhase = when {
                 state.motion.isSmashWindowOpen -> TrackingPhase.BACKSWING
@@ -324,14 +419,22 @@ fun CourtArenaScreen(
                 state.motion.isBodyFramed -> TrackingPhase.AIMING
                 else -> TrackingPhase.NO_POSE
             }
+            val p2MappedPhase = when {
+                state.motion.p2SmashWindowOpen -> TrackingPhase.BACKSWING
+                state.motion.p2CanHitNow -> TrackingPhase.READY_POSE
+                state.motion.p2BodyFramed -> TrackingPhase.AIMING
+                else -> TrackingPhase.NO_POSE
+            }
+            val pipWidth = if (isTwoPlayer) 168.dp else 112.dp
+            val pipHeight = if (isTwoPlayer) 128.dp else 146.dp
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 border = BorderStroke(
                     2.5.dp,
                     when {
-                        state.motion.isSmashWindowOpen -> ArcadeCoral
-                        state.motion.canHitNow -> ArcadeMint
-                        state.motion.isBodyFramed -> ArcadeAqua
+                        canSmashNow -> ArcadeCoral
+                        state.motion.canHitNow || (isTwoPlayer && state.motion.p2CanHitNow) -> ArcadeMint
+                        state.motion.isBodyFramed && (!isTwoPlayer || state.motion.p2BodyFramed) -> ArcadeAqua
                         else -> ArcadeGold
                     }
                 ),
@@ -340,17 +443,58 @@ fun CourtArenaScreen(
                     .align(Alignment.BottomEnd)
                     .navigationBarsPadding()
                     .padding(end = 14.dp, bottom = 86.dp)
-                    .size(width = 112.dp, height = 146.dp)
+                    .size(width = pipWidth, height = pipHeight)
             ) {
-                PoseCameraView(
-                    cameraLens = settings.cameraLens,
-                    mirrorTracking = settings.mirrorTracking,
-                    activeHandedness = state.config.player1Handedness,
-                    trackingPhase = mappedPhase,
-                    poseSnapshot = state.motion.pose,
-                    onPoseDetected = onPoseDetected,
-                    modifier = Modifier.fillMaxSize()
-                )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    PoseCameraView(
+                        cameraLens = settings.cameraLens,
+                        mirrorTracking = settings.mirrorTracking,
+                        activeHandedness = state.config.player1Handedness,
+                        trackingPhase = mappedPhase,
+                        poseSnapshot = state.motion.pose,
+                        onPoseDetected = onPoseDetected,
+                        dualPlayerSplitTracking = isTwoPlayer,
+                        p2Handedness = state.config.player2Handedness,
+                        p2TrackingPhase = p2MappedPhase,
+                        p2PoseSnapshot = state.motion.p2Pose,
+                        onDualPoseDetected = onDualPoseDetected,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    if (isTwoPlayer) {
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = ArcadeNavy.copy(alpha = 0.85f)
+                            ) {
+                                Text(
+                                    text = "P1",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (state.motion.isBodyFramed) ArcadeAqua else ArcadeGold,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = ArcadeNavy.copy(alpha = 0.85f)
+                            ) {
+                                Text(
+                                    text = "P2",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (state.motion.p2BodyFramed) ArcadeCoral else ArcadeGold,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -366,40 +510,146 @@ fun CourtArenaScreen(
                     .widthIn(max = 560.dp)
                     .fillMaxWidth()
             ) {
-                if (isPreServePlayer) {
+                if (isPreServeHuman) {
+                    val serveNoun = if (isBadminton) "SHUTTLE" else "BALL"
+                    val serveLabel = when {
+                        isLocalPvp && servingSlot == 1 ->
+                            "${state.config.player1Name.ifBlank { "P1" }.uppercase()} SERVE"
+                        isLocalPvp ->
+                            "${state.config.player2Name.ifBlank { "P2" }.uppercase()} SERVE"
+                        else -> "SERVE $serveNoun"
+                    }
                     ArcadeActionButton(
-                        text = "SERVE BALL",
+                        text = serveLabel,
                         icon = Icons.Filled.SportsTennis,
-                        containerColor = ArcadeCoral,
-                        rimColor = ArcadeCoralDark,
+                        containerColor = if (servingSlot == 2 && isLocalPvp) ArcadeAqua else ArcadeCoral,
+                        rimColor = if (servingSlot == 2 && isLocalPvp) Color(0xFF0088A3) else ArcadeCoralDark,
                         onClick = {
                             onTouchSwing(
                                 RacketSwingImpulse(
                                     aimX = if (state.score.serveFromRight) -0.45f else 0.45f,
-                                    speedNorm = 0.80f,
+                                    speedNorm = if (isBadminton) 0.58f else 0.80f,
                                     shotType = ShotType.SERVE,
-                                    isOverhead = true
+                                    isOverhead = !isBadminton,
+                                    playerSlotHint = servingSlot,
+                                    spinY = if (isBadminton) -0.35f else 0.18f,
+                                    spinType = if (isBadminton) ShotSpinType.SLICE else ShotSpinType.FLAT
                                 )
                             )
                         },
                         testTagName = "court_serve_button",
                         modifier = Modifier.fillMaxWidth()
                     )
+                } else if (isLocalPvp) {
+                    val p1Tag = state.config.player1Name.ifBlank { "P1" }.take(8)
+                    val p2Tag = state.config.player2Name.ifBlank { "P2" }.take(8)
+                    QuickShotPill(
+                        label = "$p1Tag Hit",
+                        color = ArcadeAqua,
+                        isHighlighted = state.motion.canHitNow,
+                        onClick = {
+                            onTouchSwing(
+                                RacketSwingImpulse(
+                                    aimX = 0.35f,
+                                    speedNorm = if (state.motion.isSmashWindowOpen) 1.04f else 0.82f,
+                                    shotType = if (state.motion.isSmashWindowOpen) ShotType.SMASH else ShotType.FOREHAND,
+                                    isOverhead = state.motion.isSmashWindowOpen,
+                                    playerSlotHint = 1,
+                                    spinY = if (state.motion.isSmashWindowOpen) 0.16f else 0.45f,
+                                    spinType = if (state.motion.isSmashWindowOpen) ShotSpinType.FLAT else ShotSpinType.TOPSPIN
+                                )
+                            )
+                        },
+                        testTagName = "court_p1_hit",
+                        modifier = Modifier.weight(1f)
+                    )
+                    QuickShotPill(
+                        label = "$p1Tag Drop",
+                        color = ArcadeGold,
+                        onClick = {
+                            onTouchSwing(
+                                RacketSwingImpulse(
+                                    aimX = -0.30f,
+                                    speedNorm = 0.52f,
+                                    shotType = ShotType.DROP_SHOT,
+                                    playerSlotHint = 1,
+                                    spinY = -0.62f,
+                                    spinType = ShotSpinType.SLICE
+                                )
+                            )
+                        },
+                        testTagName = "court_p1_drop",
+                        modifier = Modifier.weight(1f)
+                    )
+                    QuickShotPill(
+                        label = "$p2Tag Drop",
+                        color = ArcadeGold,
+                        onClick = {
+                            onTouchSwing(
+                                RacketSwingImpulse(
+                                    aimX = 0.30f,
+                                    speedNorm = 0.52f,
+                                    shotType = ShotType.DROP_SHOT,
+                                    playerSlotHint = 2,
+                                    spinY = -0.62f,
+                                    spinType = ShotSpinType.SLICE
+                                )
+                            )
+                        },
+                        testTagName = "court_p2_drop",
+                        modifier = Modifier.weight(1f)
+                    )
+                    QuickShotPill(
+                        label = "$p2Tag Hit",
+                        color = ArcadeCoral,
+                        isHighlighted = state.motion.p2CanHitNow,
+                        onClick = {
+                            onTouchSwing(
+                                RacketSwingImpulse(
+                                    aimX = -0.35f,
+                                    speedNorm = if (state.motion.p2SmashWindowOpen) 1.04f else 0.82f,
+                                    shotType = if (state.motion.p2SmashWindowOpen) ShotType.SMASH else ShotType.FOREHAND,
+                                    isOverhead = state.motion.p2SmashWindowOpen,
+                                    playerSlotHint = 2,
+                                    spinY = if (state.motion.p2SmashWindowOpen) 0.16f else 0.45f,
+                                    spinType = if (state.motion.p2SmashWindowOpen) ShotSpinType.FLAT else ShotSpinType.TOPSPIN
+                                )
+                            )
+                        },
+                        testTagName = "court_p2_hit",
+                        modifier = Modifier.weight(1f)
+                    )
                 } else {
                     QuickShotPill(
-                        label = "Left",
+                        label = if (isBadminton) "Drive L" else "Left",
                         color = ArcadeAqua,
                         onClick = {
-                            onTouchSwing(RacketSwingImpulse(-0.68f, 0.78f, ShotType.BACKHAND))
+                            onTouchSwing(
+                                RacketSwingImpulse(
+                                    aimX = -0.68f,
+                                    speedNorm = if (isBadminton) 0.88f else 0.82f,
+                                    shotType = ShotType.BACKHAND,
+                                    spinY = if (isBadminton) 0.05f else 0.45f,
+                                    spinType = if (isBadminton) ShotSpinType.FLAT else ShotSpinType.TOPSPIN
+                                )
+                            )
                         },
                         testTagName = "court_shot_left",
                         modifier = Modifier.weight(1f)
                     )
                     QuickShotPill(
-                        label = "Drop",
+                        label = if (isBadminton) "Net Drop" else "Drop",
                         color = ArcadeGold,
                         onClick = {
-                            onTouchSwing(RacketSwingImpulse(0.22f, 0.50f, ShotType.DROP_SHOT))
+                            onTouchSwing(
+                                RacketSwingImpulse(
+                                    aimX = 0.22f,
+                                    speedNorm = 0.50f,
+                                    shotType = ShotType.DROP_SHOT,
+                                    spinY = if (isBadminton) -0.68f else -0.62f,
+                                    spinType = ShotSpinType.SLICE
+                                )
+                            )
                         },
                         testTagName = "court_shot_drop",
                         modifier = Modifier.weight(1f)
@@ -412,9 +662,11 @@ fun CourtArenaScreen(
                             onTouchSwing(
                                 RacketSwingImpulse(
                                     aimX = if (canSmashNow) 0.55f else 0.0f,
-                                    speedNorm = if (canSmashNow) 1.0f else 0.75f,
+                                    speedNorm = if (canSmashNow) 1.06f else 0.78f,
                                     shotType = if (canSmashNow) ShotType.SMASH else ShotType.LOB_CLEAR,
-                                    isOverhead = canSmashNow
+                                    isOverhead = canSmashNow,
+                                    spinY = if (canSmashNow) 0.16f else 0.30f,
+                                    spinType = if (canSmashNow) ShotSpinType.FLAT else ShotSpinType.TOPSPIN
                                 )
                             )
                         },
@@ -422,10 +674,18 @@ fun CourtArenaScreen(
                         modifier = Modifier.weight(1.15f)
                     )
                     QuickShotPill(
-                        label = "Right",
+                        label = if (isBadminton) "Drive R" else "Right",
                         color = ArcadeAqua,
                         onClick = {
-                            onTouchSwing(RacketSwingImpulse(0.68f, 0.78f, ShotType.FOREHAND))
+                            onTouchSwing(
+                                RacketSwingImpulse(
+                                    aimX = 0.68f,
+                                    speedNorm = if (isBadminton) 0.88f else 0.82f,
+                                    shotType = ShotType.FOREHAND,
+                                    spinY = if (isBadminton) 0.05f else 0.45f,
+                                    spinType = if (isBadminton) ShotSpinType.FLAT else ShotSpinType.TOPSPIN
+                                )
+                            )
                         },
                         testTagName = "court_shot_right",
                         modifier = Modifier.weight(1f)
@@ -513,6 +773,17 @@ private fun CourtScoreboardCard(
     modifier: Modifier = Modifier
 ) {
     val isTennis = state.config.sport == CourtSport.TENNIS
+    val isLocalPvp = state.config.playMode.isLocalPvp
+    val isCoop = state.config.playMode == CourtPlayMode.DOUBLES_COOP
+    val p1Name = state.config.player1Name.ifBlank { "P1" }
+    val p2Name = state.config.player2Name.ifBlank { "P2" }
+    val leftLabel = when {
+        isLocalPvp -> p1Name.take(8)
+        isCoop -> "${p1Name.take(5)}&${p2Name.take(5)}"
+        else -> "YOU"
+    }
+    val rightLabel = if (isLocalPvp) p2Name.take(8) else "CPU"
+
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = ArcadeNavy.copy(alpha = 0.90f),
@@ -539,9 +810,9 @@ private fun CourtScoreboardCard(
                 ) {
                     Text(
                         text = if (isTennis) {
-                            "YOU ${state.score.playerGames} (${state.score.playerDisplayPoint})"
+                            "$leftLabel ${state.score.playerGames} (${state.score.playerDisplayPoint})"
                         } else {
-                            "YOU ${state.score.playerDisplayPoint}"
+                            "$leftLabel ${state.score.playerDisplayPoint}"
                         },
                         style = MaterialTheme.typography.titleMedium,
                         color = ArcadeMint,
@@ -554,9 +825,9 @@ private fun CourtScoreboardCard(
                     )
                     Text(
                         text = if (isTennis) {
-                            "${state.score.opponentGames} (${state.score.opponentDisplayPoint}) CPU"
+                            "${state.score.opponentGames} (${state.score.opponentDisplayPoint}) $rightLabel"
                         } else {
-                            "${state.score.opponentDisplayPoint} CPU"
+                            "${state.score.opponentDisplayPoint} $rightLabel"
                         },
                         style = MaterialTheme.typography.titleMedium,
                         color = ArcadeCoral,
@@ -740,10 +1011,20 @@ private fun CourtMatchCompleteOverlay(
                     }
                 }
                 Spacer(modifier = Modifier.height(10.dp))
+                val headlineText = if (state.config.playMode.isLocalPvp) {
+                    val winnerName = if (playerWon) {
+                        state.config.player1Name.ifBlank { "Player 1" }
+                    } else {
+                        state.config.player2Name.ifBlank { "Player 2" }
+                    }
+                    "${winnerName.uppercase()} WINS!"
+                } else {
+                    if (playerWon) "MATCH VICTORY!" else "GOOD MATCH!"
+                }
                 Text(
-                    text = if (playerWon) "MATCH VICTORY!" else "GOOD MATCH!",
+                    text = headlineText,
                     style = MaterialTheme.typography.headlineMedium,
-                    color = if (playerWon) ArcadeGold else ArcadeCoral,
+                    color = if (playerWon || state.config.playMode.isLocalPvp) ArcadeGold else ArcadeCoral,
                     fontWeight = FontWeight.ExtraBold,
                     textAlign = TextAlign.Center
                 )

@@ -23,8 +23,17 @@ enum class CourtPlayMode(
     val humanCount: Int
 ) {
     SINGLES_VS_AI("1v1 Singles", "You vs AI Rival", isDoubles = false, humanCount = 1),
+    VERSUS_2P("1v1 Local PvP", "P1 vs P2 • Split-Screen TV", isDoubles = false, humanCount = 2),
     DOUBLES_SOLO("2v2 Doubles", "You + AI Partner vs 2 AI Rivals", isDoubles = true, humanCount = 1),
-    DOUBLES_COOP("2P Co-op Doubles", "2 Players side-by-side vs 2 AI Rivals", isDoubles = true, humanCount = 2)
+    DOUBLES_COOP("2P Co-op Doubles", "2 Players side-by-side vs 2 AI Rivals", isDoubles = true, humanCount = 2);
+
+    val isTwoPlayer: Boolean get() = humanCount >= 2
+    val isLocalPvp: Boolean get() = this == VERSUS_2P
+}
+
+enum class CourtCameraPerspective {
+    NEAR_PLAYER,
+    FAR_PLAYER
 }
 
 enum class CourtMatchLength(
@@ -116,6 +125,13 @@ enum class ShotType(val label: String, val accentColor: Color) {
     SERVE("Serve", ArcadeAqua)
 }
 
+enum class ShotSpinType(val label: String, val accentColor: Color) {
+    FLAT("Flat", ArcadeAqua),
+    TOPSPIN("Topspin!", ArcadeGold),
+    SLICE("Slice!", Color(0xFF7DD3FC)),
+    KICK("Kick!", ArcadeMint)
+}
+
 enum class SwingTimingRating(val label: String, val color: Color, val speedMultiplier: Float) {
     EARLY("EARLY", ArcadeGold, 0.88f),
     NICE("NICE!", ArcadeAqua, 1.0f),
@@ -155,6 +171,9 @@ data class ProjectileState(
     val vy: Float = 0f,
     val vz: Float = 0f,
     val spinX: Float = 0f,
+    val spinY: Float = 0f, // -1.0 (heavy slice/backspin) to +1.0 (heavy topspin)
+    val spinType: ShotSpinType = ShotSpinType.FLAT,
+    val ballRotationDeg: Float = 0f,
     val isInFlight: Boolean = false,
     val lastHitterTeam: CourtTeam = CourtTeam.PLAYER,
     val lastShotType: ShotType = ShotType.SERVE,
@@ -181,6 +200,7 @@ data class CourtScoreState(
     val playerGames: Int = 0,
     val opponentGames: Int = 0,
     val servingTeam: CourtTeam = CourtTeam.PLAYER,
+    val servingPlayerSlot: Int = 1,
     val serveFromRight: Boolean = true,
     val playerDisplayPoint: String = "0",
     val opponentDisplayPoint: String = "0",
@@ -222,7 +242,15 @@ data class CourtMotionState(
     val lastTimingRating: SwingTimingRating? = null,
     val canHitNow: Boolean = false,
     val isSmashWindowOpen: Boolean = false,
-    val readyServeProgress: Float = 0f
+    val readyServeProgress: Float = 0f,
+    val isDualZoneMode: Boolean = false,
+    val p2BodyFramed: Boolean = false,
+    val p2Pose: PoseSnapshot? = null,
+    val p2SwingPowerPreview: Float = 0f,
+    val p2LastTimingRating: SwingTimingRating? = null,
+    val p2CanHitNow: Boolean = false,
+    val p2SmashWindowOpen: Boolean = false,
+    val p2ReadyServeProgress: Float = 0f
 )
 
 data class CourtUiState(
@@ -244,8 +272,10 @@ data class CourtUiState(
 
 data class RacketSwingImpulse(
     val aimX: Float, // -1 (left) to +1 (right)
-    val speedNorm: Float, // 0.3..1.0
+    val speedNorm: Float, // 0.35..1.15
     val shotType: ShotType,
     val isOverhead: Boolean = false,
-    val playerSlotHint: Int = 1 // 1 = left/P1, 2 = right/P2 for 2P Co-op
+    val playerSlotHint: Int = 1, // 1 = left/P1, 2 = right/P2 for 2P Co-op or 1v1 PvP
+    val spinY: Float = 0f, // -1.0 (slice/backspin) to +1.0 (topspin)
+    val spinType: ShotSpinType = ShotSpinType.FLAT
 )

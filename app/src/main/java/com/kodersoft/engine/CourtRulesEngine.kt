@@ -40,7 +40,11 @@ object CourtRulesEngine {
         length: CourtMatchLength,
         wasAce: Boolean,
         wasSmash: Boolean,
-        rallyCount: Int
+        rallyCount: Int,
+        player1Name: String = "Player 1",
+        opponentName: String = "Opponent",
+        isLocalPvp: Boolean = false,
+        isDoublesCoop: Boolean = false
     ): ScoreUpdateResult {
         val nextWinners = current.playerWinners + if (winner == CourtTeam.PLAYER) 1 else 0
         val nextAces = current.playerAces + if (winner == CourtTeam.PLAYER && wasAce) 1 else 0
@@ -57,7 +61,11 @@ object CourtRulesEngine {
                     rallyCount = 0
                 ),
                 winner = winner,
-                gamesToWin = length.tennisGamesToWin
+                gamesToWin = length.tennisGamesToWin,
+                player1Name = player1Name,
+                opponentName = opponentName,
+                isLocalPvp = isLocalPvp,
+                isDoublesCoop = isDoublesCoop
             )
         } else {
             recordBadmintonPoint(
@@ -69,7 +77,11 @@ object CourtRulesEngine {
                     rallyCount = 0
                 ),
                 winner = winner,
-                targetPoints = length.badmintonPointsToWin
+                targetPoints = length.badmintonPointsToWin,
+                player1Name = player1Name,
+                opponentName = opponentName,
+                isLocalPvp = isLocalPvp,
+                isDoublesCoop = isDoublesCoop
             )
         }
     }
@@ -77,7 +89,11 @@ object CourtRulesEngine {
     private fun recordTennisPoint(
         current: CourtScoreState,
         winner: CourtTeam,
-        gamesToWin: Int
+        gamesToWin: Int,
+        player1Name: String,
+        opponentName: String,
+        isLocalPvp: Boolean,
+        isDoublesCoop: Boolean
     ): ScoreUpdateResult {
         var pPts = current.playerPoints
         var oPts = current.opponentPoints
@@ -85,6 +101,9 @@ object CourtRulesEngine {
 
         val pWonGame = pPts >= 4 && (pPts - oPts) >= 2
         val oWonGame = oPts >= 4 && (oPts - pPts) >= 2
+
+        val pLabel = if (isLocalPvp) player1Name else "Team Player"
+        val oLabel = if (isLocalPvp) opponentName else "Opponent"
 
         if (pWonGame || oWonGame) {
             val gameWinner = if (pWonGame) CourtTeam.PLAYER else CourtTeam.OPPONENT
@@ -96,12 +115,18 @@ object CourtRulesEngine {
                 else -> null
             }
             val nextServer = if (current.servingTeam == CourtTeam.PLAYER) CourtTeam.OPPONENT else CourtTeam.PLAYER
+            val nextServeSlot = when {
+                isLocalPvp -> if (nextServer == CourtTeam.PLAYER) 1 else 2
+                isDoublesCoop && nextServer == CourtTeam.PLAYER -> if (current.servingPlayerSlot == 1) 2 else 1
+                else -> current.servingPlayerSlot
+            }
             val updated = current.copy(
                 playerPoints = 0,
                 opponentPoints = 0,
                 playerGames = pGames,
                 opponentGames = oGames,
                 servingTeam = nextServer,
+                servingPlayerSlot = nextServeSlot,
                 serveFromRight = true,
                 playerDisplayPoint = "0",
                 opponentDisplayPoint = "0",
@@ -112,9 +137,9 @@ object CourtRulesEngine {
                 }
             )
             val speech = when (matchWinner) {
-                CourtTeam.PLAYER -> "Game, set, and match! Team Player wins!"
-                CourtTeam.OPPONENT -> "Game and match to Opponent!"
-                null -> if (pWonGame) "Game to Player!" else "Game to Opponent!"
+                CourtTeam.PLAYER -> "Game, set, and match! $pLabel wins!"
+                CourtTeam.OPPONENT -> "Game and match to $oLabel!"
+                null -> if (pWonGame) "Game to $pLabel!" else "Game to $oLabel!"
             }
             return ScoreUpdateResult(
                 score = updated,
@@ -130,8 +155,8 @@ object CourtRulesEngine {
 
         val callout = when {
             pPts >= 3 && oPts >= 3 && pPts == oPts -> "Deuce!"
-            pPts >= 3 && oPts >= 3 && pPts > oPts -> "Advantage Player!"
-            pPts >= 3 && oPts >= 3 && oPts > pPts -> "Advantage Opponent!"
+            pPts >= 3 && oPts >= 3 && pPts > oPts -> "Advantage $pLabel!"
+            pPts >= 3 && oPts >= 3 && oPts > pPts -> "Advantage $oLabel!"
             pPts >= 3 && (pPts - oPts) >= 1 && current.playerGames + 1 >= gamesToWin -> "Match point!"
             else -> "${speakTennisVal(pPts)} - ${speakTennisVal(oPts)}"
         }
@@ -152,7 +177,11 @@ object CourtRulesEngine {
     private fun recordBadmintonPoint(
         current: CourtScoreState,
         winner: CourtTeam,
-        targetPoints: Int
+        targetPoints: Int,
+        player1Name: String,
+        opponentName: String,
+        isLocalPvp: Boolean,
+        isDoublesCoop: Boolean
     ): ScoreUpdateResult {
         val pPts = current.playerPoints + if (winner == CourtTeam.PLAYER) 1 else 0
         val oPts = current.opponentPoints + if (winner == CourtTeam.OPPONENT) 1 else 0
@@ -166,10 +195,19 @@ object CourtRulesEngine {
             else -> null
         }
         val serveRight = ((if (winner == CourtTeam.PLAYER) pPts else oPts) % 2) == 0
+        val nextServeSlot = when {
+            isLocalPvp -> if (winner == CourtTeam.PLAYER) 1 else 2
+            isDoublesCoop && current.servingTeam == CourtTeam.OPPONENT && winner == CourtTeam.PLAYER ->
+                if (current.servingPlayerSlot == 1) 2 else 1
+            else -> current.servingPlayerSlot
+        }
+
+        val pLabel = if (isLocalPvp) player1Name else "Player"
+        val oLabel = if (isLocalPvp) opponentName else "Opponent"
 
         val speech = when (matchWinner) {
-            CourtTeam.PLAYER -> "Match point converted! Player wins $pPts to $oPts!"
-            CourtTeam.OPPONENT -> "Match over! Opponent wins $oPts to $pPts!"
+            CourtTeam.PLAYER -> "Match point converted! $pLabel wins $pPts to $oPts!"
+            CourtTeam.OPPONENT -> "Match over! $oLabel wins $oPts to $pPts!"
             null -> when {
                 (pPts == targetPoints - 1 || oPts == targetPoints - 1) && abs(pPts - oPts) >= 1 ->
                     "Match point! $pPts to $oPts!"
@@ -182,6 +220,7 @@ object CourtRulesEngine {
                 playerPoints = pPts,
                 opponentPoints = oPts,
                 servingTeam = winner,
+                servingPlayerSlot = nextServeSlot,
                 serveFromRight = serveRight,
                 playerDisplayPoint = pPts.toString(),
                 opponentDisplayPoint = oPts.toString(),

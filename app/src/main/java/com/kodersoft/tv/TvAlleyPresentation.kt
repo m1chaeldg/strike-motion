@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -63,7 +64,10 @@ import com.kodersoft.model.AppSettings
 import com.kodersoft.model.BallTheme
 import com.kodersoft.model.BowlerLoadout
 import com.kodersoft.model.BowlingUiState
+import com.kodersoft.model.CourtCameraPerspective
+import com.kodersoft.model.CourtMatchPhase
 import com.kodersoft.model.CourtSport
+import com.kodersoft.model.CourtTeam
 import com.kodersoft.model.CourtUiState
 import com.kodersoft.model.GameMode
 import com.kodersoft.model.Handedness
@@ -925,37 +929,128 @@ private fun TvBroadcastCourtContent(
     displayName: String
 ) {
     val isTennis = state.config.sport == CourtSport.TENNIS
+    val isLocalPvp = state.config.playMode.isLocalPvp
+    val isCoop = state.config.playMode == com.kodersoft.model.CourtPlayMode.DOUBLES_COOP
+    val p1Name = state.config.player1Name.ifBlank { "Player 1" }
+    val p2Name = state.config.player2Name.ifBlank { "Player 2" }
+
+    val leftLabel = when {
+        isLocalPvp -> p1Name.uppercase()
+        isCoop -> "${p1Name.uppercase()} & ${p2Name.uppercase()}"
+        else -> p1Name.uppercase()
+    }
+    val rightLabel = if (isLocalPvp) p2Name.uppercase() else "CPU"
+
     Box(modifier = Modifier.fillMaxSize()) {
-        CourtArenaCanvas(state = state, modifier = Modifier.fillMaxSize())
+        if (isLocalPvp) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                // Left Screen: Player 1 (near baseline looking forward)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                ) {
+                    CourtArenaCanvas(
+                        state = state,
+                        perspective = CourtCameraPerspective.NEAR_PLAYER,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    TvSplitPlayerBadge(
+                        slotLabel = "P1",
+                        playerName = p1Name,
+                        accentColor = ArcadeAqua,
+                        isServing = state.score.servingTeam == CourtTeam.PLAYER,
+                        canHitNow = state.motion.canHitNow,
+                        isSmashReady = state.motion.isSmashWindowOpen,
+                        timingRating = state.motion.lastTimingRating?.label,
+                        timingColor = state.motion.lastTimingRating?.color ?: ArcadeMint,
+                        isBodyFramed = state.motion.isBodyFramed || state.motion.isTouchFallback,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(20.dp)
+                    )
+                }
+
+                // Crisp Split-Screen Center Divider
+                Box(
+                    modifier = Modifier
+                        .width(4.dp)
+                        .fillMaxHeight()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(ArcadeAqua, ArcadeGold, ArcadeCoral)
+                            )
+                        )
+                )
+
+                // Right Screen: Player 2 (mirrored behind P2's baseline looking forward)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                ) {
+                    CourtArenaCanvas(
+                        state = state,
+                        perspective = CourtCameraPerspective.FAR_PLAYER,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    TvSplitPlayerBadge(
+                        slotLabel = "P2",
+                        playerName = p2Name,
+                        accentColor = ArcadeCoral,
+                        isServing = state.score.servingTeam == CourtTeam.OPPONENT,
+                        canHitNow = state.motion.p2CanHitNow,
+                        isSmashReady = state.motion.p2SmashWindowOpen,
+                        timingRating = state.motion.p2LastTimingRating?.label,
+                        timingColor = state.motion.p2LastTimingRating?.color ?: ArcadeGold,
+                        isBodyFramed = state.motion.p2BodyFramed || state.motion.isTouchFallback,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(20.dp)
+                    )
+                }
+            }
+        } else {
+            CourtArenaCanvas(
+                state = state,
+                perspective = CourtCameraPerspective.NEAR_PLAYER,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        // Top Broadcast Scoreboard Bar
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 28.dp, vertical = 20.dp)
+                .padding(horizontal = 24.dp, vertical = 18.dp)
                 .align(Alignment.TopCenter)
         ) {
             Surface(
                 shape = RoundedCornerShape(18.dp),
-                color = ArcadeNavy.copy(alpha = 0.90f),
-                border = BorderStroke(2.dp, ArcadeAqua)
+                color = ArcadeNavy.copy(alpha = 0.92f),
+                border = BorderStroke(2.dp, if (isLocalPvp) ArcadeGold else ArcadeAqua)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(18.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
                 ) {
                     Text(
-                        text = state.config.sport.label.uppercase(),
+                        text = buildString {
+                            append(state.config.sport.label.uppercase())
+                            if (isLocalPvp) append(" • SPLIT PVP")
+                        },
                         style = MaterialTheme.typography.titleMedium,
-                        color = ArcadeAqua,
+                        color = if (isLocalPvp) ArcadeGold else ArcadeAqua,
                         fontWeight = FontWeight.ExtraBold
                     )
                     Text(
                         text = if (isTennis) {
-                            "YOU ${state.score.playerGames} (${state.score.playerDisplayPoint})  —  ${state.score.opponentGames} (${state.score.opponentDisplayPoint}) CPU"
+                            "$leftLabel ${state.score.playerGames} (${state.score.playerDisplayPoint})  —  ${state.score.opponentGames} (${state.score.opponentDisplayPoint}) $rightLabel"
                         } else {
-                            "YOU ${state.score.playerDisplayPoint}  —  ${state.score.opponentDisplayPoint} CPU"
+                            "$leftLabel ${state.score.playerDisplayPoint}  —  ${state.score.opponentDisplayPoint} $rightLabel"
                         },
                         style = MaterialTheme.typography.headlineSmall,
                         color = Color.White,
@@ -963,6 +1058,7 @@ private fun TvBroadcastCourtContent(
                     )
                 }
             }
+
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = ArcadeNavy.copy(alpha = 0.85f)
@@ -981,9 +1077,117 @@ private fun TvBroadcastCourtContent(
                 }
             }
         }
+
+        if (state.config.playMode.isTwoPlayer &&
+            !state.motion.isTouchFallback &&
+            (!state.motion.isBodyFramed || !state.motion.p2BodyFramed) &&
+            state.phase != CourtMatchPhase.MATCH_COMPLETE
+        ) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = ArcadeNavy.copy(alpha = 0.88f),
+                border = BorderStroke(1.5.dp, ArcadeGold),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 22.dp)
+            ) {
+                Text(
+                    text = "Stand side-by-side in front of camera: $p1Name (Left) • $p2Name (Right)",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = ArcadeGold,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            }
+        }
+
         state.callout?.let { callout ->
             Box(modifier = Modifier.align(Alignment.Center)) {
                 CelebrationOverlay(callout = callout)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvSplitPlayerBadge(
+    slotLabel: String,
+    playerName: String,
+    accentColor: Color,
+    isServing: Boolean,
+    canHitNow: Boolean,
+    isSmashReady: Boolean,
+    timingRating: String?,
+    timingColor: Color,
+    isBodyFramed: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = ArcadeNavy.copy(alpha = 0.90f),
+        border = BorderStroke(
+            width = if (isSmashReady || canHitNow) 2.5.dp else 1.5.dp,
+            color = when {
+                isSmashReady -> ArcadeCoral
+                canHitNow -> ArcadeMint
+                else -> accentColor
+            }
+        ),
+        modifier = modifier
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+        ) {
+            Surface(shape = CircleShape, color = accentColor, modifier = Modifier.size(30.dp)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = slotLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = ArcadeNavy,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            }
+            Column {
+                Text(
+                    text = playerName.uppercase(),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Color.White,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val statusText = when {
+                    !isBodyFramed -> "Step into $slotLabel zone"
+                    isSmashReady -> "SMASH WINDOW!"
+                    canHitNow -> "SWING NOW!"
+                    isServing -> "SERVING"
+                    else -> "Ready"
+                }
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = when {
+                        !isBodyFramed -> ArcadeGold
+                        isSmashReady -> ArcadeCoral
+                        canHitNow -> ArcadeMint
+                        else -> Color.White.copy(alpha = 0.78f)
+                    },
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            if (timingRating != null) {
+                Surface(shape = RoundedCornerShape(8.dp), color = timingColor) {
+                    Text(
+                        text = timingRating,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ArcadeNavy,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                    )
+                }
             }
         }
     }

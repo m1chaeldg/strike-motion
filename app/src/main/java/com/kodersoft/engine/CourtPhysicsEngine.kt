@@ -1,13 +1,18 @@
 package com.kodersoft.engine
 
 import com.kodersoft.model.CourtSport
+import com.kodersoft.model.CourtSurfaceTheme
 import com.kodersoft.model.CourtTeam
 import com.kodersoft.model.ProjectileState
 import com.kodersoft.model.RacketSwingImpulse
+import com.kodersoft.model.ShotSpinType
 import com.kodersoft.model.ShotType
 import com.kodersoft.model.SwingTimingRating
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.exp
+import kotlin.math.hypot
+import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
@@ -26,13 +31,53 @@ object CourtPhysicsEngine {
     const val SINGLES_HALF_WIDTH = 0.82f
     const val DOUBLES_HALF_WIDTH = 1.00f
 
-    private const val TENNIS_GRAVITY = 9.8f
-    private const val TENNIS_NET_HEIGHT = 0.72f
-    private const val TENNIS_RESTITUTION = 0.76f
+    const val TENNIS_NET_HEIGHT = 0.88f
+    private const val TENNIS_GRAVITY = 10.6f
+    private const val TENNIS_AIR_DRAG = 0.42f
+    private const val TENNIS_MAGNUS_Y = 3.8f
+    private const val TENNIS_MAGNUS_X = 0.55f
 
-    private const val BADMINTON_GRAVITY = 8.1f
-    private const val BADMINTON_NET_HEIGHT = 1.08f
-    private const val BADMINTON_AIR_DRAG = 1.65f
+    const val BADMINTON_NET_HEIGHT = 1.12f
+    private const val BADMINTON_GRAVITY = 9.81f
+    private const val BADMINTON_QUAD_DRAG = 0.165f // Terminal velocity ~7.7 m/s for feather shuttlecock
+
+    data class SurfacePhysicsProfile(
+        val restitution: Float,
+        val horizRetention: Float,
+        val topspinKickBoost: Float,
+        val topspinForwardBoost: Float,
+        val sliceSkidRetention: Float,
+        val sliceBounceDamp: Float
+    )
+
+    fun surfaceProfile(theme: CourtSurfaceTheme): SurfacePhysicsProfile = when (theme) {
+        CourtSurfaceTheme.WIMBLEDON_GRASS -> SurfacePhysicsProfile(
+            restitution = 0.57f,
+            horizRetention = 0.90f,
+            topspinKickBoost = 0.08f,
+            topspinForwardBoost = 0.04f,
+            sliceSkidRetention = 0.95f,
+            sliceBounceDamp = 0.14f
+        )
+        CourtSurfaceTheme.ROLAND_CLAY -> SurfacePhysicsProfile(
+            restitution = 0.79f,
+            horizRetention = 0.72f,
+            topspinKickBoost = 0.22f,
+            topspinForwardBoost = 0.09f,
+            sliceSkidRetention = 0.75f,
+            sliceBounceDamp = 0.10f
+        )
+        CourtSurfaceTheme.TOURNAMENT_BLUE,
+        CourtSurfaceTheme.EMERALD_ARENA,
+        CourtSurfaceTheme.NEON_DOME -> SurfacePhysicsProfile(
+            restitution = 0.68f,
+            horizRetention = 0.82f,
+            topspinKickBoost = 0.14f,
+            topspinForwardBoost = 0.06f,
+            sliceSkidRetention = 0.85f,
+            sliceBounceDamp = 0.12f
+        )
+    }
 
     sealed class StepEvent {
         data object NetClipped : StepEvent()
@@ -69,93 +114,144 @@ object CourtPhysicsEngine {
         impulse: RacketSwingImpulse,
         timingRating: SwingTimingRating,
         isDoubles: Boolean,
-        isServe: Boolean
+        isServe: Boolean,
+        surfaceTheme: CourtSurfaceTheme = CourtSurfaceTheme.TOURNAMENT_BLUE
     ): ProjectileState {
         val dirSign = if (hitterTeam == CourtTeam.PLAYER) 1f else -1f
         val maxHalfWidth = halfWidthFor(isDoubles) * 0.90f
         val targetX = (impulse.aimX.coerceIn(-1f, 1f) * maxHalfWidth)
 
-        val power = (impulse.speedNorm * timingRating.speedMultiplier).coerceIn(0.35f, 1.25f)
+        val power = (impulse.speedNorm * timingRating.speedMultiplier).coerceIn(0.35f, 1.32f)
+        val spinY = impulse.spinY.coerceIn(-1.0f, 1.0f)
 
-        val (targetZ, flightTime, peakApexExtra, shotTypeUsed) = when (sport) {
+        val arc = when (sport) {
             CourtSport.TENNIS -> computeTennisArcParams(
                 hitterTeam = hitterTeam,
                 shotType = impulse.shotType,
                 power = power,
+                spinY = spinY,
+                timingRating = timingRating,
                 isServe = isServe
             )
             CourtSport.BADMINTON -> computeBadmintonArcParams(
                 hitterTeam = hitterTeam,
                 shotType = impulse.shotType,
                 power = power,
+                spinY = spinY,
                 isServe = isServe
             )
         }
 
-        val dz = targetZ - startZ
+        val dz = arc.targetZ - startZ
         val dx = targetX - startX
+        val safeStartY = startY.coerceAtLeast(0.35f)
 
         val (vx, vy, vz, spinX) = if (sport == CourtSport.TENNIS) {
-            val g = TENNIS_GRAVITY
-            val t = flightTime.coerceAtLeast(0.35f)
-            val vxVal = dx / t
-            val vzVal = dz / t
-            val endBounceY = 0.04f
-            // Solve y(t) = startY + vy*t - 0.5*g*t^2 = endBounceY, boosted if needed to clear net
-            var vyVal = (endBounceY - startY + 0.5f * g * t * t) / t
-            val tNet = if (abs(vzVal) > 0.01f) ((NET_Z - startZ) / vzVal).coerceIn(0.05f, t - 0.05f) else t * 0.5f
-            val yAtNet = startY + vyVal * tNet - 0.5f * g * tNet * tNet
-            val minNetClear = TENNIS_NET_HEIGHT + peakApexExtra
-            if (yAtNet < minNetClear) {
-                vyVal += (minNetClear - yAtNet) / tNet
-            }
-            val spin = when (shotTypeUsed) {
-                ShotType.FOREHAND -> -0.14f * dirSign
-                ShotType.BACKHAND -> 0.14f * dirSign
+            val t = arc.flightTime.coerceAtLeast(0.30f)
+            val dragFactor = (1f - exp(-TENNIS_AIR_DRAG * t)) / TENNIS_AIR_DRAG
+            val vzVal = dz / dragFactor
+
+            val spinXVal = when (arc.shotType) {
+                ShotType.FOREHAND -> -0.18f * dirSign
+                ShotType.BACKHAND -> 0.18f * dirSign
+                ShotType.SERVE -> if (impulse.spinType == ShotSpinType.KICK) 0.24f * dirSign else 0f
                 else -> 0f
             }
-            Quad(vxVal, vyVal, vzVal, spin)
-        } else {
-            // Badminton shuttlecock experiences strong exponential drag
-            val t = flightTime.coerceAtLeast(0.32f)
-            val dragFactor = (1f - exp(-BADMINTON_AIR_DRAG * t)) / BADMINTON_AIR_DRAG
-            val vxVal = dx / dragFactor
-            val vzVal = dz / dragFactor
-            val g = BADMINTON_GRAVITY
-            var vyVal = (0.04f - startY + 0.5f * g * t * t) / t
-            val tNet = (t * 0.44f).coerceIn(0.08f, t - 0.06f)
-            val yAtNet = startY + vyVal * tNet - 0.5f * g * tNet * tNet
-            val minNetClear = BADMINTON_NET_HEIGHT + peakApexExtra
-            if (yAtNet < minNetClear && shotTypeUsed != ShotType.SMASH) {
+            val axCurve = spinXVal * TENNIS_MAGNUS_X * power.coerceIn(0.5f, 1.2f)
+            val vxVal = (dx - 0.5f * axCurve * t * t) / dragFactor
+
+            val horizSpeedNorm = (hypot(vxVal, vzVal * 1.4f) / 1.1f).coerceIn(0.55f, 1.45f)
+            val gEff = (TENNIS_GRAVITY + spinY * TENNIS_MAGNUS_Y * horizSpeedNorm).coerceIn(5.8f, 16.5f)
+            val endBounceY = 0.035f
+            var vyVal = (endBounceY - safeStartY + 0.5f * gEff * t * t) / t
+
+            val tNet = if (abs(vzVal) > 0.05f) {
+                val ratio = (TENNIS_AIR_DRAG * (NET_Z - startZ) / vzVal).coerceIn(0.05f, 0.96f)
+                (-ln(1f - ratio) / TENNIS_AIR_DRAG).coerceIn(0.05f, t - 0.04f)
+            } else {
+                t * 0.5f
+            }
+            val yAtNet = safeStartY + vyVal * tNet - 0.5f * gEff * tNet * tNet
+            val minNetClear = TENNIS_NET_HEIGHT + arc.netClearMargin
+            if (yAtNet < minNetClear && arc.shotType != ShotType.SMASH) {
                 vyVal += (minNetClear - yAtNet) / tNet
-            } else if (shotTypeUsed == ShotType.SMASH) {
-                // Steep downward slam from high altitude
-                vyVal = min(vyVal, -1.2f)
+            } else if (arc.shotType == ShotType.SMASH && safeStartY > TENNIS_NET_HEIGHT + 0.45f) {
+                vyVal = min(vyVal, -0.8f)
+            }
+            Quad(vxVal, vyVal, vzVal, spinXVal)
+        } else {
+            // Badminton feather shuttlecock: 3D quadratic air drag + parachute vertical drop solver
+            val t = arc.flightTime.coerceAtLeast(0.25f)
+            val estDrag = 2.15f
+            val dragFactor = (1f - exp(-estDrag * t)) / estDrag
+            var vxVal = dx / dragFactor
+            var vzVal = dz / dragFactor
+            val minNetClear = BADMINTON_NET_HEIGHT + arc.netClearMargin
+            var vyVal = (0.04f - safeStartY + 0.5f * BADMINTON_GRAVITY * t * t) / t
+            if (arc.shotType != ShotType.SMASH) {
+                vyVal = max(vyVal, (minNetClear - safeStartY) / (t * 0.42f) + 0.30f * BADMINTON_GRAVITY * t)
+            } else if (safeStartY > BADMINTON_NET_HEIGHT + 0.55f) {
+                vyVal = min(vyVal, -1.6f)
+            }
+
+            repeat(6) {
+                val sim = simulateBadmintonFlight(safeStartY, startX, startZ, vxVal, vyVal, vzVal)
+                if (sim.yAtNet < minNetClear) {
+                    vyVal += (minNetClear - sim.yAtNet) * 2.25f
+                } else if (arc.shotType == ShotType.SMASH && sim.yAtNet > minNetClear + 0.35f) {
+                    vyVal -= (sim.yAtNet - minNetClear) * 0.85f
+                } else if (arc.shotType != ShotType.LOB_CLEAR && sim.yAtNet > minNetClear + 0.45f) {
+                    vyVal -= (sim.yAtNet - minNetClear) * 0.45f
+                }
+                val simDz = sim.landZ - startZ
+                if (abs(simDz) > 0.04f && simDz * dz > 0f) {
+                    vzVal *= (dz / simDz).coerceIn(0.70f, 1.42f)
+                }
+                vxVal += ((targetX - sim.landX) / dragFactor).coerceIn(-1.4f, 1.4f) * 0.65f
             }
             Quad(vxVal, vyVal, vzVal, 0f)
         }
 
-        val isChanceShot = shotTypeUsed == ShotType.LOB_CLEAR ||
+        val initialPitchDeg = if (sport == CourtSport.BADMINTON) {
+            badmintonPitchDeg(vy, vz)
+        } else 0f
+
+        val (predX, predZ) = predictLanding(
+            startX = startX,
+            startY = safeStartY,
+            startZ = startZ,
+            vx0 = vx,
+            vy0 = vy,
+            vz0 = vz,
+            spinX = spinX,
+            spinY = spinY,
+            sport = sport
+        )
+
+        val isChanceShot = arc.shotType == ShotType.LOB_CLEAR ||
             (timingRating == SwingTimingRating.LATE && sport == CourtSport.BADMINTON)
 
         return ProjectileState(
             x = startX,
-            y = startY.coerceAtLeast(0.35f),
+            y = safeStartY,
             z = startZ,
             vx = vx,
             vy = vy,
             vz = vz,
             spinX = spinX,
+            spinY = spinY,
+            spinType = impulse.spinType,
+            ballRotationDeg = initialPitchDeg,
             isInFlight = true,
             lastHitterTeam = hitterTeam,
-            lastShotType = shotTypeUsed,
+            lastShotType = arc.shotType,
             bounceCountOnSide = 0,
             hasCrossedNet = false,
             isSmashChance = isChanceShot,
             isServeShot = isServe,
-            predictedLandingX = targetX.coerceIn(-1.05f, 1.05f),
-            predictedLandingZ = targetZ.coerceIn(0.02f, 0.98f),
-            trail = listOf(Triple(startX, startY, startZ))
+            predictedLandingX = predX.coerceIn(-1.15f, 1.15f),
+            predictedLandingZ = predZ.coerceIn(-0.08f, 1.08f),
+            trail = listOf(Triple(startX, safeStartY, startZ))
         )
     }
 
@@ -172,38 +268,51 @@ object CourtPhysicsEngine {
         hitterTeam: CourtTeam,
         shotType: ShotType,
         power: Float,
+        spinY: Float,
+        timingRating: SwingTimingRating,
         isServe: Boolean
     ): ArcParams {
         val farSide = hitterTeam == CourtTeam.PLAYER
         if (isServe) {
-            val tz = if (farSide) 0.72f else 0.28f
-            val time = (0.68f / power).coerceIn(0.45f, 0.85f)
-            return ArcParams(tz, time, 0.14f, ShotType.SERVE)
+            val serveDepth = (0.69f + (power - 0.72f) * 0.08f).coerceIn(0.62f, 0.75f)
+            val tz = if (farSide) serveDepth else (1f - serveDepth)
+            val time = (0.58f / power).coerceIn(0.38f, 0.74f)
+            return ArcParams(tz, time, 0.10f, ShotType.SERVE)
         }
         return when (shotType) {
             ShotType.SMASH -> ArcParams(
-                targetZ = if (farSide) 0.74f else 0.26f,
-                flightTime = (0.48f / power).coerceIn(0.36f, 0.62f),
-                netClearMargin = 0.08f,
+                targetZ = if (farSide) 0.72f else 0.28f,
+                flightTime = (0.42f / power).coerceIn(0.30f, 0.56f),
+                netClearMargin = 0.07f,
                 shotType = ShotType.SMASH
             )
             ShotType.DROP_SHOT -> ArcParams(
-                targetZ = if (farSide) 0.61f else 0.39f,
-                flightTime = 0.78f,
-                netClearMargin = 0.16f,
+                targetZ = if (farSide) 0.60f else 0.40f,
+                flightTime = 0.74f,
+                netClearMargin = 0.12f,
                 shotType = ShotType.DROP_SHOT
             )
             ShotType.LOB_CLEAR -> ArcParams(
-                targetZ = if (farSide) 0.91f else 0.09f,
-                flightTime = 1.24f,
-                netClearMargin = 1.05f,
+                targetZ = if (farSide) 0.90f else 0.10f,
+                flightTime = 1.18f,
+                netClearMargin = 1.15f,
                 shotType = ShotType.LOB_CLEAR
             )
             else -> {
-                val depth = (0.78f + (power - 0.7f) * 0.18f).coerceIn(0.68f, 0.95f)
+                // Fast arm swings drive deeper; topspin pulls ball safely inside baseline
+                val rawDepth = 0.72f + (power - 0.55f) * 0.34f - (spinY.coerceAtLeast(0f) * 0.06f)
+                val mistimedOverdrive = (timingRating == SwingTimingRating.LATE || timingRating == SwingTimingRating.EARLY) &&
+                    power > 1.08f && spinY < 0.20f
+                val maxDepth = if (mistimedOverdrive) 1.04f else 0.95f
+                val depth = rawDepth.coerceIn(0.66f, maxDepth)
                 val tz = if (farSide) depth else (1f - depth)
-                val time = (0.86f / power).coerceIn(0.56f, 1.05f)
-                ArcParams(tz, time, 0.24f, shotType)
+                val time = (0.78f / power).coerceIn(0.46f, 0.98f)
+                val netMargin = when {
+                    spinY >= 0.30f -> 0.24f
+                    spinY <= -0.30f -> 0.09f
+                    else -> 0.15f
+                }
+                ArcParams(tz, time, netMargin, shotType)
             }
         }
     }
@@ -212,37 +321,47 @@ object CourtPhysicsEngine {
         hitterTeam: CourtTeam,
         shotType: ShotType,
         power: Float,
+        spinY: Float,
         isServe: Boolean
     ): ArcParams {
         val farSide = hitterTeam == CourtTeam.PLAYER
         if (isServe) {
-            val tz = if (farSide) 0.73f else 0.27f
-            return ArcParams(tz, 0.78f, 0.34f, ShotType.SERVE)
+            // Short low serve vs high flick serve
+            val isFlickServe = power >= 0.72f || spinY >= 0.15f
+            val depth = if (isFlickServe) 0.88f else 0.65f
+            val tz = if (farSide) depth else (1f - depth)
+            val time = if (isFlickServe) 1.02f else 0.68f
+            val margin = if (isFlickServe) 1.18f else 0.08f
+            return ArcParams(tz, time, margin, ShotType.SERVE)
         }
         return when (shotType) {
             ShotType.SMASH -> ArcParams(
-                targetZ = if (farSide) 0.74f else 0.26f,
-                flightTime = (0.40f / power).coerceIn(0.30f, 0.52f),
-                netClearMargin = 0.06f,
+                targetZ = if (farSide) 0.73f else 0.27f,
+                flightTime = (0.36f / power).coerceIn(0.25f, 0.48f),
+                netClearMargin = 0.05f,
                 shotType = ShotType.SMASH
             )
             ShotType.DROP_SHOT -> ArcParams(
-                targetZ = if (farSide) 0.59f else 0.41f,
-                flightTime = 0.70f,
-                netClearMargin = 0.14f,
+                targetZ = if (farSide) 0.58f else 0.42f,
+                flightTime = 0.66f,
+                netClearMargin = 0.08f,
                 shotType = ShotType.DROP_SHOT
             )
-            ShotType.LOB_CLEAR -> ArcParams(
-                targetZ = if (farSide) 0.93f else 0.07f,
-                flightTime = 1.18f,
-                netClearMargin = 1.45f,
-                shotType = ShotType.LOB_CLEAR
-            )
+            ShotType.LOB_CLEAR -> {
+                val depth = (0.90f + (power - 0.70f) * 0.08f).coerceIn(0.84f, 0.96f)
+                ArcParams(
+                    targetZ = if (farSide) depth else (1f - depth),
+                    flightTime = 1.16f,
+                    netClearMargin = 1.55f,
+                    shotType = ShotType.LOB_CLEAR
+                )
+            }
             else -> {
-                val depth = (0.80f + (power - 0.7f) * 0.16f).coerceIn(0.66f, 0.96f)
+                // Fast flat drive across the net
+                val depth = (0.76f + (power - 0.65f) * 0.22f).coerceIn(0.64f, 0.94f)
                 val tz = if (farSide) depth else (1f - depth)
-                val time = (0.76f / power).coerceIn(0.48f, 0.95f)
-                ArcParams(tz, time, 0.42f, shotType)
+                val time = (0.64f / power).coerceIn(0.38f, 0.84f)
+                ArcParams(tz, time, 0.14f, shotType)
             }
         }
     }
@@ -251,7 +370,8 @@ object CourtPhysicsEngine {
         projectile: ProjectileState,
         sport: CourtSport,
         isDoubles: Boolean,
-        dtSec: Float
+        dtSec: Float,
+        surfaceTheme: CourtSurfaceTheme = CourtSurfaceTheme.TOURNAMENT_BLUE
     ): StepResult {
         if (!projectile.isInFlight) return StepResult(projectile, emptyList())
 
@@ -264,32 +384,42 @@ object CourtPhysicsEngine {
         var vx = projectile.vx
         var vy = projectile.vy
         var vz = projectile.vz
+        var spinY = projectile.spinY
+        var ballRot = projectile.ballRotationDeg
         var bounces = projectile.bounceCountOnSide
         var crossedNet = projectile.hasCrossedNet
+        var predX = projectile.predictedLandingX
+        var predZ = projectile.predictedLandingZ
 
         val prevZ = z
 
         if (sport == CourtSport.TENNIS) {
-            vx += projectile.spinX * dt
-            vy -= TENNIS_GRAVITY * dt
-            x += vx * dt
-            y += vy * dt
-            z += vz * dt
-        } else {
-            val drag = exp(-BADMINTON_AIR_DRAG * dt)
-            vx *= drag
+            val drag = exp(-TENNIS_AIR_DRAG * dt)
+            val horizSpeedNorm = (hypot(vx, vz * 1.4f) / 1.1f).coerceIn(0.45f, 1.50f)
+            vx = vx * drag + (projectile.spinX * TENNIS_MAGNUS_X * horizSpeedNorm) * dt
             vz *= drag
-            vy -= BADMINTON_GRAVITY * dt
+            val gEff = (TENNIS_GRAVITY + spinY * TENNIS_MAGNUS_Y * horizSpeedNorm).coerceIn(5.8f, 16.5f)
+            vy -= gEff * dt
             x += vx * dt
             y += vy * dt
             z += vz * dt
+            ballRot = (ballRot + (spinY * 920f + 220f) * dt) % 360f
+        } else {
+            val (nvx, nvy, nvz) = stepBadmintonKinematics(vx, vy, vz, dt)
+            vx = nvx
+            vy = nvy
+            vz = nvz
+            x += vx * dt
+            y += vy * dt
+            z += vz * dt
+            ballRot = badmintonPitchDeg(vy, vz)
         }
 
         // Check net crossing
         val crossingNet = (prevZ < NET_Z && z >= NET_Z) || (prevZ > NET_Z && z <= NET_Z)
         if (crossingNet) {
             val netHeight = if (sport == CourtSport.TENNIS) TENNIS_NET_HEIGHT else BADMINTON_NET_HEIGHT
-            if (y < netHeight - 0.12f) {
+            if (y < netHeight - 0.05f) {
                 val winner = if (projectile.lastHitterTeam == CourtTeam.PLAYER) {
                     CourtTeam.OPPONENT
                 } else {
@@ -316,8 +446,32 @@ object CourtPhysicsEngine {
                     events
                 )
             } else {
-                if (y < netHeight + 0.05f) {
+                if (y < netHeight + 0.045f) {
+                    // Net cord deflection / shuttle tumble!
                     events.add(StepEvent.NetClipped)
+                    if (sport == CourtSport.BADMINTON) {
+                        vz *= 0.44f
+                        vx *= 0.65f
+                        vy = (vy * 0.20f + 0.75f).coerceIn(0.35f, 1.55f)
+                    } else {
+                        vz *= 0.58f
+                        vx *= 0.78f
+                        vy = (vy * 0.35f + 1.15f).coerceIn(0.65f, 2.5f)
+                    }
+                    spinY *= 0.35f
+                    val (newPredX, newPredZ) = predictLanding(
+                        startX = x,
+                        startY = y,
+                        startZ = z,
+                        vx0 = vx,
+                        vy0 = vy,
+                        vz0 = vz,
+                        spinX = projectile.spinX,
+                        spinY = spinY,
+                        sport = sport
+                    )
+                    predX = newPredX.coerceIn(-1.15f, 1.15f)
+                    predZ = newPredZ.coerceIn(-0.08f, 1.08f)
                 }
                 crossedNet = true
             }
@@ -361,11 +515,26 @@ object CourtPhysicsEngine {
                     events
                 )
             } else {
-                // TENNIS bounce physics
+                // TENNIS surface-aware spin bounce physics
                 y = 0.03f
-                vy = abs(vy) * TENNIS_RESTITUTION
-                vx *= 0.92f
-                vz *= 0.92f
+                val profile = surfaceProfile(surfaceTheme)
+                val impactVy = abs(vy)
+                if (spinY >= 0f) {
+                    val bounceRest = (profile.restitution + spinY * profile.topspinKickBoost).coerceIn(0.50f, 0.96f)
+                    val horizRet = (profile.horizRetention + spinY * profile.topspinForwardBoost).coerceIn(0.65f, 0.98f)
+                    vy = (impactVy * bounceRest).coerceAtLeast(1.8f)
+                    vx = vx * horizRet + projectile.spinX * 0.06f
+                    vz *= horizRet
+                    spinY *= 0.60f
+                } else {
+                    val sliceAmt = abs(spinY)
+                    val bounceRest = (profile.restitution - sliceAmt * profile.sliceBounceDamp).coerceIn(0.42f, 0.78f)
+                    val horizRet = profile.horizRetention + (profile.sliceSkidRetention - profile.horizRetention) * sliceAmt
+                    vy = (impactVy * bounceRest).coerceAtLeast(1.35f)
+                    vx = vx * horizRet + projectile.spinX * 0.04f
+                    vz *= horizRet
+                    spinY *= 0.40f
+                }
                 bounces += 1
 
                 if (bounces == 1) {
@@ -398,6 +567,21 @@ object CourtPhysicsEngine {
                             ),
                             events
                         )
+                    } else {
+                        // Update prediction for the 2nd bounce so players/AI track post-bounce trajectory
+                        val (nextX, nextZ) = predictLanding(
+                            startX = x,
+                            startY = 0.04f,
+                            startZ = z,
+                            vx0 = vx,
+                            vy0 = vy,
+                            vz0 = vz,
+                            spinX = projectile.spinX,
+                            spinY = spinY,
+                            sport = sport
+                        )
+                        predX = nextX.coerceIn(-1.15f, 1.15f)
+                        predZ = nextZ.coerceIn(-0.08f, 1.08f)
                     }
                 } else if (bounces >= 2) {
                     val winner = projectile.lastHitterTeam
@@ -465,12 +649,117 @@ object CourtPhysicsEngine {
                 vx = vx,
                 vy = vy,
                 vz = vz,
+                spinY = spinY,
+                ballRotationDeg = ballRot,
                 bounceCountOnSide = bounces,
                 hasCrossedNet = crossedNet,
+                predictedLandingX = predX,
+                predictedLandingZ = predZ,
                 trail = updatedTrail
             ),
             events
         )
+    }
+
+    private fun predictLanding(
+        startX: Float,
+        startY: Float,
+        startZ: Float,
+        vx0: Float,
+        vy0: Float,
+        vz0: Float,
+        spinX: Float,
+        spinY: Float,
+        sport: CourtSport
+    ): Pair<Float, Float> {
+        var x = startX
+        var y = startY
+        var z = startZ
+        var vx = vx0
+        var vy = vy0
+        var vz = vz0
+        val dt = 0.025f
+        for (i in 0 until 95) {
+            if (sport == CourtSport.TENNIS) {
+                val drag = exp(-TENNIS_AIR_DRAG * dt)
+                val horizSpeedNorm = (hypot(vx, vz * 1.4f) / 1.1f).coerceIn(0.45f, 1.50f)
+                vx = vx * drag + (spinX * TENNIS_MAGNUS_X * horizSpeedNorm) * dt
+                vz *= drag
+                val gEff = (TENNIS_GRAVITY + spinY * TENNIS_MAGNUS_Y * horizSpeedNorm).coerceIn(5.8f, 16.5f)
+                vy -= gEff * dt
+            } else {
+                val (nvx, nvy, nvz) = stepBadmintonKinematics(vx, vy, vz, dt)
+                vx = nvx
+                vy = nvy
+                vz = nvz
+            }
+            x += vx * dt
+            y += vy * dt
+            z += vz * dt
+            if (y <= 0.03f) break
+        }
+        return x to z
+    }
+
+    private data class BadmintonSimResult(
+        val landX: Float,
+        val landZ: Float,
+        val yAtNet: Float
+    )
+
+    private fun simulateBadmintonFlight(
+        startY: Float,
+        startX: Float,
+        startZ: Float,
+        vx0: Float,
+        vy0: Float,
+        vz0: Float
+    ): BadmintonSimResult {
+        var x = startX
+        var y = startY
+        var z = startZ
+        var vx = vx0
+        var vy = vy0
+        var vz = vz0
+        var yAtNet = startY
+        var recordedNet = false
+        val dt = 0.020f
+        for (i in 0 until 110) {
+            val prevZ = z
+            val (nvx, nvy, nvz) = stepBadmintonKinematics(vx, vy, vz, dt)
+            vx = nvx
+            vy = nvy
+            vz = nvz
+            x += vx * dt
+            y += vy * dt
+            z += vz * dt
+            if (!recordedNet && ((prevZ < NET_Z && z >= NET_Z) || (prevZ > NET_Z && z <= NET_Z))) {
+                yAtNet = y
+                recordedNet = true
+            }
+            if (y <= 0.03f) break
+        }
+        if (!recordedNet) yAtNet = y
+        return BadmintonSimResult(x, z, yAtNet)
+    }
+
+    private data class Vec3(val x: Float, val y: Float, val z: Float)
+
+    private fun stepBadmintonKinematics(vx: Float, vy: Float, vz: Float, dt: Float): Vec3 {
+        val vxMps = vx * 3.05f
+        val vzMps = vz * 13.4f
+        val speedMps = sqrt(vxMps * vxMps + vy * vy + vzMps * vzMps)
+        val dragDecay = 1f / (1f + BADMINTON_QUAD_DRAG * speedMps * dt)
+        return Vec3(
+            x = vx * dragDecay,
+            y = vy * dragDecay - BADMINTON_GRAVITY * dt,
+            z = vz * dragDecay
+        )
+    }
+
+    private fun badmintonPitchDeg(vy: Float, vz: Float): Float {
+        val forwardMps = (abs(vz) * 13.4f).coerceAtLeast(0.25f)
+        return atan2(-vy, forwardMps) * (180f / kotlin.math.PI.toFloat())
     }
 
     fun evaluateTiming(projectile: ProjectileState, playerZ: Float): SwingTimingRating {
@@ -487,9 +776,9 @@ object CourtPhysicsEngine {
         if (!projectile.isInFlight) return false
         if (projectile.lastHitterTeam == team) return false
         return if (team == CourtTeam.PLAYER) {
-            projectile.z in -0.05f..0.46f && abs(projectile.z - playerZ) <= 0.28f
+            projectile.z in -0.05f..0.46f && abs(projectile.z - playerZ) <= 0.36f
         } else {
-            projectile.z in 0.54f..1.05f && abs(projectile.z - playerZ) <= 0.28f
+            projectile.z in 0.54f..1.05f && abs(projectile.z - playerZ) <= 0.36f
         }
     }
 }

@@ -41,6 +41,7 @@ import com.kodersoft.model.ProjectileState
 import com.kodersoft.model.RacketSwingImpulse
 import com.kodersoft.model.RacketTheme
 import com.kodersoft.model.RewardCalculator
+import com.kodersoft.model.ShotSpinType
 import com.kodersoft.model.ShotType
 import com.kodersoft.model.SwingTimingRating
 import com.kodersoft.model.CourtSetupConfig
@@ -70,6 +71,7 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
     private val settingsRepository = SettingsRepository(application)
     private val scoreRepository = ScoreRepository(BowlingDatabase.getInstance(application).bowlingDao())
     private val gestureProcessor = RacketGestureProcessor()
+    private val p2GestureProcessor = RacketGestureProcessor()
     private val soundEngine = ArcadeSoundEngine()
     private val voiceAnnouncer = ArcadeVoiceAnnouncer(application)
 
@@ -98,6 +100,7 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
     private var aiShotTriggeredForFlight = false
     private var isTouchMode = false
     private var lastBodyCenterNorm = 0.5f
+    private var lastP2BodyCenterNorm = 0.5f
 
     init {
         viewModelScope.launch {
@@ -175,6 +178,16 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun togglePlayer2Handedness() {
+        _setupConfig.update {
+            it.copy(
+                player2Handedness = if (it.player2Handedness == Handedness.RIGHT) {
+                    Handedness.LEFT
+                } else Handedness.RIGHT
+            )
+        }
+    }
+
     fun flipCameraLens() {
         viewModelScope.launch {
             val next = if (settings.value.cameraLens == CameraLensOption.BACK) {
@@ -193,12 +206,15 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleTouchFallback() {
         isTouchMode = !isTouchMode
         gestureProcessor.reset()
+        p2GestureProcessor.reset()
         _courtState.update { st ->
             st.copy(
                 motion = st.motion.copy(
                     isTouchFallback = isTouchMode,
                     framingHint = if (isTouchMode) {
                         "Swipe on court or tap controls to swing"
+                    } else if (st.config.playMode.isTwoPlayer) {
+                        "Stand side-by-side: P1 Left • P2 Right"
                     } else {
                         "Step into camera view and swing!"
                     }
@@ -214,6 +230,7 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
     fun startNewMatch() {
         stopMatchLoop()
         gestureProcessor.reset()
+        p2GestureProcessor.reset()
         val cfg = _setupConfig.value
         val loadout = bowlerLoadout.value
         val players = buildRoster(cfg, loadout)
@@ -230,14 +247,15 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
             config = cfg,
             phase = CourtMatchPhase.PRE_SERVE,
             players = positioned,
-            projectile = resetBallForServe(positioned, initialScore.servingTeam),
+            projectile = resetBallForServe(positioned, initialScore.servingTeam, initialScore.servingPlayerSlot),
             score = initialScore,
-            motion = _courtState.value.motion.copy(isTouchFallback = isTouchMode),
-            activeHitterHint = if (initialScore.servingTeam == CourtTeam.PLAYER) {
-                "Your Serve! Swing or tap Serve"
-            } else {
-                "Opponent Serving..."
-            }
+            motion = _courtState.value.motion.copy(
+                isTouchFallback = isTouchMode,
+                isDualZoneMode = cfg.playMode.isTwoPlayer,
+                lastTimingRating = null,
+                p2LastTimingRating = null
+            ),
+            activeHitterHint = buildPreServeHint(cfg, initialScore)
         )
 
         startGameLoop()
@@ -275,32 +293,168 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
             canHitNow = canHit,
             isSmashWindowOpen = canHit && st.projectile.isSmashChance,
             isPreServe = isPreServe,
-            isTouchFallback = isTouchMode
+            isTouchFallback = isTouchMode,
+            sport = st.config.sport
         )
         lastBodyCenterNorm = result.bodyCenterXNorm
 
         _courtState.update { current ->
-            current.copy(motion = result.motionState.copy(lastTimingRating = current.motion.lastTimingRating))
+            current.copy(
+                motion = result.motionState.copy(
+                    lastTimingRating = current.motion.lastTimingRating,
+                    isDualZoneMode = current.config.playMode.isTwoPlayer,
+                    p2BodyFramed = current.motion.p2BodyFramed,
+                    p2Pose = current.motion.p2Pose,
+                    p2SwingPowerPreview = current.motion.p2SwingPowerPreview,
+                    p2LastTimingRating = current.motion.p2LastTimingRating,
+                    p2CanHitNow = current.motion.p2CanHitNow,
+                    p2SmashWindowOpen = current.motion.p2SmashWindowOpen,
+                    p2ReadyServeProgress = current.motion.p2ReadyServeProgress
+                )
+            )
         }
 
         if (isPreServe && (result.overheadServeReady || result.swing != null)) {
-            val serveImpulse = result.swing?.copy(shotType = ShotType.SERVE) ?: RacketSwingImpulse(
-                aimX = if (st.score.serveFromRight) -0.35f else 0.35f,
-                speedNorm = 0.72f,
-                shotType = ShotType.SERVE,
-                isOverhead = true
-            )
+            val serveImpulse = result.swing?.copy(shotType = ShotType.SERVE, playerSlotHint = 1)
+                ?: RacketSwingImpulse(
+                    aimX = if (st.score.serveFromRight) -0.35f else 0.35f,
+                    speedNorm = 0.72f,
+                    shotType = ShotType.SERVE,
+                    isOverhead = true,
+                    playerSlotHint = 1
+                )
             executePlayerSwing(serveImpulse)
         } else if (st.phase == CourtMatchPhase.RALLY && result.swing != null) {
-            executePlayerSwing(result.swing)
+            executePlayerSwing(result.swing.copy(playerSlotHint = 1))
+        }
+    }
+
+    fun onDualPoseDetected(p1Pose: PoseSnapshot?, p2Pose: PoseSnapshot?) {
+        val st = _courtState.value
+        if (st.isPaused || st.phase == CourtMatchPhase.MATCH_COMPLETE) return
+        val cfg = st.config
+        if (!cfg.playMode.isTwoPlayer) {
+            onPoseDetected(p1Pose ?: p2Pose)
+            return
+        }
+
+        val p1 = st.players.firstOrNull { it.id == 1 } ?: return
+        val p2 = st.players.firstOrNull { it.id == 2 } ?: return
+
+        val p1Team = CourtTeam.PLAYER
+        val p2Team = if (cfg.playMode.isLocalPvp) CourtTeam.OPPONENT else CourtTeam.PLAYER
+
+        val p1CanHit = st.phase == CourtMatchPhase.RALLY &&
+            CourtPhysicsEngine.isInHittingWindow(st.projectile, p1Team, p1.z)
+        val p2CanHit = st.phase == CourtMatchPhase.RALLY &&
+            CourtPhysicsEngine.isInHittingWindow(st.projectile, p2Team, p2.z)
+
+        val p1PreServe = st.phase == CourtMatchPhase.PRE_SERVE &&
+            st.score.servingTeam == CourtTeam.PLAYER &&
+            (!cfg.playMode.isLocalPvp && (cfg.playMode != CourtPlayMode.DOUBLES_COOP || st.score.servingPlayerSlot == 1) || cfg.playMode.isLocalPvp)
+        val p2PreServe = st.phase == CourtMatchPhase.PRE_SERVE && (
+            (cfg.playMode.isLocalPvp && st.score.servingTeam == CourtTeam.OPPONENT) ||
+                (!cfg.playMode.isLocalPvp && st.score.servingTeam == CourtTeam.PLAYER && st.score.servingPlayerSlot == 2)
+            )
+
+        val p1Res = gestureProcessor.processFrame(
+            pose = p1Pose,
+            handedness = p1.handedness,
+            swingSensitivity = settings.value.swingSensitivity,
+            canHitNow = p1CanHit,
+            isSmashWindowOpen = p1CanHit && st.projectile.isSmashChance,
+            isPreServe = p1PreServe,
+            isTouchFallback = isTouchMode,
+            zoneCenterX = 0.25f,
+            zoneScaleX = 0.50f,
+            sport = cfg.sport
+        )
+        val p2Res = p2GestureProcessor.processFrame(
+            pose = p2Pose,
+            handedness = p2.handedness,
+            swingSensitivity = settings.value.swingSensitivity,
+            canHitNow = p2CanHit,
+            isSmashWindowOpen = p2CanHit && st.projectile.isSmashChance,
+            isPreServe = p2PreServe,
+            isTouchFallback = isTouchMode,
+            zoneCenterX = 0.75f,
+            zoneScaleX = 0.50f,
+            sport = cfg.sport
+        )
+
+        lastBodyCenterNorm = ((p1Res.bodyCenterXNorm / 0.5f)).coerceIn(0f, 1f)
+        lastP2BodyCenterNorm = (((p2Res.bodyCenterXNorm - 0.5f) / 0.5f)).coerceIn(0f, 1f)
+
+        val combinedHint = when {
+            !p1Res.motionState.isBodyFramed && !p2Res.motionState.isBodyFramed ->
+                "Stand side-by-side: P1 Left • P2 Right"
+            !p1Res.motionState.isBodyFramed -> "${cfg.player1Name.ifBlank { "Player 1" }}: step into Left zone"
+            !p2Res.motionState.isBodyFramed -> "${cfg.player2Name.ifBlank { "Player 2" }}: step into Right zone"
+            else -> p1Res.motionState.framingHint
+        }
+
+        _courtState.update { current ->
+            current.copy(
+                motion = p1Res.motionState.copy(
+                    framingHint = combinedHint,
+                    lastTimingRating = current.motion.lastTimingRating,
+                    isDualZoneMode = true,
+                    p2BodyFramed = p2Res.motionState.isBodyFramed,
+                    p2Pose = p2Res.motionState.pose,
+                    p2SwingPowerPreview = p2Res.motionState.swingPowerPreview,
+                    p2LastTimingRating = current.motion.p2LastTimingRating,
+                    p2CanHitNow = p2CanHit,
+                    p2SmashWindowOpen = p2CanHit && current.projectile.isSmashChance,
+                    p2ReadyServeProgress = p2Res.motionState.readyServeProgress
+                )
+            )
+        }
+
+        if (p1PreServe && (p1Res.overheadServeReady || p1Res.swing != null)) {
+            val serveImpulse = p1Res.swing?.copy(shotType = ShotType.SERVE, playerSlotHint = 1)
+                ?: RacketSwingImpulse(
+                    aimX = if (st.score.serveFromRight) -0.35f else 0.35f,
+                    speedNorm = 0.72f,
+                    shotType = ShotType.SERVE,
+                    isOverhead = true,
+                    playerSlotHint = 1
+                )
+            executePlayerSwing(serveImpulse)
+        } else if (st.phase == CourtMatchPhase.RALLY && p1Res.swing != null) {
+            executePlayerSwing(p1Res.swing.copy(playerSlotHint = 1))
+        }
+
+        val latest = _courtState.value
+        if (p2PreServe && latest.phase == CourtMatchPhase.PRE_SERVE &&
+            (p2Res.overheadServeReady || p2Res.swing != null)
+        ) {
+            val serveImpulse = p2Res.swing?.copy(shotType = ShotType.SERVE, playerSlotHint = 2)
+                ?: RacketSwingImpulse(
+                    aimX = if (latest.score.serveFromRight) -0.35f else 0.35f,
+                    speedNorm = 0.72f,
+                    shotType = ShotType.SERVE,
+                    isOverhead = true,
+                    playerSlotHint = 2
+                )
+            executePlayerSwing(serveImpulse)
+        } else if (latest.phase == CourtMatchPhase.RALLY && p2Res.swing != null) {
+            executePlayerSwing(p2Res.swing.copy(playerSlotHint = 2))
         }
     }
 
     fun onTouchSwing(impulse: RacketSwingImpulse) {
         val st = _courtState.value
         if (st.isPaused || st.phase == CourtMatchPhase.MATCH_COMPLETE) return
-        if (st.phase == CourtMatchPhase.PRE_SERVE && st.score.servingTeam == CourtTeam.PLAYER) {
-            executePlayerSwing(impulse.copy(shotType = ShotType.SERVE))
+        if (st.phase == CourtMatchPhase.PRE_SERVE) {
+            val canServe = if (st.config.playMode.isLocalPvp) {
+                (st.score.servingTeam == CourtTeam.PLAYER && impulse.playerSlotHint == 1) ||
+                    (st.score.servingTeam == CourtTeam.OPPONENT && impulse.playerSlotHint == 2)
+            } else {
+                st.score.servingTeam == CourtTeam.PLAYER
+            }
+            if (canServe) {
+                executePlayerSwing(impulse.copy(shotType = ShotType.SERVE))
+            }
         } else if (st.phase == CourtMatchPhase.RALLY) {
             executePlayerSwing(impulse)
         }
@@ -310,22 +464,45 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
         val st = _courtState.value
         val cfg = st.config
         val isDoubles = cfg.playMode.isDoubles
+        val isLocalPvp = cfg.playMode.isLocalPvp
+        val slot = impulse.playerSlotHint.coerceIn(1, 2)
 
-        if (st.phase == CourtMatchPhase.PRE_SERVE && st.score.servingTeam == CourtTeam.PLAYER) {
-            val server = st.players.firstOrNull { it.team == CourtTeam.PLAYER && it.isHuman }
-                ?: st.players.first { it.team == CourtTeam.PLAYER }
-            val crossCourtX = if (st.score.serveFromRight) -0.45f else 0.45f
-            val aim = ((impulse.aimX * 0.45f) + (crossCourtX * 0.55f)).coerceIn(-0.78f, 0.78f)
+        if (st.phase == CourtMatchPhase.PRE_SERVE) {
+            val servingTeam = st.score.servingTeam
+            if (!isLocalPvp && servingTeam != CourtTeam.PLAYER) return
+            if (isLocalPvp && ((servingTeam == CourtTeam.PLAYER && slot != 1) ||
+                    (servingTeam == CourtTeam.OPPONENT && slot != 2))
+            ) return
+
+            val server = when {
+                isLocalPvp && servingTeam == CourtTeam.OPPONENT ->
+                    st.players.firstOrNull { it.team == CourtTeam.OPPONENT && it.isHuman }
+                cfg.playMode == CourtPlayMode.DOUBLES_COOP ->
+                    st.players.firstOrNull { it.id == st.score.servingPlayerSlot && it.isHuman }
+                        ?: st.players.firstOrNull { it.team == CourtTeam.PLAYER && it.isHuman }
+                else ->
+                    st.players.firstOrNull { it.team == CourtTeam.PLAYER && it.isHuman }
+            } ?: return
+
+            val isFarServe = servingTeam == CourtTeam.OPPONENT
+            val screenAimX = if (isFarServe) -impulse.aimX else impulse.aimX
+            val crossCourtX = if (isFarServe) {
+                if (st.score.serveFromRight) 0.45f else -0.45f
+            } else {
+                if (st.score.serveFromRight) -0.45f else 0.45f
+            }
+            val aim = ((screenAimX * 0.45f) + (crossCourtX * 0.55f)).coerceIn(-0.78f, 0.78f)
             val shot = CourtPhysicsEngine.launchShot(
                 sport = cfg.sport,
-                hitterTeam = CourtTeam.PLAYER,
+                hitterTeam = servingTeam,
                 startX = server.x,
-                startY = if (cfg.sport == CourtSport.TENNIS) 1.85f else 1.05f,
-                startZ = server.z + 0.04f,
+                startY = if (cfg.sport == CourtSport.TENNIS) 1.85f else 0.95f,
+                startZ = if (isFarServe) server.z - 0.04f else server.z + 0.04f,
                 impulse = impulse.copy(aimX = aim, shotType = ShotType.SERVE),
                 timingRating = SwingTimingRating.NICE,
                 isDoubles = isDoubles,
-                isServe = true
+                isServe = true,
+                surfaceTheme = cfg.surfaceTheme
             )
             aiShotTriggeredForFlight = false
             playHitFeedback(cfg.sport, isSmash = false)
@@ -346,19 +523,20 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         if (st.phase != CourtMatchPhase.RALLY) return
-        if (st.projectile.lastHitterTeam == CourtTeam.PLAYER) return
 
-        // Choose best eligible human player (in 2P co-op, pick closer to incoming ball or slotHint)
-        val humans = st.players.filter { it.team == CourtTeam.PLAYER && it.isHuman }
-        val hitter = if (humans.size >= 2) {
-            humans.minByOrNull { abs(it.x - st.projectile.x) + abs(it.z - st.projectile.z) } ?: humans.first()
-        } else {
-            humans.firstOrNull()
+        val hitterTeam = if (isLocalPvp && slot == 2) CourtTeam.OPPONENT else CourtTeam.PLAYER
+        if (st.projectile.lastHitterTeam == hitterTeam) return
+
+        val hitter = when {
+            isLocalPvp -> st.players.firstOrNull { it.team == hitterTeam && it.isHuman }
+            cfg.playMode == CourtPlayMode.DOUBLES_COOP ->
+                st.players.firstOrNull { it.id == slot && it.isHuman }
+                    ?: st.players.firstOrNull { it.team == CourtTeam.PLAYER && it.isHuman }
+            else -> st.players.firstOrNull { it.team == CourtTeam.PLAYER && it.isHuman }
         } ?: return
 
-        val inWindow = CourtPhysicsEngine.isInHittingWindow(st.projectile, CourtTeam.PLAYER, hitter.z)
+        val inWindow = CourtPhysicsEngine.isInHittingWindow(st.projectile, hitterTeam, hitter.z)
         if (!inWindow) {
-            // Visual swing whiff animation without launching ball
             _courtState.update { current ->
                 current.copy(
                     players = current.players.map { p ->
@@ -378,27 +556,57 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
             impulse.shotType
         }
 
+        val effectiveAimX = if (isLocalPvp && hitterTeam == CourtTeam.OPPONENT) -impulse.aimX else impulse.aimX
+
+        val isSmash = finalShotType == ShotType.SMASH
+        val launchY = if (cfg.sport == CourtSport.BADMINTON && isSmash) {
+            st.projectile.y.coerceAtLeast(1.85f)
+        } else {
+            st.projectile.y.coerceAtLeast(0.55f)
+        }
         val launched = CourtPhysicsEngine.launchShot(
             sport = cfg.sport,
-            hitterTeam = CourtTeam.PLAYER,
+            hitterTeam = hitterTeam,
             startX = st.projectile.x,
-            startY = st.projectile.y.coerceAtLeast(0.55f),
+            startY = launchY,
             startZ = st.projectile.z,
-            impulse = impulse.copy(shotType = finalShotType),
+            impulse = impulse.copy(aimX = effectiveAimX, shotType = finalShotType),
             timingRating = timing,
             isDoubles = isDoubles,
-            isServe = false
+            isServe = false,
+            surfaceTheme = cfg.surfaceTheme
         )
 
         aiShotTriggeredForFlight = false
-        val isSmash = finalShotType == ShotType.SMASH
         playHitFeedback(cfg.sport, isSmash = isSmash)
         if (isSmash && canSpeak()) {
             voiceAnnouncer.announceCourtSmash()
         }
 
-        val badgeColor = if (isSmash) ArcadeCoral else timing.color
-        val impactLabel = if (isSmash) "SMASH!" else timing.label
+        val hasNoticeableSpin = cfg.sport == CourtSport.TENNIS &&
+            (impulse.spinType == ShotSpinType.TOPSPIN || impulse.spinType == ShotSpinType.SLICE)
+        val badgeColor = when {
+            isSmash -> ArcadeCoral
+            cfg.sport == CourtSport.BADMINTON && finalShotType != ShotType.FOREHAND && finalShotType != ShotType.BACKHAND ->
+                finalShotType.accentColor
+            hasNoticeableSpin -> impulse.spinType.accentColor
+            else -> timing.color
+        }
+        val impactLabel = when {
+            isSmash -> if (cfg.sport == CourtSport.BADMINTON) "JUMP SMASH!" else "SMASH!"
+            cfg.sport == CourtSport.BADMINTON && finalShotType == ShotType.DROP_SHOT -> "NET DROP!"
+            cfg.sport == CourtSport.BADMINTON && finalShotType == ShotType.LOB_CLEAR -> "HIGH CLEAR!"
+            cfg.sport == CourtSport.BADMINTON -> "DRIVE! ${timing.label}"
+            hasNoticeableSpin -> "${impulse.spinType.label.uppercase()} ${timing.label}"
+            else -> timing.label
+        }
+        val nextHint = when {
+            isLocalPvp && hitterTeam == CourtTeam.PLAYER ->
+                "${cfg.player2Name.ifBlank { "Player 2" }}'s return!"
+            isLocalPvp && hitterTeam == CourtTeam.OPPONENT ->
+                "${cfg.player1Name.ifBlank { "Player 1" }}'s return!"
+            else -> "Opponent returning..."
+        }
 
         _courtState.update { current ->
             current.copy(
@@ -412,7 +620,10 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     } else p
                 },
-                motion = current.motion.copy(lastTimingRating = timing),
+                motion = current.motion.copy(
+                    lastTimingRating = if (!cfg.playMode.isTwoPlayer || hitter.id == 1) timing else current.motion.lastTimingRating,
+                    p2LastTimingRating = if (cfg.playMode.isTwoPlayer && hitter.id == 2) timing else current.motion.p2LastTimingRating
+                ),
                 score = current.score.copy(rallyCount = current.score.rallyCount + 1),
                 impacts = (current.impacts + CourtImpactEffect(
                     x = st.projectile.x,
@@ -421,7 +632,7 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
                     color = badgeColor
                 )).takeLast(6),
                 cameraShake = if (isSmash) 1.0f else current.cameraShake,
-                activeHitterHint = "Opponent returning..."
+                activeHitterHint = nextHint
             )
         }
     }
@@ -491,7 +702,13 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
         val current = _courtState.value
         val cfg = current.config
         val isDoubles = cfg.playMode.isDoubles
-        val stepRes = CourtPhysicsEngine.step(current.projectile, cfg.sport, isDoubles, dt)
+        val stepRes = CourtPhysicsEngine.step(
+            projectile = current.projectile,
+            sport = cfg.sport,
+            isDoubles = isDoubles,
+            dtSec = dt,
+            surfaceTheme = cfg.surfaceTheme
+        )
         var proj = stepRes.projectile
         var netShake = current.netShake
         var impacts = current.impacts
@@ -502,6 +719,12 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
                 is CourtPhysicsEngine.StepEvent.NetClipped -> {
                     netShake = 1f
                     if (settings.value.soundEnabled) soundEngine.playNetCord()
+                    impacts = (impacts + CourtImpactEffect(
+                        x = proj.x,
+                        z = CourtPhysicsEngine.NET_Z,
+                        label = if (cfg.sport == CourtSport.BADMINTON) "NET TUMBLE!" else "NET CORD!",
+                        color = ArcadeGold
+                    )).takeLast(6)
                 }
                 is CourtPhysicsEngine.StepEvent.Bounced -> {
                     if (settings.value.soundEnabled) soundEngine.playCourtBounce()
@@ -549,18 +772,24 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
                         AiSkillLevel.NORMAL -> SwingTimingRating.NICE
                         AiSkillLevel.HARD -> if (proj.isSmashChance) SwingTimingRating.PERFECT else SwingTimingRating.NICE
                     }
+                    val isSmash = aiImpulse.shotType == ShotType.SMASH
+                    val aiLaunchY = if (cfg.sport == CourtSport.BADMINTON && isSmash) {
+                        proj.y.coerceAtLeast(1.85f)
+                    } else {
+                        proj.y.coerceAtLeast(0.55f)
+                    }
                     proj = CourtPhysicsEngine.launchShot(
                         sport = cfg.sport,
                         hitterTeam = aiHitter.team,
                         startX = proj.x,
-                        startY = proj.y.coerceAtLeast(0.55f),
+                        startY = aiLaunchY,
                         startZ = proj.z,
                         impulse = aiImpulse,
                         timingRating = timing,
                         isDoubles = isDoubles,
-                        isServe = false
+                        isServe = false,
+                        surfaceTheme = cfg.surfaceTheme
                     )
-                    val isSmash = aiImpulse.shotType == ShotType.SMASH
                     playHitFeedback(cfg.sport, isSmash = isSmash)
                     if (isSmash) cameraShake = 0.85f
                     updatedScore = updatedScore.copy(rallyCount = updatedScore.rallyCount + 1)
@@ -584,10 +813,15 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        val human = updatedPlayers.firstOrNull { it.team == CourtTeam.PLAYER && it.isHuman }
-        val canHitNow = human != null &&
+        val p1 = updatedPlayers.firstOrNull { it.id == 1 }
+        val p2 = updatedPlayers.firstOrNull { it.id == 2 }
+        val canHitNow = p1 != null &&
             proj.isInFlight &&
-            CourtPhysicsEngine.isInHittingWindow(proj, CourtTeam.PLAYER, human.z)
+            CourtPhysicsEngine.isInHittingWindow(proj, CourtTeam.PLAYER, p1.z)
+        val p2Team = if (cfg.playMode.isLocalPvp) CourtTeam.OPPONENT else CourtTeam.PLAYER
+        val p2CanHitNow = cfg.playMode.isTwoPlayer && p2 != null &&
+            proj.isInFlight &&
+            CourtPhysicsEngine.isInHittingWindow(proj, p2Team, p2.z)
 
         _courtState.update { st ->
             st.copy(
@@ -600,7 +834,9 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
                 activeHitterHint = hint,
                 motion = st.motion.copy(
                     canHitNow = canHitNow,
-                    isSmashWindowOpen = canHitNow && proj.isSmashChance
+                    isSmashWindowOpen = canHitNow && proj.isSmashChance,
+                    p2CanHitNow = p2CanHitNow,
+                    p2SmashWindowOpen = p2CanHitNow && proj.isSmashChance
                 )
             )
         }
@@ -614,9 +850,11 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
         val st = _courtState.value
         val cfg = st.config
         val wasPlayerWinner = ev.winnerTeam == CourtTeam.PLAYER
+        val p1Name = cfg.player1Name.ifBlank { "Player 1" }
+        val p2Name = cfg.player2Name.ifBlank { "Player 2" }
 
         if (settings.value.soundEnabled) {
-            soundEngine.playCourtPointWon(wasPlayerWinner)
+            soundEngine.playCourtPointWon(if (cfg.playMode.isLocalPvp) true else wasPlayerWinner)
         }
 
         val scoreUpdate = CourtRulesEngine.recordPoint(
@@ -626,17 +864,26 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
             length = cfg.matchLength,
             wasAce = ev.reason == "ACE!",
             wasSmash = ev.reason.contains("SMASH"),
-            rallyCount = st.score.rallyCount
+            rallyCount = st.score.rallyCount,
+            player1Name = p1Name,
+            opponentName = p2Name,
+            isLocalPvp = cfg.playMode.isLocalPvp,
+            isDoublesCoop = cfg.playMode == CourtPlayMode.DOUBLES_COOP
         )
 
         val calloutColor = if (wasPlayerWinner) ArcadeMint else ArcadeCoral
-        val sub = if (wasPlayerWinner) "Team Player scores!" else "Opponent takes the point"
+        val sub = when {
+            cfg.playMode.isLocalPvp -> if (wasPlayerWinner) "$p1Name scores!" else "$p2Name scores!"
+            wasPlayerWinner -> "Team Player scores!"
+            else -> "Opponent takes the point"
+        }
         showCallout(
             CelebrationCallout(
                 title = ev.reason,
                 subtitle = sub,
                 accentColor = calloutColor,
-                showConfetti = scoreUpdate.matchWinner == CourtTeam.PLAYER
+                showConfetti = scoreUpdate.matchWinner == CourtTeam.PLAYER ||
+                    (cfg.playMode.isLocalPvp && scoreUpdate.matchWinner != null)
             ),
             durationMs = if (scoreUpdate.matchWinner != null) 4200L else 1400L
         )
@@ -647,24 +894,29 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
 
         val matchWinner = scoreUpdate.matchWinner
         if (matchWinner != null) {
-            if (settings.value.soundEnabled && matchWinner == CourtTeam.PLAYER) {
+            if (settings.value.soundEnabled && (matchWinner == CourtTeam.PLAYER || cfg.playMode.isLocalPvp)) {
                 soundEngine.playCourtMatchVictory()
             }
             _courtState.update { current ->
                 current.copy(
                     phase = CourtMatchPhase.MATCH_COMPLETE,
                     score = scoreUpdate.score,
-                    confetti = if (matchWinner == CourtTeam.PLAYER) spawnConfetti() else emptyList(),
+                    confetti = if (matchWinner == CourtTeam.PLAYER || cfg.playMode.isLocalPvp) spawnConfetti() else emptyList(),
                     impacts = (current.impacts + CourtImpactEffect(
                         x = ev.impactX,
                         z = ev.impactZ,
                         label = ev.reason,
                         color = calloutColor
                     )).takeLast(6),
-                    activeHitterHint = if (matchWinner == CourtTeam.PLAYER) "VICTORY!" else "MATCH OVER"
+                    activeHitterHint = when {
+                        cfg.playMode.isLocalPvp ->
+                            if (matchWinner == CourtTeam.PLAYER) "$p1Name WINS!" else "$p2Name WINS!"
+                        matchWinner == CourtTeam.PLAYER -> "VICTORY!"
+                        else -> "MATCH OVER"
+                    }
                 )
             }
-            awardPostCourtMatchRewards(matchWinner == CourtTeam.PLAYER, scoreUpdate.score)
+            awardPostCourtMatchRewards(matchWinner == CourtTeam.PLAYER || cfg.playMode.isLocalPvp, scoreUpdate.score)
         } else {
             _courtState.update { current ->
                 current.copy(
@@ -700,48 +952,81 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
             current.copy(
                 phase = CourtMatchPhase.PRE_SERVE,
                 players = positioned,
-                projectile = resetBallForServe(positioned, current.score.servingTeam),
-                activeHitterHint = if (current.score.servingTeam == CourtTeam.PLAYER) {
-                    "Your Serve! Swing or tap Serve"
-                } else {
-                    "Opponent Serving..."
-                }
+                projectile = resetBallForServe(positioned, current.score.servingTeam, current.score.servingPlayerSlot),
+                activeHitterHint = buildPreServeHint(current.config, current.score)
             )
         }
         scheduleOpponentServeIfNeeded()
     }
 
+    private fun buildPreServeHint(cfg: CourtSetupConfig, score: com.kodersoft.model.CourtScoreState): String {
+        val p1 = cfg.player1Name.ifBlank { "Player 1" }
+        val p2 = cfg.player2Name.ifBlank { "Player 2" }
+        return when {
+            cfg.playMode.isLocalPvp ->
+                if (score.servingTeam == CourtTeam.PLAYER) "$p1's Serve! Swing or tap P1 Serve"
+                else "$p2's Serve! Swing or tap P2 Serve"
+            score.servingTeam == CourtTeam.OPPONENT -> "Opponent Serving..."
+            cfg.playMode == CourtPlayMode.DOUBLES_COOP -> {
+                val serverName = if (score.servingPlayerSlot == 2) p2 else p1
+                "$serverName's Serve! Swing or tap Serve"
+            }
+            else -> "Your Serve! Swing or tap Serve"
+        }
+    }
+
     private fun scheduleOpponentServeIfNeeded() {
         val st = _courtState.value
         if (st.phase != CourtMatchPhase.PRE_SERVE || st.score.servingTeam != CourtTeam.OPPONENT) return
+        if (st.config.playMode.isLocalPvp) return
+        val server = st.players.firstOrNull { it.team == CourtTeam.OPPONENT && !it.isHuman } ?: return
         aiServeJob?.cancel()
         aiServeJob = viewModelScope.launch {
             delay(1050L)
             val current = _courtState.value
             if (current.phase != CourtMatchPhase.PRE_SERVE || current.score.servingTeam != CourtTeam.OPPONENT) return@launch
-            val server = current.players.firstOrNull { it.team == CourtTeam.OPPONENT } ?: return@launch
+            if (current.config.playMode.isLocalPvp) return@launch
             val crossCourtX = if (current.score.serveFromRight) 0.44f else -0.44f
             val jitter = (Random.nextFloat() - 0.5f) * 0.22f
-            val speed = when (current.config.difficulty) {
-                DifficultyLevel.EASY -> 0.58f
-                DifficultyLevel.NORMAL -> 0.74f
-                DifficultyLevel.HARD -> 0.90f
+            val isBadminton = current.config.sport == CourtSport.BADMINTON
+            val isFlickBadminton = isBadminton && current.config.difficulty != DifficultyLevel.EASY && Random.nextFloat() < 0.35f
+            val speed = when {
+                isBadminton && isFlickBadminton -> 0.86f
+                isBadminton -> 0.58f
+                else -> when (current.config.difficulty) {
+                    DifficultyLevel.EASY -> 0.58f
+                    DifficultyLevel.NORMAL -> 0.74f
+                    DifficultyLevel.HARD -> 0.90f
+                }
             }
             val serve = CourtPhysicsEngine.launchShot(
                 sport = current.config.sport,
                 hitterTeam = CourtTeam.OPPONENT,
                 startX = server.x,
-                startY = if (current.config.sport == CourtSport.TENNIS) 1.85f else 1.05f,
+                startY = if (current.config.sport == CourtSport.TENNIS) 1.85f else 0.95f,
                 startZ = server.z - 0.04f,
                 impulse = RacketSwingImpulse(
                     aimX = (crossCourtX + jitter).coerceIn(-0.75f, 0.75f),
                     speedNorm = speed,
                     shotType = ShotType.SERVE,
-                    isOverhead = true
+                    isOverhead = !isBadminton,
+                    spinY = when {
+                        isBadminton && isFlickBadminton -> 0.35f
+                        isBadminton -> -0.35f
+                        current.config.difficulty == DifficultyLevel.HARD -> 0.38f
+                        else -> 0.18f
+                    },
+                    spinType = when {
+                        isBadminton && isFlickBadminton -> ShotSpinType.TOPSPIN
+                        isBadminton -> ShotSpinType.SLICE
+                        current.config.difficulty == DifficultyLevel.HARD -> ShotSpinType.KICK
+                        else -> ShotSpinType.FLAT
+                    }
                 ),
                 timingRating = SwingTimingRating.NICE,
                 isDoubles = current.config.playMode.isDoubles,
-                isServe = true
+                isServe = true,
+                surfaceTheme = current.config.surfaceTheme
             )
             aiShotTriggeredForFlight = false
             playHitFeedback(current.config.sport, isSmash = false)
@@ -784,7 +1069,11 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
             val pVal = if (isTennis) finalScore.playerGames else finalScore.playerPoints
             val oVal = if (isTennis) finalScore.opponentGames else finalScore.opponentPoints
             val scoreSummary = if (isTennis) "$pVal - $oVal Games" else "$pVal - $oVal Pts"
-            val opponentLabel = if (cfg.playMode.isDoubles) "AI Rivals" else "AI Rival"
+            val opponentLabel = when {
+                cfg.playMode.isLocalPvp -> cfg.player2Name.ifBlank { "Player 2" }
+                cfg.playMode.isDoubles -> "AI Rivals"
+                else -> "AI Rival"
+            }
             scoreRepository.saveCompletedCourtMatch(
                 sportName = cfg.sport.name,
                 playModeLabel = cfg.playMode.label,
@@ -843,7 +1132,13 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 } else {
                     if (p.isHuman && !isTouchMode) {
-                        ((lastBodyCenterNorm - 0.5f) * 1.1f).coerceIn(-0.6f, 0.6f)
+                        val centerNorm = if (p.id == 2) lastP2BodyCenterNorm else lastBodyCenterNorm
+                        if (isDoubles) {
+                            val base = if (p.isFrontNetPlayer) 0.40f else -0.40f
+                            (base + (centerNorm - 0.5f) * 0.45f).coerceIn(-hw, hw)
+                        } else {
+                            ((centerNorm - 0.5f) * 1.1f).coerceIn(-0.6f, 0.6f)
+                        }
                     } else if (isDoubles) {
                         if (p.isFrontNetPlayer) 0.40f else -0.40f
                     } else 0f
@@ -861,17 +1156,35 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     }
                 } else {
-                    if (isDoubles) {
+                    if (p.isHuman && !isTouchMode) {
+                        // Mirror P2 stance into world space so P2's right-screen movement matches P2's FAR_PLAYER camera
+                        (-((lastP2BodyCenterNorm - 0.5f) * 1.1f)).coerceIn(-0.6f, 0.6f)
+                    } else if (isDoubles) {
                         if (p.isFrontNetPlayer) 0.38f else -0.38f
                     } else 0f
                 }
             }
 
+            val baseZ = if (p.team == CourtTeam.PLAYER) {
+                if (p.isFrontNetPlayer) 0.24f else 0.08f
+            } else {
+                if (p.isFrontNetPlayer) 0.76f else 0.92f
+            }
+            val desiredZ = if (!isDoubles) {
+                if (p.team == CourtTeam.PLAYER && proj.lastHitterTeam == CourtTeam.OPPONENT) {
+                    proj.predictedLandingZ.coerceIn(0.08f, 0.34f)
+                } else if (p.team == CourtTeam.OPPONENT && proj.lastHitterTeam == CourtTeam.PLAYER) {
+                    proj.predictedLandingZ.coerceIn(0.66f, 0.92f)
+                } else baseZ
+            } else baseZ
+
             val speed = if (p.isHuman) 2.8f else aiMoveSpeed
             val maxStep = speed * dt
             val dx = desiredX - p.x
+            val dz = desiredZ - p.z
             val nextX = if (abs(dx) <= maxStep) desiredX else p.x + kotlin.math.sign(dx) * maxStep
-            p.copy(x = nextX, targetX = desiredX)
+            val nextZ = if (abs(dz) <= maxStep * 0.45f) desiredZ else p.z + kotlin.math.sign(dz) * maxStep * 0.45f
+            p.copy(x = nextX, z = nextZ, targetX = desiredX, targetZ = desiredZ)
         }
     }
 
@@ -908,23 +1221,41 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
         val shotType = when {
             proj.isSmashChance && hitter.aiSkill != AiSkillLevel.EASY && roll < 0.70f -> ShotType.SMASH
             proj.y >= 1.50f && roll < 0.45f -> ShotType.SMASH
-            roll < 0.18f -> ShotType.DROP_SHOT
-            roll < 0.34f -> ShotType.LOB_CLEAR
+            roll < 0.16f -> ShotType.DROP_SHOT
+            roll < 0.30f -> ShotType.LOB_CLEAR
             targetX > hitter.x -> ShotType.FOREHAND
             else -> ShotType.BACKHAND
         }
 
         val speedNorm = when (hitter.aiSkill) {
             AiSkillLevel.EASY -> 0.56f + Random.nextFloat() * 0.18f
-            AiSkillLevel.NORMAL -> 0.70f + Random.nextFloat() * 0.20f
-            AiSkillLevel.HARD -> 0.82f + Random.nextFloat() * 0.18f
+            AiSkillLevel.NORMAL -> 0.72f + Random.nextFloat() * 0.20f
+            AiSkillLevel.HARD -> 0.86f + Random.nextFloat() * 0.18f
+        }
+
+        val spinRoll = Random.nextFloat()
+        val (spinY, spinType) = when (shotType) {
+            ShotType.SMASH -> 0.16f to ShotSpinType.FLAT
+            ShotType.DROP_SHOT -> -0.62f to ShotSpinType.SLICE
+            ShotType.LOB_CLEAR -> 0.30f to ShotSpinType.TOPSPIN
+            else -> when {
+                hitter.aiSkill == AiSkillLevel.EASY -> 0.12f to ShotSpinType.FLAT
+                spinRoll < 0.55f -> {
+                    val top = if (hitter.aiSkill == AiSkillLevel.HARD) 0.72f else 0.48f
+                    top to ShotSpinType.TOPSPIN
+                }
+                spinRoll < 0.80f -> -0.50f to ShotSpinType.SLICE
+                else -> 0.08f to ShotSpinType.FLAT
+            }
         }
 
         return RacketSwingImpulse(
             aimX = targetX,
-            speedNorm = speedNorm.coerceIn(0.45f, 1.0f),
+            speedNorm = speedNorm.coerceIn(0.45f, 1.08f),
             shotType = shotType,
-            isOverhead = shotType == ShotType.SMASH
+            isOverhead = shotType == ShotType.SMASH,
+            spinY = spinY,
+            spinType = spinType
         )
     }
 
@@ -933,6 +1264,7 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
         val list = mutableListOf<CourtPlayerState>()
 
         if (!cfg.playMode.isDoubles) {
+            val isLocalPvp = cfg.playMode.isLocalPvp
             list += CourtPlayerState(
                 id = 1,
                 name = cfg.player1Name.ifBlank { "Player 1" },
@@ -947,16 +1279,25 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
             )
             list += CourtPlayerState(
                 id = 2,
-                name = when (aiSkill) {
-                    AiSkillLevel.EASY -> "Rookie Bot"
-                    AiSkillLevel.NORMAL -> "Ace Bot"
-                    AiSkillLevel.HARD -> "Legend Bot"
+                name = if (isLocalPvp) {
+                    cfg.player2Name.ifBlank { "Player 2" }
+                } else {
+                    when (aiSkill) {
+                        AiSkillLevel.EASY -> "Rookie Bot"
+                        AiSkillLevel.NORMAL -> "Ace Bot"
+                        AiSkillLevel.HARD -> "Legend Bot"
+                    }
                 },
                 team = CourtTeam.OPPONENT,
-                isHuman = false,
+                isHuman = isLocalPvp,
                 isFrontNetPlayer = false,
-                loadout = CosmeticCatalog.presetLoadoutForPlayer(PlayerAvatar.CROWN, isAi = true),
-                racketTheme = RacketTheme.BERRY_PULSE,
+                loadout = if (isLocalPvp) {
+                    CosmeticCatalog.presetLoadoutForPlayer(PlayerAvatar.WAVE, isAi = false)
+                } else {
+                    CosmeticCatalog.presetLoadoutForPlayer(PlayerAvatar.CROWN, isAi = true)
+                },
+                racketTheme = if (isLocalPvp) cfg.player2Racket else RacketTheme.BERRY_PULSE,
+                handedness = if (isLocalPvp) cfg.player2Handedness else Handedness.RIGHT,
                 aiSkill = aiSkill,
                 x = 0f,
                 z = 0.92f
@@ -1042,9 +1383,19 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun resetBallForServe(players: List<CourtPlayerState>, servingTeam: CourtTeam): ProjectileState {
-        val server = players.firstOrNull { it.team == servingTeam && !it.isFrontNetPlayer }
-            ?: players.first { it.team == servingTeam }
+    private fun resetBallForServe(
+        players: List<CourtPlayerState>,
+        servingTeam: CourtTeam,
+        servingPlayerSlot: Int = 1
+    ): ProjectileState {
+        val server = if (servingTeam == CourtTeam.PLAYER) {
+            players.firstOrNull { it.team == CourtTeam.PLAYER && it.id == servingPlayerSlot }
+                ?: players.firstOrNull { it.team == CourtTeam.PLAYER && !it.isFrontNetPlayer }
+                ?: players.first { it.team == servingTeam }
+        } else {
+            players.firstOrNull { it.team == servingTeam && !it.isFrontNetPlayer }
+                ?: players.first { it.team == servingTeam }
+        }
         return ProjectileState(
             x = server.x,
             y = 1.05f,

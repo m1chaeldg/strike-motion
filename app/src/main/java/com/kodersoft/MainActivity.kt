@@ -484,9 +484,11 @@ fun StrikeMotionApp(
                 onSelectDifficulty = courtViewModel::selectDifficulty,
                 onSelectSurfaceTheme = courtViewModel::selectSurfaceTheme,
                 onSelectPlayer1Racket = courtViewModel::selectPlayer1Racket,
+                onSelectPlayer2Racket = courtViewModel::selectPlayer2Racket,
                 onPlayer1NameChange = courtViewModel::updatePlayer1Name,
                 onPlayer2NameChange = courtViewModel::updatePlayer2Name,
                 onToggleHandedness = courtViewModel::togglePlayer1Handedness,
+                onTogglePlayer2Handedness = courtViewModel::togglePlayer2Handedness,
                 onStartMatch = {
                     courtViewModel.startNewMatch()
                     navController.navigate(ROUTE_COURT_ARENA)
@@ -499,6 +501,7 @@ fun StrikeMotionApp(
                 state = courtState,
                 settings = settings,
                 onPoseDetected = courtViewModel::onPoseDetected,
+                onDualPoseDetected = courtViewModel::onDualPoseDetected,
                 onTouchSwing = courtViewModel::onTouchSwing,
                 onFlipCamera = courtViewModel::flipCameraLens,
                 onToggleTouchMode = courtViewModel::toggleTouchFallback,
