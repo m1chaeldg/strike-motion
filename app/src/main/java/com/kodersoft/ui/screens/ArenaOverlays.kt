@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.PlayArrow
@@ -65,6 +66,7 @@ import com.kodersoft.model.CelebrationCallout
 import com.kodersoft.model.CosmeticCatalog
 import com.kodersoft.model.MatchRewardSummary
 import com.kodersoft.model.MotionTrackingState
+import com.kodersoft.model.PlayerIdentityStatus
 import com.kodersoft.model.PlayerMatchState
 import com.kodersoft.model.RewardCalculator
 import com.kodersoft.ui.components.ArcadeActionButton
@@ -171,7 +173,8 @@ fun ReadyCheckOverlay(
     onCancelCountdown: () -> Unit,
     onOpenCalibration: () -> Unit,
     onFlipCamera: () -> Unit,
-    onSwitchToTouch: () -> Unit
+    onSwitchToTouch: () -> Unit,
+    onRememorizePlayer: () -> Unit = {}
 ) {
     Box(
         contentAlignment = Alignment.Center,
@@ -216,12 +219,22 @@ fun ReadyCheckOverlay(
                     }
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = if (settings.calibration.isCalibrated) ArcadeAqua.copy(alpha = 0.25f) else ArcadeCoral.copy(alpha = 0.22f)
+                        color = when {
+                            motion.isWrongPlayerBlocked -> ArcadeCoral
+                            player.calibration.hasBiometricSignature || motion.identityStatus == PlayerIdentityStatus.MATCHED -> ArcadeMint.copy(alpha = 0.25f)
+                            motion.identityStatus == PlayerIdentityStatus.MEMORIZING -> ArcadeGold.copy(alpha = 0.28f)
+                            else -> ArcadeAqua.copy(alpha = 0.22f)
+                        }
                     ) {
                         Text(
-                            text = if (settings.calibration.isCalibrated) "CALIBRATED" else "UNCALIBRATED",
+                            text = when {
+                                motion.isWrongPlayerBlocked -> "WRONG BOWLER"
+                                motion.identityStatus == PlayerIdentityStatus.MEMORIZING -> "SCANNING ${(motion.memorizeProgress * 100).toInt()}%"
+                                player.calibration.hasBiometricSignature -> "ID MEMORIZED ✓"
+                                else -> "AUTO-SCAN ON"
+                            },
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onBackground,
+                            color = if (motion.isWrongPlayerBlocked) Color.White else MaterialTheme.colorScheme.onBackground,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
@@ -254,9 +267,22 @@ fun ReadyCheckOverlay(
                         motion.framingHint
                     },
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (motion.isWrongPlayerBlocked) ArcadeCoral else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = if (motion.isWrongPlayerBlocked) FontWeight.Bold else FontWeight.Normal,
                     textAlign = TextAlign.Center
                 )
+                if (motion.isWrongPlayerBlocked) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = onRememorizePlayer,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("ready_its_me_rescan_button")
+                    ) {
+                        Text("I'm ${player.name} — Re-Scan Me", fontWeight = FontWeight.Bold)
+                    }
+                }
                 Spacer(modifier = Modifier.height(12.dp))
 
                 if (isCountdownActive) {
@@ -640,6 +666,7 @@ fun MatchCompleteOverlay(
     isDisplayOnly: Boolean = false,
     onOpenProShop: () -> Unit = {},
     onShareScorecard: (() -> Unit)? = null,
+    onOpenPlayHistory: (() -> Unit)? = null,
     onRematch: () -> Unit,
     onExitHome: () -> Unit
 ) {
@@ -935,6 +962,32 @@ fun MatchCompleteOverlay(
                             Text(
                                 text = if (hasPerfect300) "Share Perfect 300 Scorecard!" else "Share Match Scorecard",
                                 color = if (hasPerfect300) ArcadeGold else MaterialTheme.colorScheme.onBackground,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                    }
+
+                    if (onOpenPlayHistory != null) {
+                        OutlinedButton(
+                            onClick = onOpenPlayHistory,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.5.dp, ArcadeMint),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("podium_play_history_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.History,
+                                contentDescription = null,
+                                tint = ArcadeMint,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "View Play History & Stats",
+                                color = MaterialTheme.colorScheme.onBackground,
                                 fontWeight = FontWeight.ExtraBold
                             )
                         }

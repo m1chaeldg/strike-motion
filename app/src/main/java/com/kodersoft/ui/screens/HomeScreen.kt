@@ -31,11 +31,13 @@ import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Redeem
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SportsScore
+import androidx.compose.material.icons.filled.SportsTennis
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Tv
@@ -93,9 +95,11 @@ fun HomeScreen(
     bowlerLoadout: BowlerLoadout = BowlerLoadout(),
     cloudAccount: CloudAccountState = CloudAccountState(),
     onPlayMatch: () -> Unit,
+    onPlayCourt: () -> Unit = {},
     onOpenProShop: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenHallOfFame: () -> Unit,
+    onOpenPlayHistory: () -> Unit = {},
     onOpenTutorial: () -> Unit,
     onQuickFlipCamera: () -> Unit
 ) {
@@ -161,16 +165,32 @@ fun HomeScreen(
                         onClick = onOpenProShop
                     )
                     Spacer(modifier = Modifier.height(14.dp))
-                    StatsRibbon(careerStats = careerStats)
+                    StatsRibbon(careerStats = careerStats, onClick = onOpenPlayHistory)
                     Spacer(modifier = Modifier.height(16.dp))
-                    ArcadeActionButton(
-                        text = stringResource(R.string.cta_play_match),
-                        icon = Icons.Filled.PlayArrow,
-                        containerColor = ArcadeCoral,
-                        rimColor = ArcadeCoralDark,
-                        onClick = onPlayMatch,
-                        testTagName = "home_play_button"
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        ArcadeActionButton(
+                            text = stringResource(R.string.cta_play_match),
+                            icon = Icons.Filled.PlayArrow,
+                            containerColor = ArcadeCoral,
+                            rimColor = ArcadeCoralDark,
+                            onClick = onPlayMatch,
+                            testTagName = "home_play_button",
+                            modifier = Modifier.weight(1f)
+                        )
+                        ArcadeActionButton(
+                            text = stringResource(R.string.cta_play_court),
+                            icon = Icons.Filled.SportsTennis,
+                            containerColor = ArcadeMint,
+                            rimColor = Color(0xFF0A8F5E),
+                            contentColor = ArcadeNavy,
+                            onClick = onPlayCourt,
+                            testTagName = "home_play_court_button",
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                     Spacer(modifier = Modifier.height(12.dp))
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -196,6 +216,15 @@ fun HomeScreen(
                             modifier = Modifier.weight(1f)
                         )
                     }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    ArcadeActionButton(
+                        text = stringResource(R.string.cta_play_history),
+                        icon = Icons.Filled.History,
+                        containerColor = ArcadeAqua,
+                        rimColor = ArcadeAquaDark,
+                        onClick = onOpenPlayHistory,
+                        testTagName = "home_play_history_button"
+                    )
                 }
             }
         } else {
@@ -227,7 +256,7 @@ fun HomeScreen(
                         .height(188.dp)
                 )
                 Spacer(modifier = Modifier.height(14.dp))
-                StatsRibbon(careerStats = careerStats)
+                StatsRibbon(careerStats = careerStats, onClick = onOpenPlayHistory)
                 Spacer(modifier = Modifier.height(16.dp))
                 ArcadeActionButton(
                     text = stringResource(R.string.cta_play_match),
@@ -236,6 +265,16 @@ fun HomeScreen(
                     rimColor = ArcadeCoralDark,
                     onClick = onPlayMatch,
                     testTagName = "home_play_button"
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                ArcadeActionButton(
+                    text = stringResource(R.string.cta_play_court),
+                    icon = Icons.Filled.SportsTennis,
+                    containerColor = ArcadeMint,
+                    rimColor = Color(0xFF0A8F5E),
+                    contentColor = ArcadeNavy,
+                    onClick = onPlayCourt,
+                    testTagName = "home_play_court_button"
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(
@@ -263,14 +302,29 @@ fun HomeScreen(
                     )
                 }
                 Spacer(modifier = Modifier.height(10.dp))
-                ArcadeActionButton(
-                    text = stringResource(R.string.cta_camera_setup),
-                    icon = Icons.Filled.Videocam,
-                    containerColor = ArcadeAqua,
-                    rimColor = ArcadeAquaDark,
-                    onClick = onOpenSettings,
-                    testTagName = "home_camera_setup_button"
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    ArcadeActionButton(
+                        text = stringResource(R.string.cta_play_history),
+                        icon = Icons.Filled.History,
+                        containerColor = ArcadeNavy,
+                        rimColor = Color(0xFF0B1426),
+                        onClick = onOpenPlayHistory,
+                        testTagName = "home_play_history_button",
+                        modifier = Modifier.weight(1f)
+                    )
+                    ArcadeActionButton(
+                        text = stringResource(R.string.cta_camera_setup),
+                        icon = Icons.Filled.Videocam,
+                        containerColor = ArcadeAqua,
+                        rimColor = ArcadeAquaDark,
+                        onClick = onOpenSettings,
+                        testTagName = "home_camera_setup_button",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
                 Spacer(modifier = Modifier.height(14.dp))
                 TvStandTipCard(settings = settings, onClick = onOpenSettings)
                 Spacer(modifier = Modifier.height(16.dp))
@@ -605,7 +659,7 @@ private fun HeroBannerCard(modifier: Modifier = Modifier) {
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Swing Your Arm. Hook The Pocket.",
+                        text = "Swing Your Arm. Rule The Arena.",
                         style = MaterialTheme.typography.headlineSmall,
                         color = Color.White
                     )
@@ -616,10 +670,17 @@ private fun HeroBannerCard(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun StatsRibbon(careerStats: CareerStatsSummary) {
+private fun StatsRibbon(
+    careerStats: CareerStatsSummary,
+    onClick: () -> Unit
+) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick)
+            .testTag("home_stats_ribbon")
     ) {
         StatPillCard(
             icon = Icons.Filled.EmojiEvents,

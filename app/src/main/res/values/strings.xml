@@ -1,16 +1,23 @@
 <resources>
     <string name="app_name">StrikeMotion</string>
-    <string name="tagline">Living-Room Motion Arcade Bowling</string>
-    <string name="cta_play_match">Play Match</string>
+    <string name="tagline">Living-Room Motion Arcade Sports</string>
+    <string name="cta_play_match">Play Bowling</string>
+    <string name="cta_play_court">Tennis &amp; Badminton</string>
+    <string name="cta_play_history">Play History</string>
     <string name="cta_camera_setup">Camera Setup</string>
     <string name="cta_hall_of_fame">Hall of Fame</string>
     <string name="cta_settings">Settings</string>
     <string name="setup_title">Party Match Setup</string>
+    <string name="court_setup_title">Tennis &amp; Badminton</string>
     <string name="setup_players_label">Players</string>
     <string name="setup_start_bowling">Step Up &amp; Bowl</string>
+    <string name="setup_start_court">Step Onto Court</string>
     <string name="settings_title">Camera &amp; TV Settings</string>
     <string name="calibration_title">Body Calibration</string>
     <string name="hall_of_fame_title">Hall of Fame</string>
+    <string name="play_history_title">Play History &amp; Stats</string>
+    <string name="play_history_subtitle">Match records, averages &amp; scorecards</string>
+    <string name="play_history_retention_note">Keeps recent 1 month (up to 100 latest matches)</string>
     <string name="camera_permission_title">Enable Motion Tracking</string>
     <string name="camera_permission_body">StrikeMotion uses your camera 100% on-device to track your arm swing and wrist spin. Video is never recorded or uploaded.</string>
     <string name="camera_permission_allow">Allow Camera</string>

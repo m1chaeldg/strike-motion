@@ -103,8 +103,26 @@ data class BodyCalibration(
     val shoulderWidthNorm: Float = 0f,
     val standingHipYNorm: Float = 0f,
     val dominantHand: Handedness = Handedness.RIGHT,
-    val fullBodyCaptured: Boolean = false
-)
+    val fullBodyCaptured: Boolean = false,
+    val shoulderToTorsoRatio: Float = 0f,
+    val hipToShoulderRatio: Float = 0f,
+    val armToTorsoRatio: Float = 0f,
+    val torsoToLegRatio: Float = 0f,
+    val headToShoulderRatio: Float = 0f,
+    val torsoColorRgb: Int = 0,
+    val hasColorSignature: Boolean = false,
+    val memorizedAtMs: Long = 0L
+) {
+    val hasBiometricSignature: Boolean
+        get() = isCalibrated && (shoulderToTorsoRatio > 0.05f || bodyHeightNorm > 0.10f)
+}
+
+enum class PlayerIdentityStatus(val badgeLabel: String) {
+    UNENROLLED("NEW PLAYER"),
+    MEMORIZING("MEMORIZING"),
+    MATCHED("VERIFIED"),
+    MISMATCH("WRONG PLAYER")
+}
 
 data class AppSettings(
     val cameraLens: CameraLensOption = CameraLensOption.BACK,
@@ -174,7 +192,8 @@ data class PlayerSetupDraft(
     val bumpersEnabled: Boolean = false,
     val isAi: Boolean = false,
     val aiSkill: AiSkillLevel = AiSkillLevel.NORMAL,
-    val profileStats: BowlerProfileStats = BowlerProfileStats()
+    val profileStats: BowlerProfileStats = BowlerProfileStats(),
+    val calibration: BodyCalibration = BodyCalibration()
 )
 
 data class PlayerScorecardEntry(
@@ -230,7 +249,8 @@ data class PlayerMatchState(
     val spares: Int = 0,
     val consecutiveStrikes: Int = 0,
     val consecutiveMarks: Int = 0,
-    val isEliminated: Boolean = false
+    val isEliminated: Boolean = false,
+    val calibration: BodyCalibration = BodyCalibration()
 )
 
 data class JointPoint(
@@ -258,7 +278,8 @@ data class PoseSnapshot(
     val rightIndex: JointPoint? = null,
     val leftPinky: JointPoint? = null,
     val rightPinky: JointPoint? = null,
-    val imageAspectRatio: Float = 0.75f
+    val imageAspectRatio: Float = 0.75f,
+    val torsoColorRgb: Int? = null
 )
 
 enum class TrackingPhase(val badgeLabel: String) {
@@ -304,7 +325,12 @@ data class MotionTrackingState(
     val lastLungeBoostPercent: Int = 0,
     val lastSpeedMps: Float = 0f,
     val overheadHoldProgress: Float = 0f,
-    val isTouchFallback: Boolean = false
+    val isTouchFallback: Boolean = false,
+    val identityStatus: PlayerIdentityStatus = PlayerIdentityStatus.UNENROLLED,
+    val identityConfidence: Float = 0f,
+    val recognizedPlayerName: String? = null,
+    val isWrongPlayerBlocked: Boolean = false,
+    val memorizeProgress: Float = 0f
 )
 
 /**

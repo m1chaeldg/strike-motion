@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -70,6 +71,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.kodersoft.R
+import com.kodersoft.data.BowlerProfileEntity
 import com.kodersoft.model.AppSettings
 import com.kodersoft.model.BodyCalibration
 import com.kodersoft.model.CameraLensOption
@@ -93,6 +95,10 @@ import kotlinx.coroutines.delay
 @Composable
 fun CalibrationScreen(
     settings: AppSettings,
+    savedProfiles: List<BowlerProfileEntity> = emptyList(),
+    targetSlotId: Int = 1,
+    onSelectSlot: (Int) -> Unit = {},
+    onClearSlotCalibration: (Int) -> Unit = {},
     onBack: () -> Unit,
     onFlipCamera: () -> Unit,
     onCountdownTick: (Boolean) -> Unit,
@@ -111,14 +117,19 @@ fun CalibrationScreen(
         hasCameraPermission = granted
     }
 
-    val processor = remember { BodyCalibrationProcessor(settings.calibration.dominantHand) }
+    val selectedProfile = savedProfiles.firstOrNull { it.slotIndex == targetSlotId }
+    val initialHand = selectedProfile?.handednessName?.let { name ->
+        Handedness.entries.firstOrNull { it.name == name }
+    } ?: settings.calibration.dominantHand
+
+    val processor = remember(targetSlotId) { BodyCalibrationProcessor(initialHand) }
     var livePose by remember { mutableStateOf<PoseSnapshot?>(null) }
-    var liveStatus by remember {
-        mutableStateOf(CalibrationLiveStatus(detectedHand = settings.calibration.dominantHand))
+    var liveStatus by remember(targetSlotId) {
+        mutableStateOf(CalibrationLiveStatus(detectedHand = initialHand))
     }
     var allowUpperBodyFallback by remember { mutableStateOf(false) }
-    var countdownSec by remember { mutableIntStateOf(0) }
-    var hasSavedResult by remember { mutableStateOf(false) }
+    var countdownSec by remember(targetSlotId) { mutableIntStateOf(0) }
+    var hasSavedResult by remember(targetSlotId) { mutableStateOf(false) }
 
     LaunchedEffect(countdownSec) {
         if (countdownSec > 0) {
@@ -128,7 +139,7 @@ fun CalibrationScreen(
         }
     }
 
-    LaunchedEffect(liveStatus.completedCalibration) {
+    LaunchedEffect(liveStatus.completedCalibration, targetSlotId) {
         val result = liveStatus.completedCalibration
         if (result != null && !hasSavedResult) {
             hasSavedResult = true
@@ -188,7 +199,7 @@ fun CalibrationScreen(
                             color = MaterialTheme.colorScheme.onBackground
                         )
                         Text(
-                            text = "Records your height scale, stance & dominant arm",
+                            text = "Memorizes ${selectedProfile?.name ?: "Player $targetSlotId"}'s stance, proportions & jersey color",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -219,6 +230,80 @@ fun CalibrationScreen(
                             style = MaterialTheme.typography.labelMedium,
                             color = Color.White
                         )
+                    }
+                }
+            }
+
+            // Player 1..6 Recognition Profile Selector
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+            ) {
+                (1..6).forEach { slot ->
+                    val profile = savedProfiles.firstOrNull { it.slotIndex == slot }
+                    val isMemorized = profile?.toCalibration()?.hasBiometricSignature == true ||
+                        (slot == 1 && settings.calibration.hasBiometricSignature)
+                    val selected = slot == targetSlotId
+                    val labelName = profile?.name?.take(10) ?: "P$slot"
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (selected) ArcadeNavy else MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(
+                            if (selected) 2.dp else 1.dp,
+                            when {
+                                selected -> ArcadeAqua
+                                isMemorized -> ArcadeMint
+                                else -> MaterialTheme.colorScheme.outline
+                            }
+                        ),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onSelectSlot(slot) }
+                            .testTag("calibration_slot_$slot")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp)
+                        ) {
+                            Text(
+                                text = "P$slot $labelName",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Bold
+                            )
+                            if (isMemorized) {
+                                Icon(
+                                    imageVector = Icons.Filled.CheckCircle,
+                                    contentDescription = "Memorized",
+                                    tint = ArcadeMint,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+                val activeSlotMemorized = selectedProfile?.toCalibration()?.hasBiometricSignature == true ||
+                    (targetSlotId == 1 && settings.calibration.hasBiometricSignature)
+                if (activeSlotMemorized) {
+                    OutlinedButton(
+                        onClick = {
+                            onClearSlotCalibration(targetSlotId)
+                            hasSavedResult = false
+                            processor.reset()
+                            liveStatus = CalibrationLiveStatus(detectedHand = initialHand)
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("calibration_clear_slot_button")
+                    ) {
+                        Text("Forget P$targetSlotId")
                     }
                 }
             }

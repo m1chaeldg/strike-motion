@@ -35,6 +35,7 @@ class BodyCalibrationProcessor(initialHand: Handedness = Handedness.RIGHT) {
     private val heightSamples = mutableListOf<Float>()
     private val shoulderSamples = mutableListOf<Float>()
     private val hipYSamples = mutableListOf<Float>()
+    private val biometricSamples = mutableListOf<BiometricSample>()
     private var completed: BodyCalibration? = null
 
     fun setSelectedHand(hand: Handedness) {
@@ -46,6 +47,7 @@ class BodyCalibrationProcessor(initialHand: Handedness = Handedness.RIGHT) {
         heightSamples.clear()
         shoulderSamples.clear()
         hipYSamples.clear()
+        biometricSamples.clear()
         completed = null
     }
 
@@ -182,12 +184,23 @@ class BodyCalibrationProcessor(initialHand: Handedness = Handedness.RIGHT) {
         heightSamples.add(measuredHeight)
         shoulderSamples.add(shoulderWidth)
         hipYSamples.add(hipY)
+        PlayerBiometricMatcher.extractSample(pose)?.let { biometricSamples.add(it) }
 
         val elapsed = (now - steadyStartMs).coerceAtLeast(0L)
         val progress = (elapsed / 1600f).coerceIn(0f, 1f)
 
         if (progress >= 1f && heightSamples.size >= 5) {
-            val cal = BodyCalibration(
+            val baseCal = if (biometricSamples.isNotEmpty()) {
+                PlayerBiometricMatcher.buildCalibration(
+                    samples = biometricSamples,
+                    dominantHand = selectedHand,
+                    fullBodyCaptured = hasLegs,
+                    nowMs = now
+                )
+            } else {
+                BodyCalibration(memorizedAtMs = now)
+            }
+            val cal = baseCal.copy(
                 isCalibrated = true,
                 bodyHeightNorm = median(heightSamples),
                 shoulderWidthNorm = median(shoulderSamples),
@@ -205,7 +218,7 @@ class BodyCalibrationProcessor(initialHand: Handedness = Handedness.RIGHT) {
                 isSteady = true,
                 captureProgress = 1f,
                 detectedHand = selectedHand,
-                hintText = "Calibration locked in! You're ready to bowl.",
+                hintText = "Calibration locked in! Player profile memorized.",
                 completedCalibration = cal
             )
         }
@@ -228,6 +241,7 @@ class BodyCalibrationProcessor(initialHand: Handedness = Handedness.RIGHT) {
         heightSamples.clear()
         shoulderSamples.clear()
         hipYSamples.clear()
+        biometricSamples.clear()
     }
 
     private fun median(values: List<Float>): Float {

@@ -10,10 +10,13 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.Transaction
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import java.util.Calendar
 import com.kodersoft.model.AchievementId
 import com.kodersoft.model.BallTheme
+import com.kodersoft.model.BodyCalibration
 import com.kodersoft.model.BowlerLoadout
 import com.kodersoft.model.BowlerProfileStats
 import com.kodersoft.model.FrameScore
@@ -81,7 +84,8 @@ data class BowlerProfileEntity(
     val totalStrikes: Int = 0,
     val totalSpares: Int = 0,
     val wins: Int = 0,
-    val updatedAtMs: Long = System.currentTimeMillis()
+    val updatedAtMs: Long = System.currentTimeMillis(),
+    val poseSignatureJson: String = ""
 ) {
     fun toLoadout(): BowlerLoadout = BowlerLoadout(
         hatId = hatId,
@@ -100,6 +104,8 @@ data class BowlerProfileEntity(
         totalSpares = totalSpares,
         wins = wins
     )
+
+    fun toCalibration(): BodyCalibration = ScorecardSerializer.decodeBodyCalibration(poseSignatureJson)
 }
 
 object ScorecardSerializer {
@@ -162,6 +168,50 @@ object ScorecardSerializer {
             )
         }.getOrDefault(BowlerLoadout())
     }
+
+    fun encodeBodyCalibration(cal: BodyCalibration): String {
+        if (!cal.isCalibrated) return ""
+        return JSONObject().apply {
+            put("cal", cal.isCalibrated)
+            put("bh", cal.bodyHeightNorm.toDouble())
+            put("sw", cal.shoulderWidthNorm.toDouble())
+            put("hy", cal.standingHipYNorm.toDouble())
+            put("dh", cal.dominantHand.name)
+            put("fb", cal.fullBodyCaptured)
+            put("st", cal.shoulderToTorsoRatio.toDouble())
+            put("hs", cal.hipToShoulderRatio.toDouble())
+            put("at", cal.armToTorsoRatio.toDouble())
+            put("tl", cal.torsoToLegRatio.toDouble())
+            put("hds", cal.headToShoulderRatio.toDouble())
+            put("rgb", cal.torsoColorRgb)
+            put("hasColor", cal.hasColorSignature)
+            put("memAt", cal.memorizedAtMs)
+        }.toString()
+    }
+
+    fun decodeBodyCalibration(json: String): BodyCalibration {
+        if (json.isBlank()) return BodyCalibration()
+        return runCatching {
+            val obj = JSONObject(json)
+            BodyCalibration(
+                isCalibrated = obj.optBoolean("cal", false),
+                bodyHeightNorm = obj.optDouble("bh", 0.0).toFloat(),
+                shoulderWidthNorm = obj.optDouble("sw", 0.0).toFloat(),
+                standingHipYNorm = obj.optDouble("hy", 0.0).toFloat(),
+                dominantHand = Handedness.entries.firstOrNull { it.name == obj.optString("dh", "RIGHT") }
+                    ?: Handedness.RIGHT,
+                fullBodyCaptured = obj.optBoolean("fb", false),
+                shoulderToTorsoRatio = obj.optDouble("st", 0.0).toFloat(),
+                hipToShoulderRatio = obj.optDouble("hs", 0.0).toFloat(),
+                armToTorsoRatio = obj.optDouble("at", 0.0).toFloat(),
+                torsoToLegRatio = obj.optDouble("tl", 0.0).toFloat(),
+                headToShoulderRatio = obj.optDouble("hds", 0.0).toFloat(),
+                torsoColorRgb = obj.optInt("rgb", 0),
+                hasColorSignature = obj.optBoolean("hasColor", false),
+                memorizedAtMs = obj.optLong("memAt", 0L)
+            )
+        }.getOrDefault(BodyCalibration())
+    }
 }
 
 @Entity(tableName = "achievements")
@@ -201,10 +251,34 @@ data class GiftBoardUnlockEntity(
     val unlockedAtMs: Long = System.currentTimeMillis()
 )
 
+@Entity(tableName = "court_matches")
+data class CourtMatchRecordEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val timestampMs: Long = System.currentTimeMillis(),
+    val sportName: String,
+    val playModeLabel: String,
+    val difficultyName: String,
+    val player1Name: String,
+    val opponentLabel: String,
+    val playerWon: Boolean,
+    val scoreSummary: String,
+    val playerScoreValue: Int,
+    val opponentScoreValue: Int,
+    val winnersCount: Int,
+    val acesCount: Int,
+    val smashesCount: Int,
+    val bestRally: Int
+)
+
 data class CareerStatsSummary(
     val highScore: Int = 0,
     val totalMatches: Int = 0,
     val totalStrikes: Int = 0
+)
+
+data class MatchRetentionHeader(
+    val id: Long,
+    val timestampMs: Long
 )
 
 @Dao
@@ -228,7 +302,10 @@ interface BowlingDao {
     @Query("SELECT * FROM player_scores WHERE isAi = 0 ORDER BY finalScore DESC, timestampMs DESC LIMIT 50")
     fun getTopScores(): Flow<List<PlayerScoreEntity>>
 
-    @Query("SELECT * FROM match_records ORDER BY timestampMs DESC LIMIT 30")
+    @Query("SELECT * FROM player_scores ORDER BY timestampMs DESC, id DESC LIMIT 600")
+    fun observeAllPlayerScores(): Flow<List<PlayerScoreEntity>>
+
+    @Query("SELECT * FROM match_records ORDER BY timestampMs DESC LIMIT 100")
     fun getRecentMatches(): Flow<List<MatchRecordEntity>>
 
     @Query("SELECT * FROM match_records WHERE id = :matchId LIMIT 1")
@@ -245,6 +322,64 @@ interface BowlingDao {
 
     @Query("SELECT COALESCE(SUM(strikes), 0) FROM player_scores WHERE isAi = 0")
     fun getTotalStrikes(): Flow<Int>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCourtMatch(match: CourtMatchRecordEntity): Long
+
+    @Query("SELECT * FROM court_matches ORDER BY timestampMs DESC LIMIT 100")
+    fun observeCourtMatches(): Flow<List<CourtMatchRecordEntity>>
+
+    @Query("DELETE FROM match_records WHERE timestampMs < :cutoffMs")
+    suspend fun deleteBowlingMatchesOlderThan(cutoffMs: Long)
+
+    @Query("DELETE FROM court_matches WHERE timestampMs < :cutoffMs")
+    suspend fun deleteCourtMatchesOlderThan(cutoffMs: Long)
+
+    @Query("DELETE FROM player_scores WHERE timestampMs < :cutoffMs OR matchId NOT IN (SELECT id FROM match_records)")
+    suspend fun deleteOrphanedOrExpiredPlayerScores(cutoffMs: Long)
+
+    @Query("SELECT id, timestampMs FROM match_records ORDER BY timestampMs DESC, id DESC")
+    suspend fun getAllBowlingMatchHeaders(): List<MatchRetentionHeader>
+
+    @Query("SELECT id, timestampMs FROM court_matches ORDER BY timestampMs DESC, id DESC")
+    suspend fun getAllCourtMatchHeaders(): List<MatchRetentionHeader>
+
+    @Query("DELETE FROM match_records WHERE id IN (:ids)")
+    suspend fun deleteBowlingMatchesByIds(ids: List<Long>)
+
+    @Query("DELETE FROM court_matches WHERE id IN (:ids)")
+    suspend fun deleteCourtMatchesByIds(ids: List<Long>)
+
+    @Transaction
+    suspend fun pruneOldMatches(cutoffMs: Long, maxRetained: Int) {
+        deleteBowlingMatchesOlderThan(cutoffMs)
+        deleteCourtMatchesOlderThan(cutoffMs)
+
+        val combined = (
+            getAllBowlingMatchHeaders().map { Triple(it.id, it.timestampMs, true) } +
+                getAllCourtMatchHeaders().map { Triple(it.id, it.timestampMs, false) }
+            ).sortedWith(
+                compareByDescending<Triple<Long, Long, Boolean>> { it.second }
+                    .thenByDescending { it.first }
+            )
+
+        if (combined.size > maxRetained) {
+            val overflow = combined.drop(maxRetained)
+            val bowlingIdsToDelete = overflow.filter { it.third }.map { it.first }
+            val courtIdsToDelete = overflow.filter { !it.third }.map { it.first }
+            bowlingIdsToDelete.chunked(200).forEach { chunk ->
+                deleteBowlingMatchesByIds(chunk)
+            }
+            courtIdsToDelete.chunked(200).forEach { chunk ->
+                deleteCourtMatchesByIds(chunk)
+            }
+        }
+
+        deleteOrphanedOrExpiredPlayerScores(cutoffMs)
+    }
+
+    @Query("DELETE FROM court_matches")
+    suspend fun clearCourtMatches()
 
     @Query("DELETE FROM player_scores")
     suspend fun clearScores()
@@ -301,7 +436,7 @@ interface BowlingDao {
     @Query("SELECT * FROM gift_board_unlocks")
     suspend fun getGiftBoardUnlocksOnce(): List<GiftBoardUnlockEntity>
 
-    @Query("SELECT * FROM match_records ORDER BY timestampMs DESC LIMIT 30")
+    @Query("SELECT * FROM match_records ORDER BY timestampMs DESC LIMIT 100")
     suspend fun getRecentMatchesOnce(): List<MatchRecordEntity>
 
     @Query("SELECT * FROM player_scores WHERE isAi = 0 ORDER BY finalScore DESC, timestampMs DESC LIMIT 50")
@@ -322,9 +457,10 @@ interface BowlingDao {
         CareerWalletEntity::class,
         OwnedCosmeticEntity::class,
         GiftBoardUnlockEntity::class,
-        BowlerProfileEntity::class
+        BowlerProfileEntity::class,
+        CourtMatchRecordEntity::class
     ],
-    version = 4,
+    version = 6,
     exportSchema = false
 )
 abstract class BowlingDatabase : RoomDatabase() {
@@ -453,6 +589,38 @@ abstract class BowlingDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `bowler_profiles` ADD COLUMN `poseSignatureJson` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `court_matches` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `timestampMs` INTEGER NOT NULL,
+                        `sportName` TEXT NOT NULL,
+                        `playModeLabel` TEXT NOT NULL,
+                        `difficultyName` TEXT NOT NULL,
+                        `player1Name` TEXT NOT NULL,
+                        `opponentLabel` TEXT NOT NULL,
+                        `playerWon` INTEGER NOT NULL,
+                        `scoreSummary` TEXT NOT NULL,
+                        `playerScoreValue` INTEGER NOT NULL,
+                        `opponentScoreValue` INTEGER NOT NULL,
+                        `winnersCount` INTEGER NOT NULL,
+                        `acesCount` INTEGER NOT NULL,
+                        `smashesCount` INTEGER NOT NULL,
+                        `bestRally` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): BowlingDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -460,7 +628,7 @@ abstract class BowlingDatabase : RoomDatabase() {
                     BowlingDatabase::class.java,
                     "strike_motion_db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .build()
                     .also { INSTANCE = it }
             }
@@ -471,7 +639,9 @@ abstract class BowlingDatabase : RoomDatabase() {
 class ScoreRepository(private val dao: BowlingDao) {
 
     val topScores: Flow<List<PlayerScoreEntity>> = dao.getTopScores()
+    val allPlayerScores: Flow<List<PlayerScoreEntity>> = dao.observeAllPlayerScores()
     val recentMatches: Flow<List<MatchRecordEntity>> = dao.getRecentMatches()
+    val courtMatches: Flow<List<CourtMatchRecordEntity>> = dao.observeCourtMatches()
     val bestScore: Flow<Int> = dao.getBestScore()
     val totalMatches: Flow<Int> = dao.getTotalMatches()
     val totalStrikes: Flow<Int> = dao.getTotalStrikes()
@@ -481,6 +651,24 @@ class ScoreRepository(private val dao: BowlingDao) {
     val ownedCosmeticIds: Flow<List<String>> = dao.observeOwnedCosmeticIds()
     val giftBoardUnlocks: Flow<List<GiftBoardUnlockEntity>> = dao.observeGiftBoardUnlocks()
     val bowlerProfiles: Flow<List<BowlerProfileEntity>> = dao.observeBowlerProfiles()
+
+    companion object {
+        const val MAX_RETAINED_MATCHES = 100
+
+        fun oneMonthCutoffMs(nowMs: Long = System.currentTimeMillis()): Long {
+            val cal = Calendar.getInstance()
+            cal.timeInMillis = nowMs
+            cal.add(Calendar.MONTH, -1)
+            return cal.timeInMillis
+        }
+    }
+
+    suspend fun pruneOldMatches(nowMs: Long = System.currentTimeMillis()) {
+        dao.pruneOldMatches(
+            cutoffMs = oneMonthCutoffMs(nowMs),
+            maxRetained = MAX_RETAINED_MATCHES
+        )
+    }
 
     suspend fun ensureDefaultProfilesInitialized(
         player1Name: String? = null,
@@ -700,6 +888,11 @@ class ScoreRepository(private val dao: BowlingDao) {
             } else {
                 p.totalScore >= 120
             }
+            val encodedCal = if (p.calibration.isCalibrated) {
+                ScorecardSerializer.encodeBodyCalibration(p.calibration)
+            } else {
+                existing?.poseSignatureJson ?: ""
+            }
             val updatedProfile = if (existing != null) {
                 existing.copy(
                     name = p.name,
@@ -719,7 +912,8 @@ class ScoreRepository(private val dao: BowlingDao) {
                     totalStrikes = existing.totalStrikes + p.strikes,
                     totalSpares = existing.totalSpares + p.spares,
                     wins = existing.wins + if (isWin) 1 else 0,
-                    updatedAtMs = now
+                    updatedAtMs = now,
+                    poseSignatureJson = encodedCal
                 )
             } else {
                 BowlerProfileEntity(
@@ -741,7 +935,8 @@ class ScoreRepository(private val dao: BowlingDao) {
                     totalStrikes = p.strikes,
                     totalSpares = p.spares,
                     wins = if (isWin) 1 else 0,
-                    updatedAtMs = now
+                    updatedAtMs = now,
+                    poseSignatureJson = encodedCal
                 )
             }
             dao.upsertBowlerProfile(updatedProfile)
@@ -754,6 +949,7 @@ class ScoreRepository(private val dao: BowlingDao) {
                 careerStrikes = current.careerStrikes + matchStrikes
             )
         }
+        pruneOldMatches(now)
         return now
     }
 
@@ -780,6 +976,8 @@ class ScoreRepository(private val dao: BowlingDao) {
         frameCount: Int,
         specialLaneId: String?
     ) {
+        val now = System.currentTimeMillis()
+        if (timestampMs < oneMonthCutoffMs(now)) return
         if (dao.countMatchingRecords(timestampMs, winnerScore, gameMode) > 0) return
         val matchId = dao.insertMatch(
             MatchRecordEntity(
@@ -810,10 +1008,50 @@ class ScoreRepository(private val dao: BowlingDao) {
                 )
             )
         )
+        pruneOldMatches(now)
+    }
+
+    suspend fun saveCompletedCourtMatch(
+        sportName: String,
+        playModeLabel: String,
+        difficultyName: String,
+        player1Name: String,
+        opponentLabel: String,
+        playerWon: Boolean,
+        scoreSummary: String,
+        playerScoreValue: Int,
+        opponentScoreValue: Int,
+        winnersCount: Int,
+        acesCount: Int,
+        smashesCount: Int,
+        bestRally: Int
+    ): Long {
+        val now = System.currentTimeMillis()
+        val insertedId = dao.insertCourtMatch(
+            CourtMatchRecordEntity(
+                timestampMs = now,
+                sportName = sportName,
+                playModeLabel = playModeLabel,
+                difficultyName = difficultyName,
+                player1Name = player1Name,
+                opponentLabel = opponentLabel,
+                playerWon = playerWon,
+                scoreSummary = scoreSummary,
+                playerScoreValue = playerScoreValue,
+                opponentScoreValue = opponentScoreValue,
+                winnersCount = winnersCount,
+                acesCount = acesCount,
+                smashesCount = smashesCount,
+                bestRally = bestRally
+            )
+        )
+        pruneOldMatches(now)
+        return insertedId
     }
 
     suspend fun clearAllHistory() {
         dao.clearScores()
         dao.clearMatches()
+        dao.clearCourtMatches()
     }
 }

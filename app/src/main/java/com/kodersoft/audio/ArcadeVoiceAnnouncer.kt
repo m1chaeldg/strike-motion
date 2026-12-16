@@ -118,6 +118,14 @@ class ArcadeVoiceAnnouncer(
         speak("Game over! $winnerName wins with $score points!")
     }
 
+    fun announceCourtLine(line: String) {
+        if (line.isNotBlank()) speak(line)
+    }
+
+    fun announceCourtSmash() {
+        speak("Power smash!")
+    }
+
     fun stop() {
         try {
             tts?.stop()

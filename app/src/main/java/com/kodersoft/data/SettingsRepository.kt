@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.kodersoft.model.AppSettings
@@ -61,6 +62,14 @@ class SettingsRepository(private val context: Context) {
         val CAL_STANDING_HIP_Y = floatPreferencesKey("cal_standing_hip_y")
         val CAL_DOMINANT_HAND = stringPreferencesKey("cal_dominant_hand")
         val CAL_FULL_BODY = booleanPreferencesKey("cal_full_body")
+        val CAL_SHOULDER_TO_TORSO = floatPreferencesKey("cal_shoulder_to_torso")
+        val CAL_HIP_TO_SHOULDER = floatPreferencesKey("cal_hip_to_shoulder")
+        val CAL_ARM_TO_TORSO = floatPreferencesKey("cal_arm_to_torso")
+        val CAL_TORSO_TO_LEG = floatPreferencesKey("cal_torso_to_leg")
+        val CAL_HEAD_TO_SHOULDER = floatPreferencesKey("cal_head_to_shoulder")
+        val CAL_TORSO_RGB = intPreferencesKey("cal_torso_rgb")
+        val CAL_HAS_COLOR = booleanPreferencesKey("cal_has_color")
+        val CAL_MEMORIZED_AT = longPreferencesKey("cal_memorized_at")
 
         val LOADOUT_HAT = stringPreferencesKey("loadout_hat")
         val LOADOUT_COSTUME = stringPreferencesKey("loadout_costume")
@@ -79,7 +88,15 @@ class SettingsRepository(private val context: Context) {
             dominantHand = prefs[Keys.CAL_DOMINANT_HAND]?.let { name ->
                 Handedness.entries.firstOrNull { it.name == name }
             } ?: Handedness.RIGHT,
-            fullBodyCaptured = prefs[Keys.CAL_FULL_BODY] ?: false
+            fullBodyCaptured = prefs[Keys.CAL_FULL_BODY] ?: false,
+            shoulderToTorsoRatio = prefs[Keys.CAL_SHOULDER_TO_TORSO] ?: 0f,
+            hipToShoulderRatio = prefs[Keys.CAL_HIP_TO_SHOULDER] ?: 0f,
+            armToTorsoRatio = prefs[Keys.CAL_ARM_TO_TORSO] ?: 0f,
+            torsoToLegRatio = prefs[Keys.CAL_TORSO_TO_LEG] ?: 0f,
+            headToShoulderRatio = prefs[Keys.CAL_HEAD_TO_SHOULDER] ?: 0f,
+            torsoColorRgb = prefs[Keys.CAL_TORSO_RGB] ?: 0,
+            hasColorSignature = prefs[Keys.CAL_HAS_COLOR] ?: false,
+            memorizedAtMs = prefs[Keys.CAL_MEMORIZED_AT] ?: 0L
         )
 
         AppSettings(
@@ -270,6 +287,14 @@ class SettingsRepository(private val context: Context) {
             it[Keys.CAL_STANDING_HIP_Y] = calibration.standingHipYNorm
             it[Keys.CAL_DOMINANT_HAND] = calibration.dominantHand.name
             it[Keys.CAL_FULL_BODY] = calibration.fullBodyCaptured
+            it[Keys.CAL_SHOULDER_TO_TORSO] = calibration.shoulderToTorsoRatio
+            it[Keys.CAL_HIP_TO_SHOULDER] = calibration.hipToShoulderRatio
+            it[Keys.CAL_ARM_TO_TORSO] = calibration.armToTorsoRatio
+            it[Keys.CAL_TORSO_TO_LEG] = calibration.torsoToLegRatio
+            it[Keys.CAL_HEAD_TO_SHOULDER] = calibration.headToShoulderRatio
+            it[Keys.CAL_TORSO_RGB] = calibration.torsoColorRgb
+            it[Keys.CAL_HAS_COLOR] = calibration.hasColorSignature
+            it[Keys.CAL_MEMORIZED_AT] = calibration.memorizedAtMs
         }
     }
 

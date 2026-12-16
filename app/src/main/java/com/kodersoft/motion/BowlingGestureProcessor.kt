@@ -100,7 +100,8 @@ class BowlingGestureProcessor {
         handsFreeMode: Boolean,
         isTouchFallback: Boolean,
         assistConfig: AssistConfig = AssistConfig(),
-        frameTimestampMs: Long = pose?.timestampMs ?: System.currentTimeMillis()
+        frameTimestampMs: Long = pose?.timestampMs ?: System.currentTimeMillis(),
+        allowTrackingAndThrow: Boolean = true
     ): ProcessOutput {
         readyPoseJustLocked = false
 
@@ -243,7 +244,7 @@ class BowlingGestureProcessor {
         var overheadProgress = 0f
         var overheadConfirmed = false
         val nose = effectivePose.nose
-        if (allowOverheadAction && handsFreeMode && nose != null) {
+        if (allowTrackingAndThrow && allowOverheadAction && handsFreeMode && nose != null) {
             val isHandRaised = filteredWristY < nose.y - 0.04f
             if (isHandRaised) {
                 if (overheadHoldStartMs == 0L) overheadHoldStartMs = now
@@ -314,8 +315,9 @@ class BowlingGestureProcessor {
 
         var releasedThrow: ThrowImpulse? = null
         val inCooldown = now < cooldownUntilMs
+        val effectiveCanThrow = canThrow && allowTrackingAndThrow
 
-        if (canThrow && !inCooldown && isWellFramed) {
+        if (effectiveCanThrow && !inCooldown && isWellFramed) {
             if (requireReadyPose && !readyPoseLocked && !backswingActive) {
                 if (isWristNearHip && wristSpeedMag < 0.95f) {
                     if (readyPoseStartMs == 0L) readyPoseStartMs = now
@@ -427,7 +429,7 @@ class BowlingGestureProcessor {
                     }
                 }
             }
-        } else if (!canThrow) {
+        } else if (!effectiveCanThrow) {
             backswingActive = false
             readyPoseStartMs = 0L
             readyPoseLocked = false

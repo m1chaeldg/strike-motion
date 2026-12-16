@@ -11,6 +11,7 @@ import com.kodersoft.data.BowlerProfileEntity
 import com.kodersoft.data.CareerStatsSummary
 import com.kodersoft.model.AppSettings
 import com.kodersoft.model.BowlingUiState
+import com.kodersoft.model.CourtUiState
 import com.kodersoft.model.ExternalDisplayInfo
 import com.kodersoft.model.ExternalTvState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,7 +30,9 @@ class ExternalTvDisplayManager(
     private val obstacleAnimPhaseFlow: StateFlow<Float>,
     private val isInArenaFlow: StateFlow<Boolean>,
     private val savedProfilesFlow: StateFlow<List<BowlerProfileEntity>>,
-    private val careerStatsFlow: StateFlow<CareerStatsSummary>
+    private val careerStatsFlow: StateFlow<CareerStatsSummary>,
+    private val courtStateFlow: StateFlow<CourtUiState> = MutableStateFlow(CourtUiState()),
+    private val isInCourtArenaFlow: StateFlow<Boolean> = MutableStateFlow(false)
 ) {
     private val displayManager =
         activity.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
@@ -118,7 +121,9 @@ class ExternalTvDisplayManager(
                 obstacleAnimPhaseFlow = obstacleAnimPhaseFlow,
                 isInArenaFlow = isInArenaFlow,
                 savedProfilesFlow = savedProfilesFlow,
-                careerStatsFlow = careerStatsFlow
+                careerStatsFlow = careerStatsFlow,
+                courtStateFlow = courtStateFlow,
+                isInCourtArenaFlow = isInCourtArenaFlow
             )
             pres.show()
             presentation = pres

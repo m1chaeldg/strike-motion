@@ -14,9 +14,11 @@ import com.kodersoft.audio.ArcadeVoiceAnnouncer
 import com.kodersoft.data.BowlerProfileEntity
 import com.kodersoft.data.BowlingDatabase
 import com.kodersoft.data.CareerStatsSummary
+import com.kodersoft.data.CourtMatchRecordEntity
 import com.kodersoft.data.MatchRecordEntity
 import com.kodersoft.data.PlayerScoreEntity
 import com.kodersoft.data.ScoreRepository
+import com.kodersoft.data.ScorecardSerializer
 import com.kodersoft.data.SettingsRepository
 import com.kodersoft.data.SpecialLaneRepository
 import com.kodersoft.engine.AiBowlerEngine
@@ -46,9 +48,11 @@ import com.kodersoft.model.LaneTheme
 import com.kodersoft.model.MatchConfig
 import com.kodersoft.model.MatchPhase
 import com.kodersoft.model.MatchScorecardDetail
+import com.kodersoft.model.MotionTrackingState
 import com.kodersoft.model.ObstacleTier
 import com.kodersoft.model.PinSetTheme
 import com.kodersoft.model.PlayerAvatar
+import com.kodersoft.model.PlayerIdentityStatus
 import com.kodersoft.model.PlayerMatchState
 import com.kodersoft.model.PlayerScorecardEntry
 import com.kodersoft.model.PlayerSetupDraft
@@ -61,8 +65,11 @@ import com.kodersoft.model.SpareDrillPreset
 import com.kodersoft.model.SpecialLaneDef
 import com.kodersoft.model.ThemeMode
 import com.kodersoft.model.ThrowImpulse
+import com.kodersoft.model.TrackingPhase
 import com.kodersoft.model.WalletUiState
+import com.kodersoft.motion.AutoEnrollmentTracker
 import com.kodersoft.motion.BowlingGestureProcessor
+import com.kodersoft.motion.PlayerBiometricMatcher
 import com.kodersoft.ui.theme.ArcadeAqua
 import com.kodersoft.ui.theme.ArcadeBerry
 import com.kodersoft.ui.theme.ArcadeCoral
@@ -123,6 +130,18 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
     )
 
     val recentMatches: StateFlow<List<MatchRecordEntity>> = scoreRepository.recentMatches.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
+    val allPlayerScores: StateFlow<List<PlayerScoreEntity>> = scoreRepository.allPlayerScores.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
+    val courtMatches: StateFlow<List<CourtMatchRecordEntity>> = scoreRepository.courtMatches.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = emptyList()
@@ -204,6 +223,9 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
     private val _matchConfig = MutableStateFlow(MatchConfig())
     val matchConfig: StateFlow<MatchConfig> = _matchConfig.asStateFlow()
 
+    private val _calibrationTargetSlot = MutableStateFlow(1)
+    val calibrationTargetSlot: StateFlow<Int> = _calibrationTargetSlot.asStateFlow()
+
     private val _setupDrafts = MutableStateFlow(
         listOf(
             PlayerSetupDraft(
@@ -235,17 +257,26 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
         }
         viewModelScope.launch {
             scoreRepository.ensureWalletInitialized()
+            scoreRepository.pruneOldMatches()
             val initialLoadout = settingsRepository.bowlerLoadoutFlow.first()
+            val initialSettings = settingsRepository.settingsFlow.first()
             val profiles = scoreRepository.ensureDefaultProfilesInitialized(player1Loadout = initialLoadout)
+            val slot1 = profiles.firstOrNull { it.slotIndex == 1 }
+            if (slot1 != null && slot1.poseSignatureJson.isBlank() && initialSettings.calibration.isCalibrated) {
+                scoreRepository.saveBowlerProfile(
+                    slot1.copy(poseSignatureJson = ScorecardSerializer.encodeBodyCalibration(initialSettings.calibration))
+                )
+            }
+            val updatedProfiles = scoreRepository.bowlerProfiles.first()
             val savedCount = settingsRepository.lastPlayerCountFlow.first().coerceIn(1, 6)
-            val bySlot = profiles.associateBy { it.slotIndex }
+            val bySlot = updatedProfiles.associateBy { it.slotIndex }
             val hydrated = (1..savedCount).map { slot ->
                 bySlot[slot]?.toSetupDraft() ?: defaultDraftForSlot(slot)
             }
             if (hydrated.isNotEmpty()) {
                 _setupDrafts.value = hydrated
             }
-            // Keep human draft stats & outfits live-synced whenever bowler_profiles updates
+            // Keep human draft stats, outfits, and memorized biometric signatures live-synced
             scoreRepository.bowlerProfiles.collect { latestProfiles ->
                 if (latestProfiles.isEmpty()) return@collect
                 val map = latestProfiles.associateBy { it.slotIndex }
@@ -263,7 +294,8 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
                                     loadout = entity.toLoadout(),
                                     handedness = Handedness.entries.firstOrNull { it.name == entity.handednessName } ?: draft.handedness,
                                     bumpersEnabled = entity.bumpersEnabled,
-                                    profileStats = entity.toStats()
+                                    profileStats = entity.toStats(),
+                                    calibration = entity.toCalibration()
                                 )
                             } else draft
                         }
@@ -291,6 +323,10 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
     private var obstacleElapsedSec: Float = 0f
     private var lastRollReplayFrames: List<ReplayFrame> = emptyList()
     private var lastRollHadLungeBoost: Boolean = false
+    private val autoEnrollmentTracker = AutoEnrollmentTracker()
+    private var consecutiveMismatchFrames: Int = 0
+    private var lastEvaluatedPlayerId: Int = -1
+    private var lastMemorizedToastPlayerId: Int = -1
 
     // ---- Settings & Themes ----
 
@@ -678,26 +714,117 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
-    fun saveBodyCalibration(calibration: BodyCalibration) {
-        viewModelScope.launch { settingsRepository.saveCalibration(calibration) }
-        if (settings.value.soundEnabled) soundEngine.playCalibrationSuccess()
-        if (settings.value.hapticsEnabled) triggerHaptic(55L)
+    fun selectCalibrationSlot(slotId: Int) {
+        _calibrationTargetSlot.value = slotId.coerceIn(1, 6)
+    }
 
-        updatePlayerHandedness(1, calibration.dominantHand)
-        _gameState.update { state ->
-            if (state.matchPhase == MatchPhase.READY_CHECK && state.players.isNotEmpty()) {
-                val updated = state.players.mapIndexed { idx, p ->
-                    if (idx == state.activePlayerIndex && !p.isAi) p.copy(handedness = calibration.dominantHand) else p
-                }
-                state.copy(players = updated)
-            } else {
-                state
+    fun saveBodyCalibration(calibration: BodyCalibration) {
+        savePlayerCalibration(_calibrationTargetSlot.value, calibration, announce = true)
+    }
+
+    fun savePlayerCalibration(
+        slotId: Int,
+        calibration: BodyCalibration,
+        announce: Boolean = true
+    ) {
+        val targetSlot = slotId.coerceIn(1, 6)
+        viewModelScope.launch {
+            if (targetSlot == 1) {
+                settingsRepository.saveCalibration(calibration)
             }
+            val existing = scoreRepository.getBowlerProfile(targetSlot) ?: defaultProfileEntityForSlot(targetSlot)
+            scoreRepository.saveBowlerProfile(
+                existing.copy(
+                    handednessName = calibration.dominantHand.name,
+                    poseSignatureJson = ScorecardSerializer.encodeBodyCalibration(calibration)
+                )
+            )
+        }
+        if (announce) {
+            if (settings.value.soundEnabled) soundEngine.playCalibrationSuccess()
+            if (settings.value.hapticsEnabled) triggerHaptic(55L)
+        }
+
+        _setupDrafts.update { list ->
+            list.map { d ->
+                if (d.id == targetSlot && !d.isAi) {
+                    d.copy(handedness = calibration.dominantHand, calibration = calibration)
+                } else d
+            }
+        }
+        _gameState.update { state ->
+            val updatedPlayers = state.players.map { p ->
+                if (p.id == targetSlot && !p.isAi) {
+                    p.copy(handedness = calibration.dominantHand, calibration = calibration)
+                } else p
+            }
+            val activeMatchesSlot = state.activePlayer?.id == targetSlot
+            state.copy(
+                players = updatedPlayers,
+                motion = if (activeMatchesSlot) {
+                    state.motion.copy(
+                        identityStatus = PlayerIdentityStatus.MATCHED,
+                        isWrongPlayerBlocked = false,
+                        recognizedPlayerName = null,
+                        memorizeProgress = 1f
+                    )
+                } else state.motion
+            )
+        }
+        if (targetSlot == _gameState.value.activePlayer?.id) {
+            consecutiveMismatchFrames = 0
         }
     }
 
     fun clearBodyCalibration() {
-        viewModelScope.launch { settingsRepository.clearCalibration() }
+        clearPlayerCalibration(_calibrationTargetSlot.value)
+    }
+
+    fun clearPlayerCalibration(slotId: Int) {
+        val targetSlot = slotId.coerceIn(1, 6)
+        viewModelScope.launch {
+            if (targetSlot == 1) {
+                settingsRepository.clearCalibration()
+            }
+            val existing = scoreRepository.getBowlerProfile(targetSlot)
+            if (existing != null) {
+                scoreRepository.saveBowlerProfile(existing.copy(poseSignatureJson = ""))
+            }
+        }
+        _setupDrafts.update { list ->
+            list.map { d ->
+                if (d.id == targetSlot && !d.isAi) d.copy(calibration = BodyCalibration()) else d
+            }
+        }
+        _gameState.update { state ->
+            val updatedPlayers = state.players.map { p ->
+                if (p.id == targetSlot && !p.isAi) p.copy(calibration = BodyCalibration()) else p
+            }
+            val activeMatchesSlot = state.activePlayer?.id == targetSlot
+            state.copy(
+                players = updatedPlayers,
+                motion = if (activeMatchesSlot) {
+                    state.motion.copy(
+                        identityStatus = PlayerIdentityStatus.UNENROLLED,
+                        isWrongPlayerBlocked = false,
+                        recognizedPlayerName = null,
+                        memorizeProgress = 0f
+                    )
+                } else state.motion
+            )
+        }
+        if (targetSlot == _gameState.value.activePlayer?.id) {
+            autoEnrollmentTracker.reset()
+            consecutiveMismatchFrames = 0
+            lastMemorizedToastPlayerId = -1
+        }
+    }
+
+    fun rememorizeActivePlayer() {
+        val active = _gameState.value.activePlayer ?: return
+        if (active.isAi) return
+        clearPlayerCalibration(active.id)
+        showBannerToast("Stand steady in frame — scanning ${active.name}...")
     }
 
     fun clearHistory() {
@@ -738,7 +865,8 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
             bumpersEnabled = bumpersEnabled,
             isAi = false,
             aiSkill = _matchConfig.value.difficulty.defaultAiSkill,
-            profileStats = toStats()
+            profileStats = toStats(),
+            calibration = toCalibration()
         )
     }
 
@@ -1092,6 +1220,12 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
             } else {
                 draft.loadout
             }
+            val resolvedCal = when {
+                draft.isAi -> BodyCalibration()
+                draft.calibration.hasBiometricSignature -> draft.calibration
+                draft.id == 1 && cfg.calibration.isCalibrated -> cfg.calibration
+                else -> draft.calibration
+            }
             PlayerMatchState(
                 id = draft.id,
                 name = draft.name.trim().ifEmpty { "Player ${idx + 1}" },
@@ -1103,9 +1237,14 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
                 usedBumpersInMatch = startBumpers,
                 isAi = draft.isAi,
                 aiSkill = draft.aiSkill,
-                frames = (1..frameCount).map { FrameScore(it) }
+                frames = (1..frameCount).map { FrameScore(it) },
+                calibration = resolvedCal
             )
         }
+        autoEnrollmentTracker.reset()
+        consecutiveMismatchFrames = 0
+        lastEvaluatedPlayerId = -1
+        lastMemorizedToastPlayerId = -1
 
         val initialObstacles = activeLaneDef?.obstacles ?: emptyList()
         val firstIsAi = players.firstOrNull()?.isAi == true
@@ -1461,7 +1600,84 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
             state.matchPhase == MatchPhase.READY_CHECK || state.matchPhase == MatchPhase.MATCH_COMPLETE
             )
 
+        // Per-player recognition & automatic stance memorization for Players 1..6
+        var identityStatus = PlayerIdentityStatus.MATCHED
+        var identityConfidence = 1f
+        var recognizedPlayerName: String? = null
+        var isWrongPlayerBlocked = false
+        var memorizeProgress = 0f
+
+        if (activePlayer != null && !activePlayer.isAi && !state.motion.isTouchFallback) {
+            if (lastEvaluatedPlayerId != activePlayer.id) {
+                autoEnrollmentTracker.reset()
+                consecutiveMismatchFrames = 0
+                lastEvaluatedPlayerId = activePlayer.id
+            }
+
+            val inActiveSwingOrRelease = state.motion.phase == TrackingPhase.BACKSWING ||
+                state.motion.phase == TrackingPhase.RELEASED
+
+            val eval = PlayerBiometricMatcher.evaluateIdentity(
+                pose = pose,
+                activePlayer = activePlayer,
+                allHumanPlayers = state.players.filter { !it.isAi },
+                isTouchFallback = state.motion.isTouchFallback
+            )
+
+            if (eval.isWrongPlayerBlocked && !inActiveSwingOrRelease) {
+                consecutiveMismatchFrames++
+            } else if (!eval.isWrongPlayerBlocked) {
+                consecutiveMismatchFrames = 0
+            }
+
+            val mismatchConfirmed = (consecutiveMismatchFrames >= 3 || (eval.isWrongPlayerBlocked && state.motion.isWrongPlayerBlocked)) &&
+                !inActiveSwingOrRelease
+
+            if (mismatchConfirmed) {
+                identityStatus = PlayerIdentityStatus.MISMATCH
+                identityConfidence = eval.confidence
+                recognizedPlayerName = eval.recognizedPlayerName
+                isWrongPlayerBlocked = true
+                autoEnrollmentTracker.reset()
+            } else if (!activePlayer.calibration.hasBiometricSignature) {
+                if (pose != null &&
+                    eval.sample != null &&
+                    (state.matchPhase == MatchPhase.READY_CHECK || state.matchPhase == MatchPhase.ACTIVE_TURN)
+                ) {
+                    val (progress, capturedCal) = autoEnrollmentTracker.addSample(
+                        sample = eval.sample,
+                        dominantHand = activePlayer.handedness
+                    )
+                    if (capturedCal != null) {
+                        identityStatus = PlayerIdentityStatus.MATCHED
+                        identityConfidence = 1f
+                        memorizeProgress = 1f
+                        savePlayerCalibration(activePlayer.id, capturedCal, announce = true)
+                        if (lastMemorizedToastPlayerId != activePlayer.id) {
+                            lastMemorizedToastPlayerId = activePlayer.id
+                            showBannerToast("Memorized ${activePlayer.name}'s profile!")
+                        }
+                    } else {
+                        identityStatus = if (progress > 0.05f) PlayerIdentityStatus.MEMORIZING else PlayerIdentityStatus.UNENROLLED
+                        memorizeProgress = progress
+                    }
+                } else {
+                    identityStatus = PlayerIdentityStatus.UNENROLLED
+                    identityConfidence = 0f
+                }
+            } else {
+                identityStatus = PlayerIdentityStatus.MATCHED
+                identityConfidence = eval.confidence
+                memorizeProgress = 1f
+            }
+        }
+
         val effectiveSwingSensitivity = cfg.swingSensitivity * state.matchConfig.difficulty.trackingToleranceMultiplier
+        val activeCalibration = if (activePlayer != null && activePlayer.calibration.isCalibrated) {
+            activePlayer.calibration
+        } else {
+            cfg.calibration
+        }
 
         val result = gestureProcessor.processFrame(
             pose = pose,
@@ -1471,45 +1687,62 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
             deadZoneRatio = cfg.deadZoneRatio,
             requireReadyPose = cfg.requireReadyPose,
             lungeBoostEnabled = cfg.lungeBoostEnabled,
-            calibration = cfg.calibration,
+            calibration = activeCalibration,
             canThrow = canThrow,
             allowOverheadAction = allowOverhead,
             handsFreeMode = cfg.handsFreeMode,
             isTouchFallback = state.motion.isTouchFallback,
-            assistConfig = state.matchConfig.assistConfig
+            assistConfig = state.matchConfig.assistConfig,
+            allowTrackingAndThrow = !isWrongPlayerBlocked
         )
 
-        if (result.readyPoseJustLocked) {
+        if (result.readyPoseJustLocked && !isWrongPlayerBlocked) {
             if (cfg.soundEnabled) soundEngine.playReadyLock()
             if (cfg.hapticsEnabled) triggerHaptic(18L)
         }
 
+        val finalFramingHint = when {
+            isWrongPlayerBlocked && recognizedPlayerName != null ->
+                "Looks like $recognizedPlayerName! Waiting for ${activePlayer?.name ?: "bowler"}"
+            isWrongPlayerBlocked ->
+                "Wrong bowler in frame — waiting for ${activePlayer?.name ?: "active player"}"
+            identityStatus == PlayerIdentityStatus.MEMORIZING ->
+                "Memorizing ${activePlayer?.name ?: "player"} (${(memorizeProgress * 100).toInt()}%) — hold steady..."
+            else -> result.motionState.framingHint
+        }
+
         _gameState.update { current ->
-            val updatedBall = if (isHumanTurn && current.matchPhase == MatchPhase.ACTIVE_TURN && !current.ball.isRolling) {
+            val updatedBall = if (isHumanTurn && current.matchPhase == MatchPhase.ACTIVE_TURN && !current.ball.isRolling && !isWrongPlayerBlocked) {
                 current.ball.copy(x = result.motionState.aimOffsetMeters, z = 0f)
             } else {
                 current.ball
             }
             current.copy(
                 motion = result.motionState.copy(
+                    framingHint = finalFramingHint,
                     lastSpeedMps = if (result.releasedThrow != null) result.releasedThrow.speedMps else current.motion.lastSpeedMps,
                     lastLungeBoostPercent = if (result.releasedThrow != null) {
                         result.releasedThrow.lungeBoostPercent
                     } else {
                         current.motion.lastLungeBoostPercent
-                    }
+                    },
+                    identityStatus = identityStatus,
+                    identityConfidence = identityConfidence,
+                    recognizedPlayerName = recognizedPlayerName,
+                    isWrongPlayerBlocked = isWrongPlayerBlocked,
+                    memorizeProgress = memorizeProgress
                 ),
                 ball = updatedBall
             )
         }
 
-        if (result.overheadConfirmed) {
+        if (result.overheadConfirmed && !isWrongPlayerBlocked) {
             when (state.matchPhase) {
                 MatchPhase.READY_CHECK -> confirmReadyAndBegin()
                 MatchPhase.MATCH_COMPLETE -> rematch()
                 else -> {}
             }
-        } else if (result.releasedThrow != null && canThrow) {
+        } else if (result.releasedThrow != null && canThrow && !isWrongPlayerBlocked) {
             launchRoll(result.releasedThrow)
         }
     }
@@ -2079,6 +2312,8 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
                     }
                     while (_gameState.value.isPaused) delay(80L)
 
+                    autoEnrollmentTracker.reset()
+                    consecutiveMismatchFrames = 0
                     gestureProcessor.resetForNextThrow()
                     if (shouldPreviewNewLane && nextObstacles.isNotEmpty()) {
                         _gameState.update { it.copy(transitionCountdownSec = 0, knockoutEliminatedBanner = null) }

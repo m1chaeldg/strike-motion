@@ -212,7 +212,7 @@ private fun analyzeFrame(
 
     poseDetector.process(inputImage)
         .addOnSuccessListener { pose ->
-            onPose(pose.toSnapshot(effectiveWidth, effectiveHeight, mirrorX))
+            onPose(pose.toSnapshot(imageProxy, rotationDegrees, effectiveWidth, effectiveHeight, mirrorX))
         }
         .addOnFailureListener {
             onPose(null)
@@ -222,7 +222,13 @@ private fun analyzeFrame(
         }
 }
 
-private fun Pose.toSnapshot(width: Float, height: Float, mirrorX: Boolean): PoseSnapshot? {
+private fun Pose.toSnapshot(
+    imageProxy: ImageProxy,
+    rotationDegrees: Int,
+    width: Float,
+    height: Float,
+    mirrorX: Boolean
+): PoseSnapshot? {
     if (allPoseLandmarks.isEmpty()) return null
 
     fun lm(type: Int): JointPoint? {
@@ -237,17 +243,31 @@ private fun Pose.toSnapshot(width: Float, height: Float, mirrorX: Boolean): Pose
         )
     }
 
+    val ls = lm(PoseLandmark.LEFT_SHOULDER)
+    val rs = lm(PoseLandmark.RIGHT_SHOULDER)
+    val lh = lm(PoseLandmark.LEFT_HIP)
+    val rh = lm(PoseLandmark.RIGHT_HIP)
+    val torsoRgb = sampleTorsoColorRgb(
+        imageProxy = imageProxy,
+        rotationDegrees = rotationDegrees,
+        mirrorX = mirrorX,
+        ls = ls,
+        rs = rs,
+        lh = lh,
+        rh = rh
+    )
+
     return PoseSnapshot(
         timestampMs = System.currentTimeMillis(),
         nose = lm(PoseLandmark.NOSE),
-        leftShoulder = lm(PoseLandmark.LEFT_SHOULDER),
-        rightShoulder = lm(PoseLandmark.RIGHT_SHOULDER),
+        leftShoulder = ls,
+        rightShoulder = rs,
         leftElbow = lm(PoseLandmark.LEFT_ELBOW),
         rightElbow = lm(PoseLandmark.RIGHT_ELBOW),
         leftWrist = lm(PoseLandmark.LEFT_WRIST),
         rightWrist = lm(PoseLandmark.RIGHT_WRIST),
-        leftHip = lm(PoseLandmark.LEFT_HIP),
-        rightHip = lm(PoseLandmark.RIGHT_HIP),
+        leftHip = lh,
+        rightHip = rh,
         leftKnee = lm(PoseLandmark.LEFT_KNEE),
         rightKnee = lm(PoseLandmark.RIGHT_KNEE),
         leftAnkle = lm(PoseLandmark.LEFT_ANKLE),
@@ -256,8 +276,87 @@ private fun Pose.toSnapshot(width: Float, height: Float, mirrorX: Boolean): Pose
         rightIndex = lm(PoseLandmark.RIGHT_INDEX),
         leftPinky = lm(PoseLandmark.LEFT_PINKY),
         rightPinky = lm(PoseLandmark.RIGHT_PINKY),
-        imageAspectRatio = (width / height).coerceIn(0.3f, 3.0f)
+        imageAspectRatio = (width / height).coerceIn(0.3f, 3.0f),
+        torsoColorRgb = torsoRgb
     )
+}
+
+private fun sampleTorsoColorRgb(
+    imageProxy: ImageProxy,
+    rotationDegrees: Int,
+    mirrorX: Boolean,
+    ls: JointPoint?,
+    rs: JointPoint?,
+    lh: JointPoint?,
+    rh: JointPoint?
+): Int? {
+    if (ls == null || rs == null || lh == null || rh == null) return null
+    if (minOf(ls.confidence, rs.confidence, lh.confidence, rh.confidence) < 0.35f) return null
+
+    return runCatching {
+        val planes = imageProxy.planes
+        if (planes.size < 3) return null
+        val yPlane = planes[0]
+        val uPlane = planes[1]
+        val vPlane = planes[2]
+
+        val rawX = ((ls.x + rs.x + lh.x + rh.x) * 0.25f).let { if (mirrorX) 1f - it else it }.coerceIn(0.05f, 0.95f)
+        val rawY = ((ls.y + rs.y + lh.y + rh.y) * 0.25f).coerceIn(0.05f, 0.95f)
+
+        val (bufNormX, bufNormY) = when (rotationDegrees) {
+            90 -> rawY to (1f - rawX)
+            180 -> (1f - rawX) to (1f - rawY)
+            270 -> (1f - rawY) to rawX
+            else -> rawX to rawY
+        }
+
+        val imgW = imageProxy.width
+        val imgH = imageProxy.height
+        if (imgW <= 4 || imgH <= 4) return null
+
+        val centerPx = (bufNormX * (imgW - 1)).toInt().coerceIn(2, imgW - 3)
+        val centerPy = (bufNormY * (imgH - 1)).toInt().coerceIn(2, imgH - 3)
+
+        val yBuf = yPlane.buffer
+        val uBuf = uPlane.buffer
+        val vBuf = vPlane.buffer
+
+        var rSum = 0
+        var gSum = 0
+        var bSum = 0
+        var count = 0
+
+        for (dy in -2..2 step 2) {
+            for (dx in -2..2 step 2) {
+                val px = (centerPx + dx).coerceIn(0, imgW - 1)
+                val py = (centerPy + dy).coerceIn(0, imgH - 1)
+                val yIdx = py * yPlane.rowStride + px * yPlane.pixelStride
+                val uvX = px / 2
+                val uvY = py / 2
+                val uIdx = uvY * uPlane.rowStride + uvX * uPlane.pixelStride
+                val vIdx = uvY * vPlane.rowStride + uvX * vPlane.pixelStride
+
+                if (yIdx in 0 until yBuf.limit() && uIdx in 0 until uBuf.limit() && vIdx in 0 until vBuf.limit()) {
+                    val yVal = (yBuf.get(yIdx).toInt() and 0xFF)
+                    val uVal = (uBuf.get(uIdx).toInt() and 0xFF) - 128
+                    val vVal = (vBuf.get(vIdx).toInt() and 0xFF) - 128
+
+                    val r = (yVal + 1.370705f * vVal).toInt().coerceIn(0, 255)
+                    val g = (yVal - 0.337633f * uVal - 0.698001f * vVal).toInt().coerceIn(0, 255)
+                    val b = (yVal + 1.732446f * uVal).toInt().coerceIn(0, 255)
+                    rSum += r
+                    gSum += g
+                    bSum += b
+                    count++
+                }
+            }
+        }
+        if (count == 0) return null
+        val rAvg = rSum / count
+        val gAvg = gSum / count
+        val bAvg = bSum / count
+        (0xFF shl 24) or (rAvg shl 16) or (gAvg shl 8) or bAvg
+    }.getOrNull()
 }
 
 @Composable

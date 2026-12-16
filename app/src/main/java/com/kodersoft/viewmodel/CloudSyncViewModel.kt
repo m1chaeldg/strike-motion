@@ -282,6 +282,7 @@ class CloudSyncViewModel(
                     specialLaneId = m.specialLaneId.ifBlank { null }
                 )
             }
+            scoreRepository.pruneOldMatches()
         }
 
         // Push merged state back up to Firestore (profile, unsynced matches, and leaderboard personal bests)

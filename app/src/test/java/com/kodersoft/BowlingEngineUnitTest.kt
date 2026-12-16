@@ -17,14 +17,17 @@ import com.kodersoft.model.Handedness
 import com.kodersoft.model.JointPoint
 import com.kodersoft.model.LaneObstacle
 import com.kodersoft.model.ObstacleType
+import com.kodersoft.model.PlayerIdentityStatus
 import com.kodersoft.model.PlayerMatchState
 import com.kodersoft.model.PoseSnapshot
 import com.kodersoft.model.RewardCalculator
 import com.kodersoft.model.SpareDrillPreset
 import com.kodersoft.model.ThrowImpulse
+import com.kodersoft.motion.AutoEnrollmentTracker
 import com.kodersoft.motion.BodyCalibrationProcessor
 import com.kodersoft.motion.BowlingGestureProcessor
 import com.kodersoft.motion.OneEuroFilter
+import com.kodersoft.motion.PlayerBiometricMatcher
 import com.kodersoft.motion.applyDeadZone
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -633,5 +636,197 @@ class BowlingEngineUnitTest {
 
         val fullRack = BowlingPhysicsEngine.createFreshPinRack(SpareDrillPreset.FULL_RACK)
         assertFalse("Full rack with headpin up is not a split", ArcadeVoiceAnnouncer.isSplitLeave(fullRack))
+    }
+
+    @Test
+    fun playerBiometricMatcherRecognizesEnrolledBowlerAndBlocksWrongPlayer() {
+        fun poseForPlayer(
+            ts: Long,
+            shoulderHalfW: Float,
+            torsoLen: Float,
+            hipHalfW: Float,
+            shirtRgb: Int
+        ): PoseSnapshot {
+            val shoulderY = 0.28f
+            val hipY = shoulderY + torsoLen
+            return PoseSnapshot(
+                timestampMs = ts,
+                nose = JointPoint(0.50f, shoulderY - 0.12f, 0.95f),
+                leftShoulder = JointPoint(0.50f - shoulderHalfW, shoulderY, 0.95f),
+                rightShoulder = JointPoint(0.50f + shoulderHalfW, shoulderY, 0.95f),
+                leftElbow = JointPoint(0.50f - shoulderHalfW - 0.03f, shoulderY + 0.13f, 0.95f),
+                rightElbow = JointPoint(0.50f + shoulderHalfW + 0.03f, shoulderY + 0.13f, 0.95f),
+                leftWrist = JointPoint(0.50f - shoulderHalfW - 0.03f, shoulderY + 0.26f, 0.95f),
+                rightWrist = JointPoint(0.50f + shoulderHalfW + 0.03f, shoulderY + 0.26f, 0.95f),
+                leftHip = JointPoint(0.50f - hipHalfW, hipY, 0.95f),
+                rightHip = JointPoint(0.50f + hipHalfW, hipY, 0.95f),
+                leftKnee = JointPoint(0.45f, hipY + 0.20f, 0.95f),
+                rightKnee = JointPoint(0.55f, hipY + 0.20f, 0.95f),
+                leftAnkle = JointPoint(0.45f, hipY + 0.38f, 0.95f),
+                rightAnkle = JointPoint(0.55f, hipY + 0.38f, 0.95f),
+                torsoColorRgb = shirtRgb
+            )
+        }
+
+        val p1Samples = (1..5).mapNotNull { idx ->
+            PlayerBiometricMatcher.extractSample(
+                poseForPlayer(
+                    ts = 1000L + idx * 50L,
+                    shoulderHalfW = 0.13f,
+                    torsoLen = 0.23f,
+                    hipHalfW = 0.07f,
+                    shirtRgb = 0xFF2055DD.toInt()
+                )
+            )
+        }
+        val p2Samples = (1..5).mapNotNull { idx ->
+            PlayerBiometricMatcher.extractSample(
+                poseForPlayer(
+                    ts = 2000L + idx * 50L,
+                    shoulderHalfW = 0.08f,
+                    torsoLen = 0.30f,
+                    hipHalfW = 0.09f,
+                    shirtRgb = 0xFFE84228.toInt()
+                )
+            )
+        }
+
+        val p1Cal = PlayerBiometricMatcher.buildCalibration(p1Samples, Handedness.RIGHT, fullBodyCaptured = true)
+        val p2Cal = PlayerBiometricMatcher.buildCalibration(p2Samples, Handedness.LEFT, fullBodyCaptured = true)
+
+        val player1 = PlayerMatchState(
+            id = 1,
+            name = "Player 1",
+            ballTheme = BallTheme.CORAL_SWIRL,
+            handedness = Handedness.RIGHT,
+            bumpersEnabled = false,
+            calibration = p1Cal
+        )
+        val player2 = PlayerMatchState(
+            id = 2,
+            name = "Player 2",
+            ballTheme = BallTheme.AQUA_WAVE,
+            handedness = Handedness.LEFT,
+            bumpersEnabled = false,
+            calibration = p2Cal
+        )
+        val allPlayers = listOf(player1, player2)
+
+        // Player 1 in front of camera during Player 1's turn -> MATCHED
+        val p1MatchEval = PlayerBiometricMatcher.evaluateIdentity(
+            pose = poseForPlayer(3000L, 0.13f, 0.23f, 0.07f, 0xFF2258DE.toInt()),
+            activePlayer = player1,
+            allHumanPlayers = allPlayers,
+            isTouchFallback = false
+        )
+        assertEquals(PlayerIdentityStatus.MATCHED, p1MatchEval.status)
+        assertFalse(p1MatchEval.isWrongPlayerBlocked)
+
+        // Player 2 steps in front of camera during Player 1's turn -> MISMATCH & identifies Player 2
+        val wrongPlayerEval = PlayerBiometricMatcher.evaluateIdentity(
+            pose = poseForPlayer(3100L, 0.08f, 0.30f, 0.09f, 0xFFE84228.toInt()),
+            activePlayer = player1,
+            allHumanPlayers = allPlayers,
+            isTouchFallback = false
+        )
+        assertEquals(PlayerIdentityStatus.MISMATCH, wrongPlayerEval.status)
+        assertTrue(wrongPlayerEval.isWrongPlayerBlocked)
+        assertEquals("Player 2", wrongPlayerEval.recognizedPlayerName)
+
+        // Even if Player 3 is unenrolled yet, Player 1 stepping in front must be blocked
+        val player3Unenrolled = PlayerMatchState(
+            id = 3,
+            name = "Player 3",
+            ballTheme = BallTheme.SOLAR_GOLD,
+            handedness = Handedness.RIGHT,
+            bumpersEnabled = false
+        )
+        val bystanderEval = PlayerBiometricMatcher.evaluateIdentity(
+            pose = poseForPlayer(3200L, 0.13f, 0.23f, 0.07f, 0xFF2055DD.toInt()),
+            activePlayer = player3Unenrolled,
+            allHumanPlayers = allPlayers + player3Unenrolled,
+            isTouchFallback = false
+        )
+        assertEquals(PlayerIdentityStatus.MISMATCH, bystanderEval.status)
+        assertTrue(bystanderEval.isWrongPlayerBlocked)
+        assertEquals("Player 1", bystanderEval.recognizedPlayerName)
+    }
+
+    @Test
+    fun autoEnrollmentTrackerMemorizesBowlerAfterSteadyHold() {
+        val tracker = AutoEnrollmentTracker()
+        var memorized: BodyCalibration? = null
+        for (t in 1000L..2100L step 100L) {
+            val pose = PoseSnapshot(
+                timestampMs = t,
+                nose = JointPoint(0.50f, 0.18f, 0.95f),
+                leftShoulder = JointPoint(0.40f, 0.30f, 0.95f),
+                rightShoulder = JointPoint(0.60f, 0.30f, 0.95f),
+                rightElbow = JointPoint(0.62f, 0.44f, 0.95f),
+                rightWrist = JointPoint(0.62f, 0.56f, 0.95f),
+                leftHip = JointPoint(0.44f, 0.54f, 0.95f),
+                rightHip = JointPoint(0.56f, 0.54f, 0.95f),
+                leftAnkle = JointPoint(0.44f, 0.90f, 0.95f),
+                rightAnkle = JointPoint(0.56f, 0.90f, 0.95f),
+                torsoColorRgb = 0xFF33AA66.toInt()
+            )
+            val (_, completed) = tracker.addSample(
+                sample = PlayerBiometricMatcher.extractSample(pose),
+                dominantHand = Handedness.RIGHT
+            )
+            if (completed != null) {
+                memorized = completed
+                break
+            }
+        }
+        assertNotNull("Steady stance >= 850ms should auto-memorize bowler profile", memorized)
+        assertTrue(memorized!!.hasBiometricSignature)
+        assertTrue(memorized.hasColorSignature)
+    }
+
+    @Test
+    fun gestureProcessorBlocksTrackingAndReleaseWhenWrongPlayerDetected() {
+        val processor = BowlingGestureProcessor()
+        fun makePose(ts: Long, wristY: Float): PoseSnapshot = PoseSnapshot(
+            timestampMs = ts,
+            nose = JointPoint(0.50f, 0.22f, 0.95f),
+            leftShoulder = JointPoint(0.40f, 0.35f, 0.95f),
+            rightShoulder = JointPoint(0.60f, 0.35f, 0.95f),
+            rightElbow = JointPoint(0.62f, 0.50f, 0.95f),
+            rightWrist = JointPoint(0.62f, wristY, 0.95f),
+            leftHip = JointPoint(0.43f, 0.60f, 0.95f),
+            rightHip = JointPoint(0.57f, 0.60f, 0.95f)
+        )
+
+        val swingFrames = listOf(
+            1000L to 0.56f,
+            1050L to 0.65f,
+            1100L to 0.74f,
+            1150L to 0.80f,
+            1200L to 0.66f,
+            1250L to 0.45f,
+            1300L to 0.30f
+        )
+        for ((ts, wy) in swingFrames) {
+            val out = processor.processFrame(
+                pose = makePose(ts, wy),
+                handedness = Handedness.RIGHT,
+                swingSensitivity = 1.0f,
+                spinSensitivity = 1.0f,
+                deadZoneRatio = 0.15f,
+                requireReadyPose = false,
+                lungeBoostEnabled = true,
+                calibration = BodyCalibration(),
+                canThrow = true,
+                allowOverheadAction = true,
+                handsFreeMode = true,
+                isTouchFallback = false,
+                allowTrackingAndThrow = false,
+                frameTimestampMs = ts
+            )
+            assertFalse("Wrong player must never lock ready pose", out.readyPoseJustLocked)
+            assertEquals("Wrong player must never release a throw", null, out.releasedThrow)
+            assertFalse("Wrong player must never trigger overhead confirm", out.overheadConfirmed)
+        }
     }
 }

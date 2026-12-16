@@ -118,6 +118,8 @@ fun MatchSetupScreen(
     onBumpersChange: (Int, Boolean) -> Unit,
     onAiToggle: (Int, Boolean, AiSkillLevel) -> Unit,
     onUpdatePlayerLoadout: (Int, BowlerLoadout) -> Unit,
+    onScanPlayer: (Int) -> Unit = {},
+    onClearPlayerCalibration: (Int) -> Unit = {},
     onStartMatch: () -> Unit
 ) {
     var showAssistPanel by remember { mutableStateOf(false) }
@@ -728,6 +730,7 @@ fun MatchSetupScreen(
                             onHandednessChange = { onHandednessChange(draft.id, it) },
                             onBumpersChange = { onBumpersChange(draft.id, it) },
                             onAiToggle = { isAi, skill -> onAiToggle(draft.id, isAi, skill) },
+                            onScanPlayer = { onScanPlayer(draft.id) },
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -779,7 +782,9 @@ fun MatchSetupScreen(
                 onDismiss = { editingProfileSlotId = null },
                 onSaveLoadout = { updated -> onUpdatePlayerLoadout(activeEditingDraft.id, updated) },
                 onHandednessChange = { hand -> onHandednessChange(activeEditingDraft.id, hand) },
-                onOpenProShop = onOpenProShop
+                onOpenProShop = onOpenProShop,
+                onScanPlayer = { onScanPlayer(activeEditingDraft.id) },
+                onClearPlayerCalibration = { onClearPlayerCalibration(activeEditingDraft.id) }
             )
         }
     }
@@ -968,6 +973,7 @@ private fun PlayerSetupCard(
     onHandednessChange: (Handedness) -> Unit,
     onBumpersChange: (Boolean) -> Unit,
     onAiToggle: (Boolean, AiSkillLevel) -> Unit,
+    onScanPlayer: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -1086,10 +1092,12 @@ private fun PlayerSetupCard(
             } else {
                 Spacer(modifier = Modifier.height(10.dp))
                 val stats = draft.profileStats
+                val isMemorized = draft.calibration.hasBiometricSignature ||
+                    (isPrimaryBowler && draft.calibration.isCalibrated)
                 val statsLabel = if (stats.matchesPlayed > 0) {
-                    "Best ${stats.highScore} • Avg ${stats.averageScore} • ${stats.wins}W • ${stats.matchesPlayed}G"
+                    "Best ${stats.highScore} • Avg ${stats.averageScore} • ${stats.wins}W"
                 } else {
-                    "Saved Profile • Tap to customize outfit"
+                    "Slot #${draft.id} Profile"
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1105,13 +1113,39 @@ private fun PlayerSetupCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isMemorized) ArcadeMint.copy(alpha = 0.16f) else ArcadeNavy,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isMemorized) ArcadeMint else ArcadeAqua.copy(alpha = 0.7f)
+                        ),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(onClick = onScanPlayer)
+                            .testTag("player_${draft.id}_scan_profile_button")
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 10.dp)
+                        ) {
+                            Text(
+                                text = if (isMemorized) "ID Saved ✓" else "Scan ID",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isMemorized) ArcadeMint else ArcadeAqua,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = ArcadeCoral.copy(alpha = 0.14f),
                         border = BorderStroke(1.dp, ArcadeCoral.copy(alpha = 0.5f)),
                         modifier = Modifier
-                            .height(36.dp)
+                            .height(48.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .clickable(onClick = onEditProfile)
                             .testTag("player_${draft.id}_customize_profile_button")

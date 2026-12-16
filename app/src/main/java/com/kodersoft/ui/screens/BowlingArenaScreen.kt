@@ -84,6 +84,7 @@ import com.kodersoft.model.GameMode
 import com.kodersoft.model.Handedness
 import com.kodersoft.model.MatchPhase
 import com.kodersoft.model.MotionTrackingState
+import com.kodersoft.model.PlayerIdentityStatus
 import com.kodersoft.model.PlayerMatchState
 import com.kodersoft.model.PoseSnapshot
 import com.kodersoft.model.SpareDrillPreset
@@ -119,6 +120,7 @@ fun BowlingArenaScreen(
     onSkipLanePreview: () -> Unit,
     onSelectSpareDrill: (SpareDrillPreset) -> Unit,
     onOpenCalibration: () -> Unit,
+    onRememorizePlayer: () -> Unit = {},
     onTouchPreview: (Float, Float, Float) -> Unit,
     onTouchRelease: (ThrowImpulse) -> Unit,
     onFlipCamera: () -> Unit,
@@ -131,6 +133,7 @@ fun BowlingArenaScreen(
     onSkipReplay: () -> Unit,
     onResetPracticePins: () -> Unit,
     onOpenProShop: () -> Unit = {},
+    onOpenPlayHistory: () -> Unit = {},
     onRematch: () -> Unit,
     onOpenSettings: () -> Unit,
     onExitHome: () -> Unit
@@ -202,6 +205,7 @@ fun BowlingArenaScreen(
                 isHumanActiveTurn = isHumanActiveTurn,
                 canManualReplay = canManualReplay,
                 onPoseDetected = onPoseDetected,
+                onRememorizePlayer = onRememorizePlayer,
                 onSelectSpareDrill = onSelectSpareDrill,
                 onSkipLanePreview = onSkipLanePreview,
                 onSkipReplay = onSkipReplay,
@@ -250,6 +254,7 @@ fun BowlingArenaScreen(
                         touchControlsEnabled = state.motion.isTouchFallback && isHumanActiveTurn,
                         onTouchPreview = onTouchPreview,
                         onTouchRelease = onTouchRelease,
+                        topHudClearanceFraction = 0.14f,
                         modifier = Modifier.fillMaxSize()
                     )
 
@@ -369,9 +374,11 @@ fun BowlingArenaScreen(
                     ArMotionMonitorCard(
                         hasCameraPermission = hasCameraPermission,
                         settings = settings,
+                        activePlayerName = activePlayer.name,
                         activeHandedness = activePlayer.handedness,
                         motion = state.motion,
                         onPoseDetected = onPoseDetected,
+                        onRememorizePlayer = onRememorizePlayer,
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
@@ -462,6 +469,7 @@ fun BowlingArenaScreen(
                         touchControlsEnabled = state.motion.isTouchFallback && isHumanActiveTurn,
                         onTouchPreview = onTouchPreview,
                         onTouchRelease = onTouchRelease,
+                        topHudClearanceFraction = 0.06f,
                         modifier = Modifier.fillMaxSize()
                     )
 
@@ -494,9 +502,11 @@ fun BowlingArenaScreen(
                         ArMotionMonitorCard(
                             hasCameraPermission = true,
                             settings = settings,
+                            activePlayerName = activePlayer.name,
                             activeHandedness = activePlayer.handedness,
                             motion = state.motion,
                             onPoseDetected = onPoseDetected,
+                            onRememorizePlayer = onRememorizePlayer,
                             compact = !pipExpanded,
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
@@ -539,7 +549,9 @@ fun BowlingArenaScreen(
                     } else {
                         MotionTelemetryFooter(
                             motion = state.motion,
+                            activePlayerName = activePlayer.name,
                             requireReadyPose = settings.requireReadyPose,
+                            onRememorizePlayer = onRememorizePlayer,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
@@ -582,7 +594,8 @@ fun BowlingArenaScreen(
                     onCancelCountdown = onCancelBackCameraCountdown,
                     onOpenCalibration = onOpenCalibration,
                     onFlipCamera = onFlipCamera,
-                    onSwitchToTouch = onToggleTouchMode
+                    onSwitchToTouch = onToggleTouchMode,
+                    onRememorizePlayer = onRememorizePlayer
                 )
                 MatchPhase.TURN_TRANSITION -> TurnTransitionOverlay(
                     player = activePlayer,
@@ -601,6 +614,7 @@ fun BowlingArenaScreen(
                     matchReward = state.lastMatchReward,
                     totalGiftTokens = totalGiftTokens,
                     onShareScorecard = onShareMatchScorecard,
+                    onOpenPlayHistory = onOpenPlayHistory,
                     onOpenProShop = onOpenProShop,
                     onRematch = onRematch,
                     onExitHome = onExitHome
@@ -1241,13 +1255,16 @@ private fun AchievementUnlockedToast(
 private fun ArMotionMonitorCard(
     hasCameraPermission: Boolean,
     settings: AppSettings,
+    activePlayerName: String = "Player 1",
     activeHandedness: Handedness,
     motion: MotionTrackingState,
     onPoseDetected: (PoseSnapshot?) -> Unit,
+    onRememorizePlayer: () -> Unit = {},
     compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val borderColor = when {
+        motion.isWrongPlayerBlocked -> ArcadeCoral
         motion.showLowConfidenceWarning -> ArcadeCoral
         motion.phase == TrackingPhase.READY_POSE -> ArcadeMint
         motion.phase == TrackingPhase.BACKSWING -> ArcadeGold
@@ -1311,8 +1328,14 @@ private fun ArMotionMonitorCard(
                     .align(Alignment.TopStart)
                     .padding(8.dp)
             ) {
+                val topBadgeText = when {
+                    motion.isWrongPlayerBlocked -> "WRONG BOWLER"
+                    motion.identityStatus == PlayerIdentityStatus.MEMORIZING -> "SCAN ${(motion.memorizeProgress * 100).toInt()}%"
+                    motion.isHoldingGracePose -> "HOLDING POSE"
+                    else -> motion.phase.badgeLabel
+                }
                 Text(
-                    text = if (motion.isHoldingGracePose) "HOLDING POSE" else motion.phase.badgeLabel,
+                    text = topBadgeText,
                     style = MaterialTheme.typography.labelSmall,
                     color = borderColor,
                     fontWeight = FontWeight.Bold,
@@ -1346,7 +1369,9 @@ private fun ArMotionMonitorCard(
             if (!compact) {
                 MotionTelemetryFooter(
                     motion = motion,
+                    activePlayerName = activePlayerName,
                     requireReadyPose = settings.requireReadyPose,
+                    onRememorizePlayer = onRememorizePlayer,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
@@ -1360,13 +1385,18 @@ private fun ArMotionMonitorCard(
 @Composable
 private fun MotionTelemetryFooter(
     motion: MotionTrackingState,
+    activePlayerName: String = "Player 1",
     requireReadyPose: Boolean,
+    onRememorizePlayer: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = ArcadeNavy.copy(alpha = 0.88f),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+        border = BorderStroke(
+            1.dp,
+            if (motion.isWrongPlayerBlocked) ArcadeCoral else Color.White.copy(alpha = 0.16f)
+        ),
         modifier = modifier
     ) {
         Column(
@@ -1381,11 +1411,36 @@ private fun MotionTelemetryFooter(
                 Text(
                     text = motion.framingHint,
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color.White,
+                    color = if (motion.isWrongPlayerBlocked) ArcadeCoral else Color.White,
+                    fontWeight = if (motion.isWrongPlayerBlocked) FontWeight.ExtraBold else FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+                if (motion.isWrongPlayerBlocked) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = ArcadeCoral,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClick = onRememorizePlayer)
+                            .testTag("arena_its_me_rescan_button")
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 10.dp)
+                        ) {
+                            Text(
+                                text = "I'm $activePlayerName",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+                }
                 if (motion.lastLungeBoostPercent > 0 && motion.phase == TrackingPhase.RELEASED) {
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
@@ -1508,6 +1563,7 @@ private fun PhoneTvControllerLayout(
     isHumanActiveTurn: Boolean,
     canManualReplay: Boolean,
     onPoseDetected: (PoseSnapshot?) -> Unit,
+    onRememorizePlayer: () -> Unit,
     onSelectSpareDrill: (SpareDrillPreset) -> Unit,
     onSkipLanePreview: () -> Unit,
     onSkipReplay: () -> Unit,
@@ -1656,9 +1712,11 @@ private fun PhoneTvControllerLayout(
                 ArMotionMonitorCard(
                     hasCameraPermission = hasCameraPermission,
                     settings = settings,
+                    activePlayerName = activePlayer.name,
                     activeHandedness = activePlayer.handedness,
                     motion = state.motion,
                     onPoseDetected = onPoseDetected,
+                    onRememorizePlayer = onRememorizePlayer,
                     compact = false,
                     modifier = Modifier.fillMaxSize()
                 )

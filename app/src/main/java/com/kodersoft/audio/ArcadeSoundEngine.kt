@@ -72,6 +72,40 @@ class ArcadeSoundEngine {
         generateChime(floatArrayOf(523.25f, 659.25f, 783.99f, 1046.5f, 1318.51f), noteMs = 82)
     }
 
+    fun playTennisHit(isSmash: Boolean = false) {
+        val key = if (isSmash) "tennis_smash" else "tennis_hit"
+        playCached(key) { generateRacketPop(isShuttle = false, isSmash = isSmash) }
+    }
+
+    fun playBadmintonHit(isSmash: Boolean = false) {
+        val key = if (isSmash) "badminton_smash" else "badminton_hit"
+        playCached(key) { generateRacketPop(isShuttle = true, isSmash = isSmash) }
+    }
+
+    fun playCourtBounce() = playCached("court_bounce") {
+        generateSlide(startFreq = 210f, endFreq = 115f, durationMs = 75)
+    }
+
+    fun playNetCord() = playCached("net_cord") {
+        generateChime(floatArrayOf(280f, 195f), noteMs = 65)
+    }
+
+    fun playCourtPointWon(isPlayer: Boolean) {
+        if (isPlayer) {
+            playCached("court_pt_win") {
+                generateChime(floatArrayOf(587.33f, 783.99f, 1046.5f), noteMs = 75)
+            }
+        } else {
+            playCached("court_pt_lose") {
+                generateSlide(startFreq = 360f, endFreq = 210f, durationMs = 200)
+            }
+        }
+    }
+
+    fun playCourtMatchVictory() = playCached("court_victory") {
+        generateChime(floatArrayOf(523.25f, 659.25f, 783.99f, 1046.5f, 1318.51f), noteMs = 100)
+    }
+
     fun release() {
         scope.cancel()
         pcmCache.clear()
@@ -197,6 +231,27 @@ class ArcadeSoundEngine {
             phase += 2.0 * PI * freq / sampleRate
             val env = (1f - p) * 0.45f
             out[i] = (sin(phase).toFloat() * env * Short.MAX_VALUE).toInt().toShort()
+        }
+        return out
+    }
+
+    private fun generateRacketPop(isShuttle: Boolean, isSmash: Boolean): ShortArray {
+        val durationSec = if (isSmash) 0.14f else 0.09f
+        val count = (sampleRate * durationSec).toInt()
+        val out = ShortArray(count)
+        val baseFreq = if (isShuttle) {
+            if (isSmash) 1180f else 940f
+        } else {
+            if (isSmash) 360f else 280f
+        }
+        for (i in 0 until count) {
+            val t = i.toFloat() / sampleRate
+            val env = exp(-t * if (isSmash) 28f else 38f)
+            val snap = sin(2.0 * PI * baseFreq * exp(-t * 14f) * t).toFloat()
+            val transient = (Random.nextFloat() * 2f - 1f) * exp(-t * 75f) * 0.65f
+            val gain = if (isSmash) 0.88f else 0.68f
+            val mixed = ((snap * 0.65f + transient) * env * gain).coerceIn(-1f, 1f)
+            out[i] = (mixed * Short.MAX_VALUE).toInt().toShort()
         }
         return out
     }

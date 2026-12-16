@@ -68,7 +68,9 @@ fun BowlerProfileEditorDialog(
     onDismiss: () -> Unit,
     onSaveLoadout: (BowlerLoadout) -> Unit,
     onHandednessChange: (Handedness) -> Unit,
-    onOpenProShop: () -> Unit
+    onOpenProShop: () -> Unit,
+    onScanPlayer: () -> Unit = {},
+    onClearPlayerCalibration: () -> Unit = {}
 ) {
     var editingLoadout by remember(draft.id, draft.loadout) { mutableStateOf(draft.loadout) }
     val titleName = CosmeticCatalog.byId(editingLoadout.titleId)?.name ?: "Alley Rookie"
@@ -182,6 +184,71 @@ fun BowlerProfileEditorDialog(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    // Recognition / Memorized Profile status card
+                    val isMemorized = draft.calibration.hasBiometricSignature
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isMemorized) ArcadeMint.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(
+                            1.5.dp,
+                            if (isMemorized) ArcadeMint else MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text(
+                                    text = if (isMemorized) "Body Profile Memorized ✓" else "Not Yet Memorized",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (isMemorized) ArcadeMint else MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Text(
+                                    text = if (isMemorized) {
+                                        "Camera verifies ${draft.name} before accepting throws"
+                                    } else {
+                                        "Auto-scans on first turn, or scan now"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (isMemorized) {
+                                    OutlinedButton(
+                                        onClick = onClearPlayerCalibration,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier
+                                            .height(48.dp)
+                                            .testTag("profile_editor_forget_scan_button")
+                                    ) {
+                                        Text("Forget", style = MaterialTheme.typography.labelMedium)
+                                    }
+                                }
+                                Button(
+                                    onClick = {
+                                        onDismiss()
+                                        onScanPlayer()
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = ArcadeNavy,
+                                        contentColor = ArcadeAqua
+                                    ),
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("profile_editor_scan_bowler_button")
+                                ) {
+                                    Text(if (isMemorized) "Re-Scan" else "Scan Now", fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+
                     // Handedness row
                     Row(
                         modifier = Modifier.fillMaxWidth(),

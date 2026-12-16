@@ -8,6 +8,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.snapshots
 import com.kodersoft.R
 import com.kodersoft.model.AchievementId
@@ -193,13 +194,18 @@ class CloudSyncRepository(
             val snap = db.collection("users")
                 .document(userId)
                 .collection("matches")
-                .limit(30)
+                .orderBy("playedAtMs", Query.Direction.DESCENDING)
+                .limit(ScoreRepository.MAX_RETAINED_MATCHES.toLong())
                 .get()
                 .await()
+            val cutoffMs = ScoreRepository.oneMonthCutoffMs()
             val matches = snap.toObjects(
                 UserCloudMatch::class.java,
                 DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-            ).sortedByDescending { it.playedAtMs }
+            )
+                .filter { it.playedAtMs >= cutoffMs }
+                .sortedByDescending { it.playedAtMs }
+                .take(ScoreRepository.MAX_RETAINED_MATCHES)
             Result.success(matches)
         } catch (e: CancellationException) {
             throw e

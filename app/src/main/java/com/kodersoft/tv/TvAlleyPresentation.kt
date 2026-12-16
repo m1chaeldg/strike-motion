@@ -62,14 +62,18 @@ import com.kodersoft.data.CareerStatsSummary
 import com.kodersoft.model.AppSettings
 import com.kodersoft.model.BallTheme
 import com.kodersoft.model.BowlingUiState
+import com.kodersoft.model.CourtSport
+import com.kodersoft.model.CourtUiState
 import com.kodersoft.model.GameMode
 import com.kodersoft.model.Handedness
 import com.kodersoft.model.MatchPhase
+import com.kodersoft.model.PlayerIdentityStatus
 import com.kodersoft.model.PlayerMatchState
 import com.kodersoft.model.ThemeMode
 import com.kodersoft.model.TrajectoryPreviewMode
 import com.kodersoft.ui.components.ArcadeScoreboardStrip
 import com.kodersoft.ui.components.BowlingAlleyCanvas
+import com.kodersoft.ui.components.CourtArenaCanvas
 import com.kodersoft.ui.components.PinDeckRadarOverlay
 import com.kodersoft.ui.components.StylizedBowlerAvatar
 import com.kodersoft.ui.screens.CelebrationOverlay
@@ -82,6 +86,7 @@ import com.kodersoft.ui.theme.ArcadeGold
 import com.kodersoft.ui.theme.ArcadeMint
 import com.kodersoft.ui.theme.ArcadeNavy
 import com.kodersoft.ui.theme.StrikeMotionTheme
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -98,7 +103,9 @@ class TvAlleyPresentation(
     private val obstacleAnimPhaseFlow: StateFlow<Float>,
     private val isInArenaFlow: StateFlow<Boolean>,
     private val savedProfilesFlow: StateFlow<List<BowlerProfileEntity>>,
-    private val careerStatsFlow: StateFlow<CareerStatsSummary>
+    private val careerStatsFlow: StateFlow<CareerStatsSummary>,
+    private val courtStateFlow: StateFlow<CourtUiState> = MutableStateFlow(CourtUiState()),
+    private val isInCourtArenaFlow: StateFlow<Boolean> = MutableStateFlow(false)
 ) : Presentation(outerContext, display), LifecycleOwner, SavedStateRegistryOwner {
 
     private val lifecycleRegistry = LifecycleRegistry(this)
@@ -128,7 +135,9 @@ class TvAlleyPresentation(
             setContent {
                 val settings by settingsFlow.collectAsStateWithLifecycle()
                 val isInArena by isInArenaFlow.collectAsStateWithLifecycle()
+                val isInCourtArena by isInCourtArenaFlow.collectAsStateWithLifecycle()
                 val gameState by gameStateFlow.collectAsStateWithLifecycle()
+                val courtState by courtStateFlow.collectAsStateWithLifecycle()
                 val obstaclePhase by obstacleAnimPhaseFlow.collectAsStateWithLifecycle()
                 val savedProfiles by savedProfilesFlow.collectAsStateWithLifecycle()
                 val careerStats by careerStatsFlow.collectAsStateWithLifecycle()
@@ -140,19 +149,28 @@ class TvAlleyPresentation(
                 }
 
                 StrikeMotionTheme(darkTheme = useDarkTheme) {
-                    if (isInArena) {
-                        TvBroadcastArenaContent(
-                            state = gameState,
-                            settings = settings,
-                            obstacleAnimPhase = obstaclePhase,
-                            displayName = display.name ?: "External TV"
-                        )
-                    } else {
-                        TvLobbyStandbyContent(
-                            displayName = display.name ?: "External TV",
-                            savedProfiles = savedProfiles,
-                            careerStats = careerStats
-                        )
+                    when {
+                        isInCourtArena -> {
+                            TvBroadcastCourtContent(
+                                state = courtState,
+                                displayName = display.name ?: "External TV"
+                            )
+                        }
+                        isInArena -> {
+                            TvBroadcastArenaContent(
+                                state = gameState,
+                                settings = settings,
+                                obstacleAnimPhase = obstaclePhase,
+                                displayName = display.name ?: "External TV"
+                            )
+                        }
+                        else -> {
+                            TvLobbyStandbyContent(
+                                displayName = display.name ?: "External TV",
+                                savedProfiles = savedProfiles,
+                                careerStats = careerStats
+                            )
+                        }
                     }
                 }
             }
@@ -211,6 +229,8 @@ private fun TvBroadcastArenaContent(
             .fillMaxSize()
             .background(AlleyWallDark)
     ) {
+        val tvHudClearance = if (state.players.size > 1) 0.24f else 0.17f
+
         // Full-bleed clean alley view with touch controls disabled on the TV screen
         BowlingAlleyCanvas(
             ball = state.ball,
@@ -234,16 +254,17 @@ private fun TvBroadcastArenaContent(
             touchControlsEnabled = false,
             onTouchPreview = { _, _, _ -> },
             onTouchRelease = {},
+            topHudClearanceFraction = tvHudClearance,
             modifier = Modifier.fillMaxSize()
         )
 
         // Clean Broadcast Top Bar: Mode Pill + Scoreboard + Multiplayer Standings
         Column(
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 16.dp)
+                .padding(horizontal = 18.dp, vertical = 10.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -287,7 +308,7 @@ private fun TvBroadcastArenaContent(
                     ArcadeScoreboardStrip(
                         player = activePlayer,
                         currentFrameIndex = state.currentFrameIndex,
-                        compact = false,
+                        compact = state.players.size > 1,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -342,6 +363,43 @@ private fun TvBroadcastArenaContent(
 
         // Broadcast Status Pills on Bottom-Center
         when {
+            state.motion.isWrongPlayerBlocked && !activePlayer.isAi -> {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = ArcadeCoral.copy(alpha = 0.94f),
+                    border = BorderStroke(2.dp, Color.White),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 28.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+                    ) {
+                        StylizedBowlerAvatar(
+                            loadout = activePlayer.loadout,
+                            size = 42.dp,
+                            ringColor = Color.White
+                        )
+                        Column {
+                            Text(
+                                text = "WAITING FOR ${activePlayer.name.uppercase()}",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = Color.White,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                text = state.motion.recognizedPlayerName?.let {
+                                    "Camera sees $it — step aside or tap Re-Scan on phone"
+                                } ?: "Different bowler detected — waiting for ${activePlayer.name}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.92f)
+                            )
+                        }
+                    }
+                }
+            }
             state.matchPhase == MatchPhase.READY_CHECK -> {
                 TvReadyCheckBroadcastBanner(
                     player = activePlayer,
@@ -841,6 +899,76 @@ private fun TvStatCard(
                 color = Color.White.copy(alpha = 0.75f),
                 fontWeight = FontWeight.Bold
             )
+        }
+    }
+}
+
+@Composable
+private fun TvBroadcastCourtContent(
+    state: CourtUiState,
+    displayName: String
+) {
+    val isTennis = state.config.sport == CourtSport.TENNIS
+    Box(modifier = Modifier.fillMaxSize()) {
+        CourtArenaCanvas(state = state, modifier = Modifier.fillMaxSize())
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 28.dp, vertical = 20.dp)
+                .align(Alignment.TopCenter)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = ArcadeNavy.copy(alpha = 0.90f),
+                border = BorderStroke(2.dp, ArcadeAqua)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(18.dp),
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+                ) {
+                    Text(
+                        text = state.config.sport.label.uppercase(),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = ArcadeAqua,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = if (isTennis) {
+                            "YOU ${state.score.playerGames} (${state.score.playerDisplayPoint})  —  ${state.score.opponentGames} (${state.score.opponentDisplayPoint}) CPU"
+                        } else {
+                            "YOU ${state.score.playerDisplayPoint}  —  ${state.score.opponentDisplayPoint} CPU"
+                        },
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            }
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = ArcadeNavy.copy(alpha = 0.85f)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Icon(Icons.Filled.Tv, contentDescription = null, tint = ArcadeMint, modifier = Modifier.size(18.dp))
+                    Text(
+                        text = displayName,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White
+                    )
+                }
+            }
+        }
+        state.callout?.let { callout ->
+            Box(modifier = Modifier.align(Alignment.Center)) {
+                CelebrationOverlay(callout = callout)
+            }
         }
     }
 }

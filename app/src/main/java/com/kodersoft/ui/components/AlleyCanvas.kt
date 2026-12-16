@@ -109,6 +109,7 @@ fun BowlingAlleyCanvas(
     touchControlsEnabled: Boolean,
     onTouchPreview: (aimMeters: Float, spin: Float, charge: Float) -> Unit,
     onTouchRelease: (ThrowImpulse) -> Unit,
+    topHudClearanceFraction: Float = 0.10f,
     modifier: Modifier = Modifier
 ) {
     var launchOriginAimM by remember { mutableFloatStateOf(aimOffsetMeters) }
@@ -186,36 +187,65 @@ fun BowlingAlleyCanvas(
         val shakeX = if (cameraShake > 0.01f) sin(cameraShake * 55f) * cameraShake * 13f else 0f
         val shakeY = if (cameraShake > 0.01f) cos(cameraShake * 48f) * cameraShake * 9f else 0f
 
-        // 3D Camera: follow cam (height 1.2 m, back 3.0 m behind ball), cutting to pin-deck close-up at z = 16 m
-        val cam = if (isPinDeckCloseUp) {
-            Camera3D(
-                camX = 0f,
-                camY = 0.78f,
-                camZ = 14.35f,
-                pitchRad = 0.145f,
-                focalPx = minOf(w, h) * 1.62f,
-                centerX = w * 0.5f + shakeX,
-                centerY = h * 0.45f + shakeY
-            )
-        } else {
-            val followBallZ = if (ball.isRolling) {
-                (ball.z - 3.0f).coerceIn(-3.0f, BowlingPhysicsEngine.PIN_DECK_CUT_Z - 3.0f)
-            } else {
-                -3.0f + cameraFollowProgress.coerceIn(0f, 1f) * 3.5f
-            }
-            val followX = if (ball.isRolling) (ball.x * 0.35f).coerceIn(-0.22f, 0.22f) else 0f
-            Camera3D(
-                camX = followX,
-                camY = 1.20f,
-                camZ = followBallZ,
-                pitchRad = 0.175f,
-                focalPx = minOf(w * 1.48f, h * 1.38f),
-                centerX = w * 0.5f + shakeX,
-                centerY = h * 0.34f + shakeY
-            )
+        // Nintendo Switch Sports-style 3-stage smooth follow camera with top-HUD pin clearance:
+        // 1) Approach stance view (pins lowered clearly below top scoreboard, approach floor visible)
+        // 2) Smooth dive into low dynamic ball-chase tracking lateral hook & speed
+        // 3) Smooth lift into 3/4 pin-deck impact angle for pin scatter
+        val hudDropPx = h * topHudClearanceFraction.coerceIn(0f, 0.28f)
+        val baseFocal = minOf(w * 1.56f, h * 1.24f)
+        val closeUpFocal = minOf(w * 1.72f, h * 1.38f)
+
+        val tApproachToChase = when {
+            ball.isRolling -> smoothstep(0.05f, 2.85f, ball.z)
+            isPinDeckCloseUp -> 1f
+            else -> smoothstep(0.05f, 0.95f, cameraFollowProgress)
+        }
+        val tChaseToImpact = when {
+            isPinDeckCloseUp -> 1f
+            ball.isRolling -> smoothstep(13.6f, 16.0f, ball.z)
+            else -> 0f
         }
 
-        val nearVisibleZ = (cam.camZ + 0.65f).coerceAtLeast(BowlingPhysicsEngine.FOUL_LINE_Z - 0.4f)
+        val approachCamX = (aimOffsetMeters * 0.20f).coerceIn(-0.14f, 0.14f)
+        val approachCamY = 1.56f
+        val approachCamZ = -3.55f
+        val approachPitch = 0.215f
+        val approachCenterY = h * 0.49f + hudDropPx * 0.56f
+
+        val chaseTargetZ = if (ball.isRolling) {
+            (ball.z - 2.55f).coerceIn(-2.45f, 13.8f)
+        } else {
+            (-3.2f + cameraFollowProgress.coerceIn(0f, 1f) * 3.4f)
+        }
+        val chaseCamX = if (ball.isRolling) (ball.x * 0.56f).coerceIn(-0.34f, 0.34f) else approachCamX
+        val chaseCamY = 0.88f
+        val chasePitch = 0.165f
+        val chaseCenterY = h * 0.47f + hudDropPx * 0.48f
+
+        val impactCamX = (ball.x * 0.36f).coerceIn(-0.24f, 0.24f)
+        val impactCamY = 0.96f
+        val impactCamZ = 14.05f
+        val impactPitch = 0.175f
+        val impactCenterY = h * 0.50f + hudDropPx * 0.52f
+
+        val midCamX = lerpFloat(approachCamX, chaseCamX, tApproachToChase)
+        val midCamY = lerpFloat(approachCamY, chaseCamY, tApproachToChase)
+        val midCamZ = lerpFloat(approachCamZ, chaseTargetZ, tApproachToChase)
+        val midPitch = lerpFloat(approachPitch, chasePitch, tApproachToChase)
+        val midCenterY = lerpFloat(approachCenterY, chaseCenterY, tApproachToChase)
+        val midFocal = lerpFloat(baseFocal, baseFocal * 1.05f, tApproachToChase)
+
+        val cam = Camera3D(
+            camX = lerpFloat(midCamX, impactCamX, tChaseToImpact),
+            camY = lerpFloat(midCamY, impactCamY, tChaseToImpact),
+            camZ = lerpFloat(midCamZ, impactCamZ, tChaseToImpact),
+            pitchRad = lerpFloat(midPitch, impactPitch, tChaseToImpact),
+            focalPx = lerpFloat(midFocal, closeUpFocal, tChaseToImpact),
+            centerX = w * 0.5f + shakeX,
+            centerY = lerpFloat(midCenterY, impactCenterY, tChaseToImpact) + shakeY
+        )
+
+        val nearVisibleZ = (cam.camZ + 0.55f).coerceAtLeast(-1.65f)
         val laneNearZ = nearVisibleZ.coerceAtLeast(BowlingPhysicsEngine.FOUL_LINE_Z)
         val laneFarZ = BowlingPhysicsEngine.PIT_Z
 
@@ -273,6 +303,39 @@ fun BowlingAlleyCanvas(
         // Inner gutter walls for crisp 3D depth
         drawQuad3D(cam, -lw - 0.015f, -lw, 0f, laneNearZ, laneFarZ, Color.Black.copy(alpha = 0.35f))
         drawQuad3D(cam, lw, lw + 0.015f, 0f, laneNearZ, laneFarZ, Color.Black.copy(alpha = 0.35f))
+
+        // 3b. Approach deck behind foul line (z = -1.65..0 m) so the bowler avatar has a grounded floor
+        if (nearVisibleZ < BowlingPhysicsEngine.FOUL_LINE_Z) {
+            val appNear = nearVisibleZ
+            val appFar = BowlingPhysicsEngine.FOUL_LINE_Z
+            val appHalfW = lw + gw
+            drawQuad3D(cam, -appHalfW, appHalfW, -0.002f, appNear, appFar, laneTheme.laneLight.copy(alpha = 0.82f))
+            for (board in 0..BowlingPhysicsEngine.BOARD_COUNT step 5) {
+                val bx = -lw + board * (BowlingPhysicsEngine.LANE_WIDTH / BowlingPhysicsEngine.BOARD_COUNT)
+                val pN = cam.projectClamped(bx, 0f, appNear)
+                val pF = cam.projectClamped(bx, 0f, appFar)
+                drawLine(
+                    color = laneTheme.boardLineColor.copy(alpha = 0.22f),
+                    start = pN,
+                    end = pF,
+                    strokeWidth = 1.2f
+                )
+            }
+            // Approach stance guide dots at z = -0.55 m
+            if (appNear < -0.55f) {
+                val appDotR = (cam.pixelsPerMeterAt(-0.55f) * 0.015f).coerceIn(2.5f, 6.5f)
+                intArrayOf(10, 15, 20, 25, 30).forEachIndexed { idx, boardNum ->
+                    val dx = -lw + (boardNum - 0.5f) * (BowlingPhysicsEngine.LANE_WIDTH / BowlingPhysicsEngine.BOARD_COUNT)
+                    cam.project(dx, 0.002f, -0.55f)?.let { pt ->
+                        drawCircle(
+                            color = if (idx == 2) laneTheme.arrowAccent.copy(alpha = 0.78f) else laneTheme.boardLineColor.copy(alpha = 0.52f),
+                            radius = appDotR,
+                            center = pt
+                        )
+                    }
+                }
+            }
+        }
 
         // 4. Main lane maple deck (1.05 m wide, z = 0..19.5 m)
         val deckBL = cam.projectClamped(-lw, 0f, laneNearZ)
@@ -948,3 +1011,12 @@ private fun DrawScope.drawBowlingBall3D(
         center = Offset(centerPt.x - radius * 0.36f, centerPt.y - radius * 0.38f)
     )
 }
+
+private fun smoothstep(edge0: Float, edge1: Float, x: Float): Float {
+    if (edge1 <= edge0) return if (x >= edge1) 1f else 0f
+    val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
+}
+
+private fun lerpFloat(a: Float, b: Float, t: Float): Float = a + (b - a) * t.coerceIn(0f, 1f)
+
