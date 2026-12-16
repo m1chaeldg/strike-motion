@@ -1,4 +1,4 @@
-package com.kodersoft.games.airslash.screens
+package com.kodersoft.games.airslash
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background

@@ -1,4 +1,4 @@
-﻿package com.kodersoft.core.tv
+package com.kodersoft.core.tv
 
 import android.app.Presentation
 import android.content.Context
@@ -85,12 +85,10 @@ import com.kodersoft.core.ui.components.DashboardAtmosphericBackground
 import com.kodersoft.core.ui.components.GameGridTileCard
 import com.kodersoft.core.ui.components.MotionAirCursorOverlay
 import com.kodersoft.core.ui.components.StylizedBowlerAvatar
+import com.kodersoft.core.ui.components.OverheadHoldBadge
 import com.kodersoft.core.ui.screens.CelebrationOverlay
-import com.kodersoft.core.ui.screens.CourtMatchCompleteOverlay
 import com.kodersoft.core.ui.screens.HandsFreePostGamePrompt
 import com.kodersoft.core.ui.screens.MatchCompleteOverlay
-import com.kodersoft.core.ui.screens.OverheadHoldBadge
-import com.kodersoft.core.ui.screens.SoccerMatchCompleteOverlay
 import com.kodersoft.core.ui.screens.TurnTransitionOverlay
 import com.kodersoft.core.ui.theme.AlleyWallDark
 import com.kodersoft.core.ui.theme.ArcadeAqua
@@ -111,6 +109,7 @@ import com.kodersoft.games.bowling.BowlingAlleyCanvas
 import com.kodersoft.games.bowling.PinDeckRadarOverlay
 import com.kodersoft.games.court.CourtArenaCanvas
 import com.kodersoft.games.court.CourtCameraPerspective
+import com.kodersoft.games.court.CourtMatchCompleteOverlay
 import com.kodersoft.games.court.CourtMatchPhase
 import com.kodersoft.games.court.CourtSport
 import com.kodersoft.games.court.CourtTeam
@@ -122,6 +121,7 @@ import com.kodersoft.games.paddlesmash.PaddleSmashArenaCanvas
 import com.kodersoft.games.paddlesmash.PaddleSmashUiState
 import com.kodersoft.games.registry.DashboardTvState
 import com.kodersoft.games.soccer.SoccerArenaCanvas
+import com.kodersoft.games.soccer.SoccerMatchCompleteOverlay
 import com.kodersoft.games.soccer.SoccerMatchPhase
 import com.kodersoft.games.soccer.SoccerUiState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -1704,11 +1704,11 @@ private fun TvRearCameraSkeletonOverlay(
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val p = pose ?: return@Canvas
-                    fun pt(j: com.kodersoft.model.JointPoint?): Offset? {
+                    fun pt(j: com.kodersoft.core.model.JointPoint?): Offset? {
                         if (j == null || j.confidence < 0.25f) return null
                         return Offset(j.x.coerceIn(0f, 1f) * size.width, j.y.coerceIn(0f, 1f) * size.height)
                     }
-                    fun bone(a: com.kodersoft.model.JointPoint?, b: com.kodersoft.model.JointPoint?, color: Color) {
+                    fun bone(a: com.kodersoft.core.model.JointPoint?, b: com.kodersoft.core.model.JointPoint?, color: Color) {
                         val pa = pt(a) ?: return
                         val pb = pt(b) ?: return
                         drawLine(color = color, start = pa, end = pb, strokeWidth = 4f, cap = StrokeCap.Round)

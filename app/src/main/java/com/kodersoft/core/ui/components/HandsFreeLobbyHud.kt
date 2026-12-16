@@ -1,4 +1,4 @@
-﻿package com.kodersoft.core.ui.components.components
+package com.kodersoft.core.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -93,7 +93,7 @@ fun HandsFreeLobbyHud(
                     cameraLens = cameraLens,
                     mirrorTracking = mirrorTracking,
                     activeHandedness = Handedness.RIGHT,
-                    trackingPhase = if (lobbyState.isFramed) TrackingPhase.READY else TrackingPhase.NO_POSE,
+                    trackingPhase = if (lobbyState.isFramed) TrackingPhase.READY_POSE else TrackingPhase.NO_POSE,
                     poseSnapshot = lobbyState.pose,
                     onPoseDetected = onPoseDetected,
                     modifier = Modifier.fillMaxSize()

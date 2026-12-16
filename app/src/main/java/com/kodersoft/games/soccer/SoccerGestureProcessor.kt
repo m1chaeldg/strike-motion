@@ -5,6 +5,7 @@ import com.kodersoft.core.model.PoseSnapshot
 import kotlin.math.abs
 import kotlin.math.hypot
 import com.kodersoft.core.motion.OneEuroFilter
+import com.kodersoft.core.motion.PostGameGestureTracker
 
 /**
  * Real-time lower-body pose tracker for Soccer Penalty Shootout using ML Kit ankle & knee landmarks.
@@ -108,7 +109,7 @@ class SoccerGestureProcessor {
         }
 
         if (pose == null) {
-            overheadHoldStartMs = 0L
+            postGameTracker.reset()
             return ProcessResult(
                 motionState = SoccerMotionState(
                     isBodyFramed = false,
@@ -133,7 +134,7 @@ class SoccerGestureProcessor {
         val hasAnkles = lAnkle != null || rAnkle != null
 
         if (!hasHips || !hasKnees) {
-            overheadHoldStartMs = 0L
+            postGameTracker.reset()
             return ProcessResult(
                 motionState = SoccerMotionState(
                     isBodyFramed = false,

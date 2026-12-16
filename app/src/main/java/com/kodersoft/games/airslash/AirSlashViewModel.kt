@@ -20,6 +20,7 @@ import com.kodersoft.games.airslash.AirSlashSongTrack
 import com.kodersoft.games.airslash.AirSlashStageTheme
 import com.kodersoft.games.airslash.AirSlashUiState
 import com.kodersoft.core.model.AppSettings
+import com.kodersoft.core.model.CameraLensOption
 import com.kodersoft.core.model.GameMode
 import com.kodersoft.core.model.PoseSnapshot
 import com.kodersoft.core.model.RewardCalculator
@@ -40,7 +41,7 @@ import kotlinx.coroutines.launch
 class AirSlashViewModel(application: Application) : AndroidViewModel(application) {
 
     private val settingsRepository = SettingsRepository(application)
-    private val scoreRepository = ScoreRepository(BowlingDatabase.getInstance(application))
+    private val scoreRepository = ScoreRepository(BowlingDatabase.getInstance(application).bowlingDao())
     private val audioEngine = AirSlashAudioEngine()
     private val soundEngine = ArcadeSoundEngine()
     private val voiceAnnouncer = ArcadeVoiceAnnouncer(application)
@@ -70,6 +71,9 @@ class AirSlashViewModel(application: Application) : AndroidViewModel(application
     private val p1Processor = AirSlashGestureProcessor()
     private val p2Processor = AirSlashGestureProcessor()
     private val postGameTracker = PostGameGestureTracker(holdDurationMs = 1300L)
+    private var hoveredMenuId: String? = null
+    private var hoverMenuStartMs: Long = 0L
+    private var hoverMenuTriggeredId: String? = null
 
     @Volatile
     private var latestP1Processed: AirSlashProcessedPose? = null
@@ -175,7 +179,12 @@ class AirSlashViewModel(application: Application) : AndroidViewModel(application
 
     fun flipCameraLens() {
         viewModelScope.launch {
-            settingsRepository.toggleCameraLens()
+            val next = if (settings.value.cameraLens == CameraLensOption.FRONT) {
+                CameraLensOption.BACK
+            } else {
+                CameraLensOption.FRONT
+            }
+            settingsRepository.setCameraLens(next)
         }
     }
 
@@ -313,14 +322,50 @@ class AirSlashViewModel(application: Application) : AndroidViewModel(application
     ) {
         val state = _uiState.value
         if (state.matchPhase != AirSlashMatchPhase.PAUSED && state.matchPhase != AirSlashMatchPhase.RESULTS) {
+            hoveredMenuId = null
+            hoverMenuStartMs = 0L
+            hoverMenuTriggeredId = null
             return
         }
-        val res = postGameTracker.process(state.p1Pose, bounds)
-        _uiState.update {
-            it.copy(hoveredMenuId = res.hoveredId, menuHoverProgress = res.progress)
+        val pose = state.p1Pose
+        val hands = listOfNotNull(
+            pose?.rightWrist?.takeIf { it.confidence >= 0.30f },
+            pose?.leftWrist?.takeIf { it.confidence >= 0.30f }
+        )
+        val matchedId = bounds.entries.firstOrNull { (_, rect) ->
+            val (minPt, maxPt) = rect
+            hands.any { pt ->
+                pt.x in minPt.first..maxPt.first && pt.y in minPt.second..maxPt.second
+            }
+        }?.key
+
+        val nowMs = System.currentTimeMillis()
+        var progress = 0f
+        var triggeredId: String? = null
+        if (matchedId == null) {
+            hoveredMenuId = null
+            hoverMenuStartMs = 0L
+            hoverMenuTriggeredId = null
+        } else {
+            if (hoveredMenuId != matchedId) {
+                hoveredMenuId = matchedId
+                hoverMenuStartMs = nowMs
+                hoverMenuTriggeredId = null
+            } else {
+                val heldMs = (nowMs - hoverMenuStartMs).coerceAtLeast(0L)
+                progress = (heldMs / 1100f).coerceIn(0f, 1f)
+                if (heldMs >= 1100L && hoverMenuTriggeredId != matchedId) {
+                    hoverMenuTriggeredId = matchedId
+                    triggeredId = matchedId
+                }
+            }
         }
-        res.triggeredId?.let { id ->
-            postGameTracker.reset()
+        _uiState.update {
+            it.copy(hoveredMenuId = matchedId, menuHoverProgress = progress)
+        }
+        triggeredId?.let { id ->
+            hoveredMenuId = null
+            hoverMenuStartMs = 0L
             onTriggered(id)
         }
     }
@@ -396,7 +441,7 @@ class AirSlashViewModel(application: Application) : AndroidViewModel(application
 
                     if (finished) {
                         audioEngine.pauseMusic()
-                        voiceAnnouncer.speak("Song complete! Awesome rhythm!")
+                        voiceAnnouncer.announceCourtLine("Song complete! Awesome rhythm!")
                         awardPostMatchRewards()
                     }
                 }
@@ -448,7 +493,7 @@ class AirSlashViewModel(application: Application) : AndroidViewModel(application
         stopGameLoop()
         audioEngine.release()
         soundEngine.release()
-        voiceAnnouncer.shutdown()
+        voiceAnnouncer.release()
         super.onCleared()
     }
 }

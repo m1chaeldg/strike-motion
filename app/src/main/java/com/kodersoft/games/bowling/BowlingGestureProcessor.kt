@@ -13,6 +13,7 @@ import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.sin
 import com.kodersoft.core.motion.OneEuroFilter
+import com.kodersoft.core.motion.PostGameGestureTracker
 import com.kodersoft.core.motion.applyDeadZone
 
 class BowlingGestureProcessor {
@@ -144,7 +145,7 @@ class BowlingGestureProcessor {
         }
 
         if (effectivePose == null) {
-            overheadHoldStartMs = 0L
+            postGameTracker.reset()
             readyPoseStartMs = 0L
             val hint = if (pose == null) {
                 "Step into camera view (2–3 m away)"

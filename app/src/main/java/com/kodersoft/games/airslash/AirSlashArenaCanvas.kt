@@ -1,4 +1,4 @@
-package com.kodersoft.games.airslash.components
+package com.kodersoft.games.airslash
 
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -441,7 +441,7 @@ private fun DrawScope.drawWallBarrier(
 }
 
 private fun DrawScope.drawNoteBody(
-    note: com.kodersoft.model.AirSlashBeatNote,
+    note: AirSlashBeatNote,
     rt: AirSlashNoteRuntime,
     cx: Float,
     cy: Float,
@@ -536,8 +536,8 @@ private fun DrawScope.drawArrow(cx: Float, cy: Float, len: Float, dirDeg: Float,
 }
 
 private fun DrawScope.drawHandCursor(
-    curr: com.kodersoft.model.JointPoint?,
-    prev: com.kodersoft.model.JointPoint?,
+    curr: com.kodersoft.core.model.JointPoint?,
+    prev: com.kodersoft.core.model.JointPoint?,
     speedSw: Float,
     color: Color,
     gridLeft: Float,

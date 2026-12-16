@@ -31,9 +31,12 @@ import com.kodersoft.core.ui.theme.ArcadeGold
 import com.kodersoft.core.ui.theme.ArcadeMint
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -73,6 +76,9 @@ class JuglrViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _liveArFrame = MutableStateFlow<ImageBitmap?>(null)
     val liveArFrame: StateFlow<ImageBitmap?> = _liveArFrame.asStateFlow()
+
+    private val _exitHomeEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val exitHomeEvents: SharedFlow<Unit> = _exitHomeEvents.asSharedFlow()
 
     private var loopJob: Job? = null
     private var calloutJob: Job? = null
@@ -169,6 +175,17 @@ class JuglrViewModel(application: Application) : AndroidViewModel(application) {
         _liveArFrame.value = frame
     }
 
+    fun applyLobbyCheckedInPlayers(names: List<String>) {
+        if (names.isEmpty()) return
+        _setupConfig.update { cfg ->
+            val updated = cfg.playerNames.toMutableList()
+            names.take(2).forEachIndexed { idx, name ->
+                updated[idx] = name.take(16)
+            }
+            cfg.copy(playerNames = updated)
+        }
+    }
+
     fun updatePlayerName(index: Int, name: String) {
         if (index !in 0..1) return
         _setupConfig.update { cfg ->
@@ -215,6 +232,8 @@ class JuglrViewModel(application: Application) : AndroidViewModel(application) {
     fun togglePause() {
         _juglrState.update { it.copy(isPaused = !it.isPaused) }
     }
+
+    fun startNewSession() = startNewMatch()
 
     fun startNewMatch() {
         stopMatchLoop()
@@ -284,6 +303,8 @@ class JuglrViewModel(application: Application) : AndroidViewModel(application) {
     fun rematch() {
         startNewMatch()
     }
+
+    fun stopGameLoop() = stopMatchLoop()
 
     fun stopMatchLoop() {
         loopJob?.cancel()

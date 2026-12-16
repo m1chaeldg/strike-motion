@@ -1,8 +1,8 @@
 package com.kodersoft.games.airslash
 
-import com.kodersoft.games.airslash.AirSlashBodyCalibration
 import com.kodersoft.core.model.JointPoint
 import com.kodersoft.core.model.PoseSnapshot
+import com.kodersoft.core.motion.OneEuroFilter
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
