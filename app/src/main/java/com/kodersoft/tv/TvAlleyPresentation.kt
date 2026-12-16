@@ -61,6 +61,7 @@ import com.kodersoft.data.BowlerProfileEntity
 import com.kodersoft.data.CareerStatsSummary
 import com.kodersoft.model.AppSettings
 import com.kodersoft.model.BallTheme
+import com.kodersoft.model.BowlerLoadout
 import com.kodersoft.model.BowlingUiState
 import com.kodersoft.model.CourtSport
 import com.kodersoft.model.CourtUiState
@@ -69,12 +70,14 @@ import com.kodersoft.model.Handedness
 import com.kodersoft.model.MatchPhase
 import com.kodersoft.model.PlayerIdentityStatus
 import com.kodersoft.model.PlayerMatchState
+import com.kodersoft.model.SoccerUiState
 import com.kodersoft.model.ThemeMode
 import com.kodersoft.model.TrajectoryPreviewMode
 import com.kodersoft.ui.components.ArcadeScoreboardStrip
 import com.kodersoft.ui.components.BowlingAlleyCanvas
 import com.kodersoft.ui.components.CourtArenaCanvas
 import com.kodersoft.ui.components.PinDeckRadarOverlay
+import com.kodersoft.ui.components.SoccerArenaCanvas
 import com.kodersoft.ui.components.StylizedBowlerAvatar
 import com.kodersoft.ui.screens.CelebrationOverlay
 import com.kodersoft.ui.screens.MatchCompleteOverlay
@@ -105,7 +108,10 @@ class TvAlleyPresentation(
     private val savedProfilesFlow: StateFlow<List<BowlerProfileEntity>>,
     private val careerStatsFlow: StateFlow<CareerStatsSummary>,
     private val courtStateFlow: StateFlow<CourtUiState> = MutableStateFlow(CourtUiState()),
-    private val isInCourtArenaFlow: StateFlow<Boolean> = MutableStateFlow(false)
+    private val isInCourtArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
+    private val soccerStateFlow: StateFlow<SoccerUiState> = MutableStateFlow(SoccerUiState()),
+    private val isInSoccerArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
+    private val kickerLoadoutFlow: StateFlow<BowlerLoadout> = MutableStateFlow(BowlerLoadout())
 ) : Presentation(outerContext, display), LifecycleOwner, SavedStateRegistryOwner {
 
     private val lifecycleRegistry = LifecycleRegistry(this)
@@ -136,8 +142,11 @@ class TvAlleyPresentation(
                 val settings by settingsFlow.collectAsStateWithLifecycle()
                 val isInArena by isInArenaFlow.collectAsStateWithLifecycle()
                 val isInCourtArena by isInCourtArenaFlow.collectAsStateWithLifecycle()
+                val isInSoccerArena by isInSoccerArenaFlow.collectAsStateWithLifecycle()
                 val gameState by gameStateFlow.collectAsStateWithLifecycle()
                 val courtState by courtStateFlow.collectAsStateWithLifecycle()
+                val soccerState by soccerStateFlow.collectAsStateWithLifecycle()
+                val kickerLoadout by kickerLoadoutFlow.collectAsStateWithLifecycle()
                 val obstaclePhase by obstacleAnimPhaseFlow.collectAsStateWithLifecycle()
                 val savedProfiles by savedProfilesFlow.collectAsStateWithLifecycle()
                 val careerStats by careerStatsFlow.collectAsStateWithLifecycle()
@@ -150,6 +159,13 @@ class TvAlleyPresentation(
 
                 StrikeMotionTheme(darkTheme = useDarkTheme) {
                     when {
+                        isInSoccerArena -> {
+                            TvBroadcastSoccerContent(
+                                state = soccerState,
+                                kickerLoadout = kickerLoadout,
+                                displayName = display.name ?: "External TV"
+                            )
+                        }
                         isInCourtArena -> {
                             TvBroadcastCourtContent(
                                 state = courtState,
@@ -972,3 +988,84 @@ private fun TvBroadcastCourtContent(
         }
     }
 }
+
+@Composable
+private fun TvBroadcastSoccerContent(
+    state: SoccerUiState,
+    kickerLoadout: BowlerLoadout,
+    displayName: String
+) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        SoccerArenaCanvas(
+            state = state,
+            kickerLoadout = kickerLoadout,
+            modifier = Modifier.fillMaxSize()
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 28.dp, vertical = 20.dp)
+                .align(Alignment.TopCenter)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = ArcadeNavy.copy(alpha = 0.90f),
+                border = BorderStroke(2.dp, if (state.isGoldenBallRound) ArcadeGold else ArcadeAqua)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(18.dp),
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+                ) {
+                    val roundText = when {
+                        state.isSuddenDeath -> "SUDDEN DEATH"
+                        state.isGoldenBallRound -> "GOLDEN BALL x2"
+                        else -> "KICK ${state.currentRound}/${state.totalRounds}"
+                    }
+                    Text(
+                        text = roundText,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (state.isGoldenBallRound) ArcadeGold else ArcadeAqua,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    val scoreText = if (state.config.playMode.isTwoPlayer) {
+                        "${state.config.player1Name} ${state.player1Points}  —  ${state.player2Points} ${state.config.player2Name}"
+                    } else {
+                        "${state.config.player1Name}: ${state.player1Points} PTS (${state.player1Goals}G)"
+                    }
+                    Text(
+                        text = scoreText,
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            }
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = ArcadeNavy.copy(alpha = 0.85f)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Icon(Icons.Filled.Tv, contentDescription = null, tint = ArcadeMint, modifier = Modifier.size(18.dp))
+                    Text(
+                        text = displayName,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White
+                    )
+                }
+            }
+        }
+        state.callout?.let { callout ->
+            Box(modifier = Modifier.align(Alignment.Center)) {
+                CelebrationOverlay(callout = callout, bowlerLoadout = kickerLoadout)
+            }
+        }
+    }
+}
+

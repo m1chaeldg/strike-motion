@@ -56,10 +56,13 @@ import com.kodersoft.ui.screens.MotionTutorialScreen
 import com.kodersoft.ui.screens.PlayHistoryScreen
 import com.kodersoft.ui.screens.ProShopScreen
 import com.kodersoft.ui.screens.SettingsScreen
+import com.kodersoft.ui.screens.SoccerArenaScreen
+import com.kodersoft.ui.screens.SoccerSetupScreen
 import com.kodersoft.ui.theme.StrikeMotionTheme
 import com.kodersoft.util.ScorecardSharer
 import com.kodersoft.viewmodel.CloudSyncViewModel
 import com.kodersoft.viewmodel.CourtViewModel
+import com.kodersoft.viewmodel.SoccerViewModel
 import com.kodersoft.viewmodel.StrikeMotionViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -68,6 +71,8 @@ private const val ROUTE_SETUP = "setup"
 private const val ROUTE_ARENA = "arena"
 private const val ROUTE_COURT_SETUP = "court_setup"
 private const val ROUTE_COURT_ARENA = "court_arena"
+private const val ROUTE_SOCCER_SETUP = "soccer_setup"
+private const val ROUTE_SOCCER_ARENA = "soccer_arena"
 private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_CALIBRATION = "calibration"
 private const val ROUTE_HALL_OF_FAME = "hall_of_fame"
@@ -114,6 +119,7 @@ fun StrikeMotionAuthGate(
         key(uid) {
             val gameViewModel: StrikeMotionViewModel = viewModel(key = "game_$uid")
             val courtViewModel: CourtViewModel = viewModel(key = "court_$uid")
+            val soccerViewModel: SoccerViewModel = viewModel(key = "soccer_$uid")
             val cloudViewModel: CloudSyncViewModel = viewModel(
                 key = "cloud_$uid",
                 factory = viewModelFactory {
@@ -139,6 +145,7 @@ fun StrikeMotionAuthGate(
                 user.displayName?.takeIf { it.isNotBlank() }?.let {
                     gameViewModel.seedDefaultPlayerName(it)
                     courtViewModel.seedDefaultPlayerName(it)
+                    soccerViewModel.seedDefaultPlayerName(it)
                 }
             }
 
@@ -146,6 +153,7 @@ fun StrikeMotionAuthGate(
                 onApplyOrientation = onApplyOrientation,
                 viewModel = gameViewModel,
                 courtViewModel = courtViewModel,
+                soccerViewModel = soccerViewModel,
                 cloudViewModel = cloudViewModel,
                 currentUserId = uid
             )
@@ -158,6 +166,7 @@ fun StrikeMotionRoot(
     onApplyOrientation: (ScreenOrientationOption) -> Unit,
     viewModel: StrikeMotionViewModel,
     courtViewModel: CourtViewModel,
+    soccerViewModel: SoccerViewModel,
     cloudViewModel: CloudSyncViewModel,
     currentUserId: String
 ) {
@@ -173,6 +182,7 @@ fun StrikeMotionRoot(
             onApplyOrientation = onApplyOrientation,
             viewModel = viewModel,
             courtViewModel = courtViewModel,
+            soccerViewModel = soccerViewModel,
             cloudViewModel = cloudViewModel,
             currentUserId = currentUserId
         )
@@ -184,6 +194,7 @@ fun StrikeMotionApp(
     onApplyOrientation: (ScreenOrientationOption) -> Unit,
     viewModel: StrikeMotionViewModel,
     courtViewModel: CourtViewModel,
+    soccerViewModel: SoccerViewModel,
     cloudViewModel: CloudSyncViewModel,
     currentUserId: String
 ) {
@@ -197,8 +208,10 @@ fun StrikeMotionApp(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val isInArena = backStackEntry?.destination?.route == ROUTE_ARENA
     val isInCourtArena = backStackEntry?.destination?.route == ROUTE_COURT_ARENA
+    val isInSoccerArena = backStackEntry?.destination?.route == ROUTE_SOCCER_ARENA
     val isInArenaFlow = remember { MutableStateFlow(false) }
     val isInCourtArenaFlow = remember { MutableStateFlow(false) }
+    val isInSoccerArenaFlow = remember { MutableStateFlow(false) }
 
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val shouldShowFirstRunTutorial by viewModel.shouldShowFirstRunTutorial.collectAsStateWithLifecycle()
@@ -214,17 +227,20 @@ fun StrikeMotionApp(
     val recentMatches by viewModel.recentMatches.collectAsStateWithLifecycle()
     val allPlayerScores by viewModel.allPlayerScores.collectAsStateWithLifecycle()
     val courtMatches by viewModel.courtMatches.collectAsStateWithLifecycle()
+    val soccerMatches by viewModel.soccerMatches.collectAsStateWithLifecycle()
     val setupDrafts by viewModel.setupDrafts.collectAsStateWithLifecycle()
     val calibrationTargetSlot by viewModel.calibrationTargetSlot.collectAsStateWithLifecycle()
     val gameState by viewModel.gameState.collectAsStateWithLifecycle()
     val obstacleAnimPhase by viewModel.obstacleAnimPhase.collectAsStateWithLifecycle()
     val courtSetupConfig by courtViewModel.setupConfig.collectAsStateWithLifecycle()
     val courtState by courtViewModel.courtState.collectAsStateWithLifecycle()
+    val soccerSetupConfig by soccerViewModel.setupConfig.collectAsStateWithLifecycle()
+    val soccerState by soccerViewModel.soccerState.collectAsStateWithLifecycle()
 
     val cloudAccount by cloudViewModel.accountState.collectAsStateWithLifecycle()
     val globalLeaderboardState by cloudViewModel.globalLeaderboard.collectAsStateWithLifecycle()
 
-    val externalTvManager = remember(activity, viewModel, courtViewModel) {
+    val externalTvManager = remember(activity, viewModel, courtViewModel, soccerViewModel) {
         activity?.let { act ->
             ExternalTvDisplayManager(
                 activity = act,
@@ -235,7 +251,10 @@ fun StrikeMotionApp(
                 savedProfilesFlow = viewModel.savedBowlerProfiles,
                 careerStatsFlow = viewModel.careerStats,
                 courtStateFlow = courtViewModel.courtState,
-                isInCourtArenaFlow = isInCourtArenaFlow
+                isInCourtArenaFlow = isInCourtArenaFlow,
+                soccerStateFlow = soccerViewModel.soccerState,
+                isInSoccerArenaFlow = isInSoccerArenaFlow,
+                kickerLoadoutFlow = viewModel.bowlerLoadout
             )
         }
     }
@@ -244,9 +263,10 @@ fun StrikeMotionApp(
 
     var hasAutoShownTutorial by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(isInArena, isInCourtArena) {
+    LaunchedEffect(isInArena, isInCourtArena, isInSoccerArena) {
         isInArenaFlow.value = isInArena
         isInCourtArenaFlow.value = isInCourtArena
+        isInSoccerArenaFlow.value = isInSoccerArena
         viewModel.setInArena(isInArena)
     }
 
@@ -305,6 +325,7 @@ fun StrikeMotionApp(
                 cloudAccount = cloudAccount,
                 onPlayMatch = { navController.navigate(ROUTE_SETUP) },
                 onPlayCourt = { navController.navigate(ROUTE_COURT_SETUP) },
+                onPlaySoccer = { navController.navigate(ROUTE_SOCCER_SETUP) },
                 onOpenProShop = { navController.navigate(ROUTE_PRO_SHOP) },
                 onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
                 onOpenHallOfFame = { navController.navigate(ROUTE_HALL_OF_FAME) },
@@ -503,6 +524,57 @@ fun StrikeMotionApp(
             )
         }
 
+        composable(ROUTE_SOCCER_SETUP) {
+            SoccerSetupScreen(
+                config = soccerSetupConfig,
+                bowlerLoadout = bowlerLoadout,
+                onBack = { navController.popBackStack() },
+                onSelectPlayMode = soccerViewModel::selectPlayMode,
+                onSelectDifficulty = soccerViewModel::selectDifficulty,
+                onSelectStadiumTheme = soccerViewModel::selectStadiumTheme,
+                onSelectBallStyle = soccerViewModel::selectBallStyle,
+                onSelectPreferredFoot = soccerViewModel::selectPreferredFoot,
+                onPlayer1NameChange = soccerViewModel::updatePlayer1Name,
+                onPlayer2NameChange = soccerViewModel::updatePlayer2Name,
+                onStartMatch = {
+                    soccerViewModel.startNewMatch()
+                    navController.navigate(ROUTE_SOCCER_ARENA)
+                }
+            )
+        }
+
+        composable(ROUTE_SOCCER_ARENA) {
+            SoccerArenaScreen(
+                state = soccerState,
+                settings = settings,
+                kickerLoadout = bowlerLoadout,
+                onPoseDetected = soccerViewModel::onPoseDetected,
+                onTouchKick = soccerViewModel::onTouchKick,
+                onFlipCamera = soccerViewModel::flipCameraLens,
+                onToggleTouchMode = soccerViewModel::toggleTouchFallback,
+                onCycleFoot = soccerViewModel::cyclePreferredFootInMatch,
+                onToggleSound = soccerViewModel::toggleSound,
+                onTogglePause = soccerViewModel::togglePause,
+                onRematch = soccerViewModel::rematch,
+                onOpenProShop = {
+                    soccerViewModel.stopMatchLoop()
+                    navController.navigate(ROUTE_PRO_SHOP) {
+                        popUpTo(ROUTE_HOME) { inclusive = false }
+                    }
+                },
+                onOpenPlayHistory = {
+                    soccerViewModel.stopMatchLoop()
+                    navController.navigate(ROUTE_PLAY_HISTORY) {
+                        popUpTo(ROUTE_HOME) { inclusive = false }
+                    }
+                },
+                onExitHome = {
+                    soccerViewModel.stopMatchLoop()
+                    navController.popBackStack(ROUTE_HOME, inclusive = false)
+                }
+            )
+        }
+
         composable(ROUTE_SETTINGS) {
             SettingsScreen(
                 settings = settings,
@@ -590,6 +662,7 @@ fun StrikeMotionApp(
                 recentMatches = recentMatches,
                 allPlayerScores = allPlayerScores,
                 courtMatches = courtMatches,
+                soccerMatches = soccerMatches,
                 savedProfiles = savedProfiles,
                 selectedScorecard = selectedScorecard,
                 onOpenMatchScorecard = viewModel::openMatchScorecard,
@@ -598,6 +671,7 @@ fun StrikeMotionApp(
                 onBack = { navController.popBackStack() },
                 onPlayBowling = { navController.navigate(ROUTE_SETUP) },
                 onPlayCourt = { navController.navigate(ROUTE_COURT_SETUP) },
+                onPlaySoccer = { navController.navigate(ROUTE_SOCCER_SETUP) },
                 onClearHistory = viewModel::clearHistory
             )
         }

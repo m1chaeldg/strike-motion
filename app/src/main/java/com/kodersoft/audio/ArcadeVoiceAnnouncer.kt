@@ -126,6 +126,28 @@ class ArcadeVoiceAnnouncer(
         speak("Power smash!")
     }
 
+    fun announceSoccerGoal(isTopBin: Boolean, isGolden: Boolean, isPower: Boolean) {
+        val line = when {
+            isGolden -> "Golden goal! Double points!"
+            isTopBin -> "What a screamer! Right in the top corner!"
+            isPower -> "Rocket strike! Goal!"
+            else -> listOf("Goal! Back of the net!", "Clinical finish! Goal!", "What a penalty!").random()
+        }
+        speak(line)
+    }
+
+    fun announceSoccerSave() {
+        speak(listOf("Denied! Huge save by the keeper!", "What a stop!").random())
+    }
+
+    fun announceSoccerPost(isCrossbar: Boolean) {
+        speak(if (isCrossbar) "Off the crossbar!" else "Clang! Off the goalpost!")
+    }
+
+    fun announceSoccerWinner(summaryLine: String) {
+        speak(summaryLine)
+    }
+
     fun stop() {
         try {
             tts?.stop()

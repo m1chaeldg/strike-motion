@@ -37,6 +37,7 @@ import com.kodersoft.model.CameraLensOption
 import com.kodersoft.model.Handedness
 import com.kodersoft.model.JointPoint
 import com.kodersoft.model.PoseSnapshot
+import com.kodersoft.model.PreferredFoot
 import com.kodersoft.model.TrackingPhase
 import com.kodersoft.ui.theme.ArcadeAqua
 import com.kodersoft.ui.theme.ArcadeCoral
@@ -54,6 +55,8 @@ fun PoseCameraView(
     onPoseDetected: (PoseSnapshot?) -> Unit,
     onCameraError: (String) -> Unit = {},
     isLungeActive: Boolean = false,
+    highlightLegsForKick: Boolean = false,
+    kickFootHint: PreferredFoot = PreferredFoot.AUTO,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -153,6 +156,8 @@ fun PoseCameraView(
             activeHandedness = activeHandedness,
             phase = trackingPhase,
             isLungeActive = isLungeActive,
+            highlightLegsForKick = highlightLegsForKick,
+            kickFootHint = kickFootHint,
             modifier = Modifier.fillMaxSize()
         )
     }
@@ -365,6 +370,8 @@ fun ArSkeletonOverlay(
     activeHandedness: Handedness,
     phase: TrackingPhase,
     isLungeActive: Boolean = false,
+    highlightLegsForKick: Boolean = false,
+    kickFootHint: PreferredFoot = PreferredFoot.AUTO,
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier = modifier) {
@@ -413,7 +420,11 @@ fun ArSkeletonOverlay(
             else -> ArcadeCoral
         }
         val bodyColor = ArcadeAqua.copy(alpha = 0.88f)
-        val legColor = if (isLungeActive) ArcadeGold else bodyColor
+        val legColor = when {
+            highlightLegsForKick -> activeColor
+            isLungeActive -> ArcadeGold
+            else -> bodyColor
+        }
 
         fun drawBone(a: Offset?, b: Offset?, color: Color, strokeWidth: Float) {
             if (a != null && b != null) {
@@ -452,17 +463,23 @@ fun ArSkeletonOverlay(
         drawBone(rShoulder, rHip, bodyColor, 4f)
         drawBone(lHip, rHip, bodyColor, 4f)
 
-        // Full-body legs
-        drawBone(lHip, lKnee, legColor, if (isLungeActive) 6f else 4f)
-        drawBone(lKnee, lAnkle, legColor, if (isLungeActive) 6f else 4f)
-        drawBone(rHip, rKnee, legColor, if (isLungeActive) 6f else 4f)
-        drawBone(rKnee, rAnkle, legColor, if (isLungeActive) 6f else 4f)
+        val leftLegHot = highlightLegsForKick && (kickFootHint == PreferredFoot.LEFT || kickFootHint == PreferredFoot.AUTO)
+        val rightLegHot = highlightLegsForKick && (kickFootHint == PreferredFoot.RIGHT || kickFootHint == PreferredFoot.AUTO)
+        val lLegColor = if (leftLegHot) activeColor else if (isLungeActive) ArcadeGold else bodyColor
+        val rLegColor = if (rightLegHot) activeColor else if (isLungeActive) ArcadeGold else bodyColor
 
-        val rightActive = activeHandedness == Handedness.RIGHT
+        // Full-body legs
+        drawBone(lHip, lKnee, lLegColor, if (isLungeActive || leftLegHot) 6.5f else 4f)
+        drawBone(lKnee, lAnkle, lLegColor, if (isLungeActive || leftLegHot) 7f else 4f)
+        drawBone(rHip, rKnee, rLegColor, if (isLungeActive || rightLegHot) 6.5f else 4f)
+        drawBone(rKnee, rAnkle, rLegColor, if (isLungeActive || rightLegHot) 7f else 4f)
+
+        val rightActive = !highlightLegsForKick && activeHandedness == Handedness.RIGHT
+        val leftActive = !highlightLegsForKick && activeHandedness == Handedness.LEFT
         drawBone(rShoulder, rElbow, if (rightActive) activeColor else bodyColor, if (rightActive) 7f else 4f)
         drawBone(rElbow, rWrist, if (rightActive) activeColor else bodyColor, if (rightActive) 7f else 4f)
-        drawBone(lShoulder, lElbow, if (!rightActive) activeColor else bodyColor, if (!rightActive) 7f else 4f)
-        drawBone(lElbow, lWrist, if (!rightActive) activeColor else bodyColor, if (!rightActive) 7f else 4f)
+        drawBone(lShoulder, lElbow, if (leftActive) activeColor else bodyColor, if (leftActive) 7f else 4f)
+        drawBone(lElbow, lWrist, if (leftActive) activeColor else bodyColor, if (leftActive) 7f else 4f)
 
         val joints = listOf(lShoulder, rShoulder, lElbow, rElbow, lHip, rHip, lKnee, rKnee, lAnkle, rAnkle)
         joints.forEach { pt ->
@@ -472,11 +489,29 @@ fun ArSkeletonOverlay(
             }
         }
 
-        val activeWristPt = if (rightActive) rWrist else lWrist
-        if (activeWristPt != null) {
-            drawCircle(color = activeColor.copy(alpha = 0.28f), radius = 22f, center = activeWristPt)
-            drawCircle(color = activeColor, radius = 12f, center = activeWristPt)
-            drawCircle(color = Color.White, radius = 5.5f, center = activeWristPt)
+        if (highlightLegsForKick) {
+            listOfNotNull(
+                lAnkle.takeIf { leftLegHot },
+                rAnkle.takeIf { rightLegHot }
+            ).forEach { anklePt ->
+                drawCircle(color = activeColor.copy(alpha = 0.28f), radius = 22f, center = anklePt)
+                drawCircle(color = activeColor, radius = 12f, center = anklePt)
+                drawCircle(color = Color.White, radius = 5.5f, center = anklePt)
+            }
+            listOfNotNull(
+                lKnee.takeIf { leftLegHot },
+                rKnee.takeIf { rightLegHot }
+            ).forEach { kneePt ->
+                drawCircle(color = ArcadeGold.copy(alpha = 0.25f), radius = 16f, center = kneePt)
+                drawCircle(color = ArcadeGold, radius = 8f, center = kneePt)
+            }
+        } else {
+            val activeWristPt = if (activeHandedness == Handedness.RIGHT) rWrist else lWrist
+            if (activeWristPt != null) {
+                drawCircle(color = activeColor.copy(alpha = 0.28f), radius = 22f, center = activeWristPt)
+                drawCircle(color = activeColor, radius = 12f, center = activeWristPt)
+                drawCircle(color = Color.White, radius = 5.5f, center = activeWristPt)
+            }
         }
     }
 }

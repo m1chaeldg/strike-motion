@@ -106,6 +106,27 @@ class ArcadeSoundEngine {
         generateChime(floatArrayOf(523.25f, 659.25f, 783.99f, 1046.5f, 1318.51f), noteMs = 100)
     }
 
+    fun playSoccerKick(isPower: Boolean = false) {
+        val key = if (isPower) "soccer_power_kick" else "soccer_kick"
+        playCached(key) { generateSoccerKickThump(isPower) }
+    }
+
+    fun playSoccerWhistle() = playCached("soccer_whistle") {
+        generateSlide(startFreq = 2650f, endFreq = 2850f, durationMs = 190)
+    }
+
+    fun playSoccerGoal() = playCached("soccer_goal") {
+        generateChime(floatArrayOf(523.25f, 659.25f, 783.99f, 1046.5f, 1567.98f), noteMs = 88)
+    }
+
+    fun playSoccerSave() = playCached("soccer_save") {
+        generateSlide(startFreq = 220f, endFreq = 95f, durationMs = 140)
+    }
+
+    fun playSoccerPostClang() = playCached("soccer_post") {
+        generatePostClang()
+    }
+
     fun release() {
         scope.cancel()
         pcmCache.clear()
@@ -252,6 +273,37 @@ class ArcadeSoundEngine {
             val gain = if (isSmash) 0.88f else 0.68f
             val mixed = ((snap * 0.65f + transient) * env * gain).coerceIn(-1f, 1f)
             out[i] = (mixed * Short.MAX_VALUE).toInt().toShort()
+        }
+        return out
+    }
+
+    private fun generateSoccerKickThump(isPower: Boolean): ShortArray {
+        val durationSec = if (isPower) 0.19f else 0.13f
+        val count = (sampleRate * durationSec).toInt()
+        val out = ShortArray(count)
+        for (i in 0 until count) {
+            val t = i.toFloat() / sampleRate
+            val env = exp(-t * if (isPower) 18f else 26f)
+            val bassFreq = if (isPower) 165f * exp(-t * 10f) + 55f else 145f * exp(-t * 12f) + 50f
+            val thump = sin(2.0 * PI * bassFreq * t).toFloat()
+            val leatherSnap = (Random.nextFloat() * 2f - 1f) * exp(-t * 58f) * 0.55f
+            val gain = if (isPower) 0.92f else 0.75f
+            val mixed = ((thump * 0.80f + leatherSnap) * env * gain).coerceIn(-1f, 1f)
+            out[i] = (mixed * Short.MAX_VALUE).toInt().toShort()
+        }
+        return out
+    }
+
+    private fun generatePostClang(): ShortArray {
+        val count = (sampleRate * 0.36f).toInt()
+        val out = ShortArray(count)
+        for (i in 0 until count) {
+            val t = i.toFloat() / sampleRate
+            val env = exp(-t * 9f) * 0.68f
+            val metallic = sin(2.0 * PI * 640f * t).toFloat() * 0.55f +
+                sin(2.0 * PI * 1490f * t).toFloat() * 0.35f +
+                sin(2.0 * PI * 2410f * t).toFloat() * 0.20f
+            out[i] = (metallic.coerceIn(-1f, 1f) * env * Short.MAX_VALUE).toInt().toShort()
         }
         return out
     }

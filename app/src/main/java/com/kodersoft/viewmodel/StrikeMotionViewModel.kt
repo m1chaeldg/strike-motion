@@ -20,6 +20,7 @@ import com.kodersoft.data.PlayerScoreEntity
 import com.kodersoft.data.ScoreRepository
 import com.kodersoft.data.ScorecardSerializer
 import com.kodersoft.data.SettingsRepository
+import com.kodersoft.data.SoccerMatchRecordEntity
 import com.kodersoft.data.SpecialLaneRepository
 import com.kodersoft.engine.AiBowlerEngine
 import com.kodersoft.engine.BowlingPhysicsEngine
@@ -142,6 +143,12 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
     )
 
     val courtMatches: StateFlow<List<CourtMatchRecordEntity>> = scoreRepository.courtMatches.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
+    val soccerMatches: StateFlow<List<SoccerMatchRecordEntity>> = scoreRepository.soccerMatches.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = emptyList()

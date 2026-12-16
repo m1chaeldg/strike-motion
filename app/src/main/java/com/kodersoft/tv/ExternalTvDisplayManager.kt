@@ -10,10 +10,12 @@ import androidx.activity.ComponentActivity
 import com.kodersoft.data.BowlerProfileEntity
 import com.kodersoft.data.CareerStatsSummary
 import com.kodersoft.model.AppSettings
+import com.kodersoft.model.BowlerLoadout
 import com.kodersoft.model.BowlingUiState
 import com.kodersoft.model.CourtUiState
 import com.kodersoft.model.ExternalDisplayInfo
 import com.kodersoft.model.ExternalTvState
+import com.kodersoft.model.SoccerUiState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,7 +34,10 @@ class ExternalTvDisplayManager(
     private val savedProfilesFlow: StateFlow<List<BowlerProfileEntity>>,
     private val careerStatsFlow: StateFlow<CareerStatsSummary>,
     private val courtStateFlow: StateFlow<CourtUiState> = MutableStateFlow(CourtUiState()),
-    private val isInCourtArenaFlow: StateFlow<Boolean> = MutableStateFlow(false)
+    private val isInCourtArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
+    private val soccerStateFlow: StateFlow<SoccerUiState> = MutableStateFlow(SoccerUiState()),
+    private val isInSoccerArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
+    private val kickerLoadoutFlow: StateFlow<BowlerLoadout> = MutableStateFlow(BowlerLoadout())
 ) {
     private val displayManager =
         activity.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
@@ -123,7 +128,10 @@ class ExternalTvDisplayManager(
                 savedProfilesFlow = savedProfilesFlow,
                 careerStatsFlow = careerStatsFlow,
                 courtStateFlow = courtStateFlow,
-                isInCourtArenaFlow = isInCourtArenaFlow
+                isInCourtArenaFlow = isInCourtArenaFlow,
+                soccerStateFlow = soccerStateFlow,
+                isInSoccerArenaFlow = isInSoccerArenaFlow,
+                kickerLoadoutFlow = kickerLoadoutFlow
             )
             pres.show()
             presentation = pres

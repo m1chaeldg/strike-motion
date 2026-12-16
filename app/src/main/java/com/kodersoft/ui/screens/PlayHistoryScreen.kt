@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SportsScore
+import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.SportsTennis
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -62,6 +63,7 @@ import com.kodersoft.data.BowlerProfileEntity
 import com.kodersoft.data.CourtMatchRecordEntity
 import com.kodersoft.data.MatchRecordEntity
 import com.kodersoft.data.PlayerScoreEntity
+import com.kodersoft.data.SoccerMatchRecordEntity
 import com.kodersoft.model.AvatarMood
 import com.kodersoft.model.BallTheme
 import com.kodersoft.model.CourtSport
@@ -97,6 +99,16 @@ data class CourtHistoryStats(
     val totalAces: Int = 0,
     val totalSmashes: Int = 0,
     val bestRally: Int = 0
+)
+
+data class SoccerHistoryStats(
+    val matchesPlayed: Int = 0,
+    val wins: Int = 0,
+    val winRatePercent: Int = 0,
+    val totalGoals: Int = 0,
+    val topBinGoals: Int = 0,
+    val powerGoals: Int = 0,
+    val bestStreak: Int = 0
 )
 
 object PlayHistoryStatsCalculator {
@@ -163,6 +175,20 @@ object PlayHistoryStatsCalculator {
             bestRally = matches.maxOfOrNull { it.bestRally } ?: 0
         )
     }
+
+    fun computeSoccerStats(matches: List<SoccerMatchRecordEntity>): SoccerHistoryStats {
+        if (matches.isEmpty()) return SoccerHistoryStats()
+        val wins = matches.count { it.playerWon }
+        return SoccerHistoryStats(
+            matchesPlayed = matches.size,
+            wins = wins,
+            winRatePercent = ((wins * 100f) / matches.size).toInt().coerceIn(0, 100),
+            totalGoals = matches.sumOf { it.goalsScored },
+            topBinGoals = matches.sumOf { it.topBinGoals },
+            powerGoals = matches.sumOf { it.powerGoals },
+            bestStreak = matches.maxOfOrNull { it.bestStreak } ?: 0
+        )
+    }
 }
 
 private sealed interface UnifiedHistoryItem {
@@ -183,6 +209,13 @@ private sealed interface UnifiedHistoryItem {
         override val timestampMs: Long get() = match.timestampMs
         override val key: String get() = "court_${match.id}"
     }
+
+    data class Soccer(
+        val match: SoccerMatchRecordEntity
+    ) : UnifiedHistoryItem {
+        override val timestampMs: Long get() = match.timestampMs
+        override val key: String get() = "soccer_${match.id}"
+    }
 }
 
 private val historyModeFilters: List<Pair<String?, String>> = listOf(
@@ -199,6 +232,7 @@ fun PlayHistoryScreen(
     recentMatches: List<MatchRecordEntity>,
     allPlayerScores: List<PlayerScoreEntity>,
     courtMatches: List<CourtMatchRecordEntity>,
+    soccerMatches: List<SoccerMatchRecordEntity> = emptyList(),
     savedProfiles: List<BowlerProfileEntity> = emptyList(),
     selectedScorecard: MatchScorecardDetail? = null,
     onOpenMatchScorecard: (Long) -> Unit,
@@ -207,9 +241,10 @@ fun PlayHistoryScreen(
     onBack: () -> Unit,
     onPlayBowling: () -> Unit,
     onPlayCourt: () -> Unit,
+    onPlaySoccer: () -> Unit = {},
     onClearHistory: () -> Unit
 ) {
-    var selectedSportTab by remember { mutableIntStateOf(0) } // 0=All, 1=Bowling, 2=Court
+    var selectedSportTab by remember { mutableIntStateOf(0) } // 0=All, 1=Bowling, 2=Court, 3=Soccer
     var selectedModeFilter by remember { mutableStateOf<String?>(null) }
     var showClearDialog by remember { mutableStateOf(false) }
 
@@ -231,19 +266,26 @@ fun PlayHistoryScreen(
         PlayHistoryStatsCalculator.computeCourtStats(courtMatches)
     }
 
-    val feedItems = remember(selectedSportTab, filteredBowlingMatches, scoresByMatchId, courtMatches) {
-        val bowlingItems = if (selectedSportTab == 2) emptyList() else {
+    val soccerStats = remember(soccerMatches) {
+        PlayHistoryStatsCalculator.computeSoccerStats(soccerMatches)
+    }
+
+    val feedItems = remember(selectedSportTab, filteredBowlingMatches, scoresByMatchId, courtMatches, soccerMatches) {
+        val bowlingItems = if (selectedSportTab == 0 || selectedSportTab == 1) {
             filteredBowlingMatches.map { m ->
                 UnifiedHistoryItem.Bowling(m, scoresByMatchId[m.id].orEmpty())
             }
-        }
-        val courtItems = if (selectedSportTab == 1) emptyList() else {
+        } else emptyList()
+        val courtItems = if (selectedSportTab == 0 || selectedSportTab == 2) {
             courtMatches.map { UnifiedHistoryItem.Court(it) }
-        }
-        (bowlingItems + courtItems).sortedByDescending { it.timestampMs }
+        } else emptyList()
+        val soccerItems = if (selectedSportTab == 0 || selectedSportTab == 3) {
+            soccerMatches.map { UnifiedHistoryItem.Soccer(it) }
+        } else emptyList()
+        (bowlingItems + courtItems + soccerItems).sortedByDescending { it.timestampMs }
     }
 
-    val hasAnyRecords = recentMatches.isNotEmpty() || courtMatches.isNotEmpty()
+    val hasAnyRecords = recentMatches.isNotEmpty() || courtMatches.isNotEmpty() || soccerMatches.isNotEmpty()
 
     Column(
         modifier = Modifier
@@ -326,12 +368,14 @@ fun PlayHistoryScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
         ) {
             listOf(
-                "All (${recentMatches.size + courtMatches.size})",
+                "All (${recentMatches.size + courtMatches.size + soccerMatches.size})",
                 "Bowling (${recentMatches.size})",
-                "Court (${courtMatches.size})"
+                "Court (${courtMatches.size})",
+                "Soccer (${soccerMatches.size})"
             ).forEachIndexed { idx, label ->
                 val active = selectedSportTab == idx
                 Surface(
@@ -339,13 +383,13 @@ fun PlayHistoryScreen(
                     color = if (active) ArcadeNavy else MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.5.dp, if (active) ArcadeGold else MaterialTheme.colorScheme.outline),
                     modifier = Modifier
-                        .weight(1f)
+                        .widthIn(min = 96.dp)
                         .height(48.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .clickable { selectedSportTab = idx }
                         .testTag("history_sport_tab_$idx")
                 ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
                         Text(
                             text = label,
                             style = MaterialTheme.typography.labelLarge,
@@ -360,7 +404,7 @@ fun PlayHistoryScreen(
         }
 
         // Mode Filter Row for Bowling
-        if (selectedSportTab != 2) {
+        if (selectedSportTab == 0 || selectedSportTab == 1) {
             Spacer(modifier = Modifier.height(8.dp))
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -412,7 +456,7 @@ fun PlayHistoryScreen(
                     .fillMaxSize()
                     .widthIn(max = 760.dp)
             ) {
-                if (selectedSportTab != 2 && filteredBowlingMatches.isNotEmpty()) {
+                if ((selectedSportTab == 0 || selectedSportTab == 1) && filteredBowlingMatches.isNotEmpty()) {
                     item(key = "bowling_stats_overview") {
                         BowlingStatsOverviewCard(
                             stats = bowlingStats,
@@ -421,14 +465,20 @@ fun PlayHistoryScreen(
                     }
                 }
 
-                if (selectedSportTab != 1 && courtMatches.isNotEmpty()) {
+                if ((selectedSportTab == 0 || selectedSportTab == 2) && courtMatches.isNotEmpty()) {
                     item(key = "court_stats_overview") {
                         CourtStatsOverviewCard(stats = courtStats)
                     }
                 }
 
+                if ((selectedSportTab == 0 || selectedSportTab == 3) && soccerMatches.isNotEmpty()) {
+                    item(key = "soccer_stats_overview") {
+                        SoccerStatsOverviewCard(stats = soccerStats)
+                    }
+                }
+
                 val activeProfiles = savedProfiles.filter { it.matchesPlayed > 0 }
-                if (selectedSportTab != 2 && activeProfiles.isNotEmpty()) {
+                if ((selectedSportTab == 0 || selectedSportTab == 1) && activeProfiles.isNotEmpty()) {
                     item(key = "bowler_career_breakdown") {
                         BowlerCareerBreakdownStrip(profiles = activeProfiles)
                     }
@@ -437,10 +487,11 @@ fun PlayHistoryScreen(
                 if (feedItems.isEmpty()) {
                     item(key = "empty_history") {
                         PlayHistoryEmptyState(
-                            hasModeFilter = selectedModeFilter != null && selectedSportTab != 2,
+                            hasModeFilter = selectedModeFilter != null && (selectedSportTab == 0 || selectedSportTab == 1),
                             onResetFilter = { selectedModeFilter = null },
                             onPlayBowling = onPlayBowling,
-                            onPlayCourt = onPlayCourt
+                            onPlayCourt = onPlayCourt,
+                            onPlaySoccer = onPlaySoccer
                         )
                     }
                 } else {
@@ -473,6 +524,9 @@ fun PlayHistoryScreen(
                             is UnifiedHistoryItem.Court -> {
                                 CourtHistoryMatchCard(match = item.match)
                             }
+                            is UnifiedHistoryItem.Soccer -> {
+                                SoccerHistoryMatchCard(match = item.match)
+                            }
                         }
                     }
                 }
@@ -497,7 +551,7 @@ fun PlayHistoryScreen(
             onDismissRequest = { showClearDialog = false },
             title = { Text("Clear Play History?") },
             text = {
-                Text("This clears your bowling and court match history on this device. Earned Stars, Strike Coins, and unlocked gear remain safe.")
+                Text("This clears your bowling, court, and soccer match history on this device. Earned Stars, Strike Coins, and unlocked gear remain safe.")
             },
             confirmButton = {
                 TextButton(
@@ -639,6 +693,58 @@ private fun CourtStatsOverviewCard(stats: CourtHistoryStats) {
                 OverviewStatTile("Winners", stats.totalWinners.toString(), ArcadeMint, Modifier.weight(1f))
                 OverviewStatTile("Aces", stats.totalAces.toString(), ArcadeGold, Modifier.weight(1f))
                 OverviewStatTile("Smashes", stats.totalSmashes.toString(), ArcadeCoral, Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SoccerStatsOverviewCard(stats: SoccerHistoryStats) {
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = ArcadeNavy,
+        border = BorderStroke(2.dp, ArcadeAqua.copy(alpha = 0.78f)),
+        shadowElevation = 4.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("history_soccer_stats_card")
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(16.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.SportsSoccer,
+                    contentDescription = null,
+                    tint = ArcadeAqua,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = "Soccer Shootout Stats",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color.White,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                OverviewStatTile("Matches", stats.matchesPlayed.toString(), ArcadeAqua, Modifier.weight(1f))
+                OverviewStatTile("Wins", "${stats.wins} (${stats.winRatePercent}%)", ArcadeMint, Modifier.weight(1f))
+                OverviewStatTile("Best Streak", "${stats.bestStreak}x", ArcadeGold, Modifier.weight(1f))
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                OverviewStatTile("Goals", stats.totalGoals.toString(), ArcadeMint, Modifier.weight(1f))
+                OverviewStatTile("Top Bins", stats.topBinGoals.toString(), ArcadeGold, Modifier.weight(1f))
+                OverviewStatTile("Power Shots", stats.powerGoals.toString(), ArcadeCoral, Modifier.weight(1f))
             }
         }
     }
@@ -1020,6 +1126,110 @@ private fun CourtHistoryMatchCard(match: CourtMatchRecordEntity) {
 }
 
 @Composable
+private fun SoccerHistoryMatchCard(match: SoccerMatchRecordEntity) {
+    val dateLabel = remember(match.timestampMs) {
+        SimpleDateFormat("MMM d, yyyy • h:mm a", Locale.getDefault()).format(Date(match.timestampMs))
+    }
+    val accent = if (match.playerWon) ArcadeAqua else ArcadeCoral
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.5.dp, if (match.playerWon) ArcadeAqua.copy(alpha = 0.72f) else MaterialTheme.colorScheme.outline),
+        shadowElevation = 2.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("history_soccer_match_${match.id}")
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(16.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.SportsSoccer,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(26.dp)
+                    )
+                    Column {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Soccer Shootout",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = accent.copy(alpha = 0.18f)
+                            ) {
+                                Text(
+                                    text = if (match.playerWon) "WIN" else "SAVED",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = accent,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = ArcadeGold.copy(alpha = 0.18f)
+                            ) {
+                                Text(
+                                    text = match.playModeLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = "${match.player1Name} vs ${match.opponentLabel} • $dateLabel",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Text(
+                    text = match.scoreSummary,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = accent,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+            ) {
+                MiniStatChip("${match.goalsScored}/${match.shotsTaken} Goals", ArcadeMint)
+                MiniStatChip("${match.topBinGoals} Top Bins", ArcadeGold)
+                MiniStatChip("${match.powerGoals} Power Shots", ArcadeCoral)
+                MiniStatChip("Streak ${match.bestStreak}x", ArcadeAqua)
+            }
+        }
+    }
+}
+
+@Composable
 private fun MiniStatChip(
     label: String,
     tint: Color
@@ -1043,7 +1253,8 @@ private fun PlayHistoryEmptyState(
     hasModeFilter: Boolean,
     onResetFilter: () -> Unit,
     onPlayBowling: () -> Unit,
-    onPlayCourt: () -> Unit
+    onPlayCourt: () -> Unit,
+    onPlaySoccer: () -> Unit
 ) {
     Surface(
         shape = RoundedCornerShape(24.dp),
@@ -1080,7 +1291,7 @@ private fun PlayHistoryEmptyState(
                 textAlign = TextAlign.Center
             )
             Text(
-                text = "Complete a Bowling or Tennis & Badminton match to track your wins, averages, strikes, and full frame scorecards here.",
+                text = "Complete a Bowling, Tennis & Badminton, or Soccer Shootout match to track your wins, stats, and full scorecards here.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -1107,6 +1318,14 @@ private fun PlayHistoryEmptyState(
                 contentColor = ArcadeNavy,
                 onClick = onPlayCourt,
                 testTagName = "history_empty_play_court"
+            )
+            ArcadeActionButton(
+                text = stringResource(R.string.cta_play_soccer),
+                icon = Icons.Filled.SportsSoccer,
+                containerColor = ArcadeAqua,
+                rimColor = Color(0xFF0088B8),
+                onClick = onPlaySoccer,
+                testTagName = "history_empty_play_soccer"
             )
         }
     }

@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Redeem
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SportsScore
+import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.SportsTennis
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storefront
@@ -96,6 +97,7 @@ fun HomeScreen(
     cloudAccount: CloudAccountState = CloudAccountState(),
     onPlayMatch: () -> Unit,
     onPlayCourt: () -> Unit = {},
+    onPlaySoccer: () -> Unit = {},
     onOpenProShop: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenHallOfFame: () -> Unit,
@@ -191,6 +193,15 @@ fun HomeScreen(
                             modifier = Modifier.weight(1f)
                         )
                     }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    ArcadeActionButton(
+                        text = stringResource(R.string.cta_play_soccer),
+                        icon = Icons.Filled.SportsSoccer,
+                        containerColor = ArcadeAqua,
+                        rimColor = ArcadeAquaDark,
+                        onClick = onPlaySoccer,
+                        testTagName = "home_play_soccer_button"
+                    )
                     Spacer(modifier = Modifier.height(12.dp))
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -220,8 +231,8 @@ fun HomeScreen(
                     ArcadeActionButton(
                         text = stringResource(R.string.cta_play_history),
                         icon = Icons.Filled.History,
-                        containerColor = ArcadeAqua,
-                        rimColor = ArcadeAquaDark,
+                        containerColor = ArcadeNavy,
+                        rimColor = Color(0xFF0B1426),
                         onClick = onOpenPlayHistory,
                         testTagName = "home_play_history_button"
                     )
@@ -275,6 +286,15 @@ fun HomeScreen(
                     contentColor = ArcadeNavy,
                     onClick = onPlayCourt,
                     testTagName = "home_play_court_button"
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                ArcadeActionButton(
+                    text = stringResource(R.string.cta_play_soccer),
+                    icon = Icons.Filled.SportsSoccer,
+                    containerColor = ArcadeAqua,
+                    rimColor = ArcadeAquaDark,
+                    onClick = onPlaySoccer,
+                    testTagName = "home_play_soccer_button"
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(
