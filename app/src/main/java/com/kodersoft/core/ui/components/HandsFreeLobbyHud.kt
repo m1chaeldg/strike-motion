@@ -1,4 +1,4 @@
-package com.kodersoft.ui.components
+﻿package com.kodersoft.core.ui.components.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -41,17 +41,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.kodersoft.model.CameraLensOption
-import com.kodersoft.model.Handedness
-import com.kodersoft.model.PoseSnapshot
-import com.kodersoft.model.TrackingPhase
-import com.kodersoft.motion.PoseCameraView
-import com.kodersoft.tv.TvLobbyUiState
-import com.kodersoft.ui.theme.ArcadeAqua
-import com.kodersoft.ui.theme.ArcadeCoral
-import com.kodersoft.ui.theme.ArcadeGold
-import com.kodersoft.ui.theme.ArcadeMint
-import com.kodersoft.ui.theme.ArcadeNavy
+import com.kodersoft.core.model.CameraLensOption
+import com.kodersoft.core.model.Handedness
+import com.kodersoft.core.model.PoseSnapshot
+import com.kodersoft.core.model.TrackingPhase
+import com.kodersoft.core.motion.PoseCameraView
+import com.kodersoft.core.tv.TvLobbyUiState
+import com.kodersoft.core.ui.theme.ArcadeAqua
+import com.kodersoft.core.ui.theme.ArcadeCoral
+import com.kodersoft.core.ui.theme.ArcadeGold
+import com.kodersoft.core.ui.theme.ArcadeMint
+import com.kodersoft.core.ui.theme.ArcadeNavy
 
 @Composable
 fun HandsFreeLobbyHud(
@@ -236,7 +236,7 @@ fun HandsFreeLobbyHud(
                     } else {
                         Text(
                             text = if (lobbyState.isFramed) {
-                                "Left/Right hand: switch game • Both hands: open lobby"
+                                "Left/Right hand: switch game â€¢ Both hands: open lobby"
                             } else {
                                 "Step into camera view to control without touching"
                             },
@@ -271,7 +271,7 @@ fun HandsFreeLobbyHud(
                     }
                 } else {
                     Text(
-                        text = if (lobbyState.isFramed) "Camera locked • Tap to expand" else "Step into camera view",
+                        text = if (lobbyState.isFramed) "Camera locked â€¢ Tap to expand" else "Step into camera view",
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White.copy(alpha = 0.75f),
                         maxLines = 1

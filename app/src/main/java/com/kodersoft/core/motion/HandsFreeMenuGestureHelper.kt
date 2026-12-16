@@ -1,7 +1,7 @@
-package com.kodersoft.motion
+﻿package com.kodersoft.core.motion
 
-import com.kodersoft.model.JointPoint
-import com.kodersoft.model.PoseSnapshot
+import com.kodersoft.core.model.JointPoint
+import com.kodersoft.core.model.PoseSnapshot
 import kotlin.math.abs
 
 data class PostGameGestureState(
