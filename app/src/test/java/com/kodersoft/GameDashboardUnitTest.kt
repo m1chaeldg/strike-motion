@@ -1,12 +1,12 @@
 package com.kodersoft
 
-import com.kodersoft.games.DashboardSortMode
-import com.kodersoft.games.GameCatalog
-import com.kodersoft.games.GameId
-import com.kodersoft.games.GameUsageRecord
-import com.kodersoft.model.JointPoint
-import com.kodersoft.model.PoseSnapshot
-import com.kodersoft.motion.DashboardMotionProcessor
+import com.kodersoft.games.registry.DashboardSortMode
+import com.kodersoft.games.registry.GameCatalog
+import com.kodersoft.games.registry.GameId
+import com.kodersoft.games.registry.GameUsageRecord
+import com.kodersoft.core.model.JointPoint
+import com.kodersoft.core.model.PoseSnapshot
+import com.kodersoft.core.motion.DashboardMotionProcessor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -24,7 +24,7 @@ class GameDashboardUnitTest {
         )
 
         val sorted = GameCatalog.buildSortedItems(usage, DashboardSortMode.MOST_PLAYED)
-        assertEquals(listOf(GameId.COURT, GameId.SOCCER, GameId.BOWLING, GameId.BALLOON), sorted.map { it.entry.id })
+        assertEquals(listOf(GameId.COURT, GameId.SOCCER, GameId.BOWLING, GameId.BALLOON, GameId.JUGLR), sorted.map { it.entry.id })
         assertTrue(sorted.first().isMostPlayed)
         assertFalse(sorted[1].isMostPlayed)
     }
@@ -47,7 +47,7 @@ class GameDashboardUnitTest {
     fun `alphabetical sorting orders titles A to Z`() {
         val sorted = GameCatalog.buildSortedItems(emptyMap(), DashboardSortMode.ALPHABETICAL)
         assertEquals(
-            listOf("Bowling Alley", "Pop the Balloon", "Soccer Shootout", "Tennis & Badminton"),
+            listOf("Bowling Alley", "Juglr", "Pop the Balloon", "Soccer Shootout", "Tennis & Badminton"),
             sorted.map { it.entry.title }
         )
     }
