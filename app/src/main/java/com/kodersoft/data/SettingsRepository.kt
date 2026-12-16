@@ -10,6 +10,11 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.kodersoft.games.DashboardBackgroundTheme
+import com.kodersoft.games.DashboardLayoutMode
+import com.kodersoft.games.DashboardPreferences
+import com.kodersoft.games.DashboardSortMode
+import com.kodersoft.games.GameId
 import com.kodersoft.model.AppSettings
 import com.kodersoft.model.BodyCalibration
 import com.kodersoft.model.BowlerLoadout
@@ -77,6 +82,14 @@ class SettingsRepository(private val context: Context) {
         val LOADOUT_TITLE = stringPreferencesKey("loadout_title")
         val LOADOUT_SKIN_TONE = intPreferencesKey("loadout_skin_tone")
         val LOADOUT_HAIR_COLOR = intPreferencesKey("loadout_hair_color")
+
+        val DASHBOARD_LAYOUT_MODE = stringPreferencesKey("dashboard_layout_mode")
+        val DASHBOARD_SORT_MODE = stringPreferencesKey("dashboard_sort_mode")
+        val DASHBOARD_BG_THEME = stringPreferencesKey("dashboard_bg_theme")
+        val DASHBOARD_MOTION_NAV = booleanPreferencesKey("dashboard_motion_nav")
+
+        fun gameLaunchCountKey(id: GameId) = intPreferencesKey("game_launch_count_${id.storageKey}")
+        fun gameLastLaunchKey(id: GameId) = longPreferencesKey("game_last_launch_${id.storageKey}")
     }
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
@@ -153,6 +166,29 @@ class SettingsRepository(private val context: Context) {
             titleId = prefs[Keys.LOADOUT_TITLE] ?: "title_rookie",
             skinToneIndex = (prefs[Keys.LOADOUT_SKIN_TONE] ?: 1).coerceIn(0, 4),
             hairColorIndex = (prefs[Keys.LOADOUT_HAIR_COLOR] ?: 0).coerceIn(0, 5)
+        )
+    }
+
+    val dashboardPreferencesFlow: Flow<DashboardPreferences> = context.settingsDataStore.data.map { prefs ->
+        val counts = GameId.entries.associateWith { id ->
+            (prefs[Keys.gameLaunchCountKey(id)] ?: 0).coerceAtLeast(0)
+        }
+        val lastMs = GameId.entries.associateWith { id ->
+            (prefs[Keys.gameLastLaunchKey(id)] ?: 0L).coerceAtLeast(0L)
+        }
+        DashboardPreferences(
+            layoutMode = prefs[Keys.DASHBOARD_LAYOUT_MODE]?.let { name ->
+                DashboardLayoutMode.entries.firstOrNull { it.name == name }
+            } ?: DashboardLayoutMode.TILE,
+            sortMode = prefs[Keys.DASHBOARD_SORT_MODE]?.let { name ->
+                DashboardSortMode.entries.firstOrNull { it.name == name }
+            } ?: DashboardSortMode.MOST_PLAYED,
+            backgroundTheme = prefs[Keys.DASHBOARD_BG_THEME]?.let { name ->
+                DashboardBackgroundTheme.entries.firstOrNull { it.name == name }
+            } ?: DashboardBackgroundTheme.ARCADE_LOUNGE,
+            motionNavEnabled = prefs[Keys.DASHBOARD_MOTION_NAV] ?: false,
+            launchCounts = counts,
+            lastLaunchMs = lastMs
         )
     }
 
@@ -300,5 +336,30 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun clearCalibration() {
         saveCalibration(BodyCalibration())
+    }
+
+    suspend fun setDashboardLayoutMode(mode: DashboardLayoutMode) {
+        context.settingsDataStore.edit { it[Keys.DASHBOARD_LAYOUT_MODE] = mode.name }
+    }
+
+    suspend fun setDashboardSortMode(mode: DashboardSortMode) {
+        context.settingsDataStore.edit { it[Keys.DASHBOARD_SORT_MODE] = mode.name }
+    }
+
+    suspend fun setDashboardBackgroundTheme(theme: DashboardBackgroundTheme) {
+        context.settingsDataStore.edit { it[Keys.DASHBOARD_BG_THEME] = theme.name }
+    }
+
+    suspend fun setDashboardMotionNavEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { it[Keys.DASHBOARD_MOTION_NAV] = enabled }
+    }
+
+    suspend fun recordGameLaunch(gameId: GameId, timestampMs: Long = System.currentTimeMillis()) {
+        context.settingsDataStore.edit { prefs ->
+            val countKey = Keys.gameLaunchCountKey(gameId)
+            val tsKey = Keys.gameLastLaunchKey(gameId)
+            prefs[countKey] = (prefs[countKey] ?: 0) + 1
+            prefs[tsKey] = timestampMs
+        }
     }
 }

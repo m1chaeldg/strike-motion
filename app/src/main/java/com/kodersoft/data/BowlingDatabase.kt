@@ -287,6 +287,23 @@ data class SoccerMatchRecordEntity(
     val bestStreak: Int
 )
 
+@Entity(tableName = "balloon_matches")
+data class BalloonMatchRecordEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val timestampMs: Long = System.currentTimeMillis(),
+    val playModeLabel: String,
+    val difficultyName: String,
+    val player1Name: String,
+    val winnerName: String,
+    val playerWon: Boolean,
+    val scoreSummary: String,
+    val topScore: Int,
+    val balloonsPopped: Int,
+    val goldenPopped: Int,
+    val rainbowPopped: Int,
+    val bestCombo: Int
+)
+
 data class CareerStatsSummary(
     val highScore: Int = 0,
     val totalMatches: Int = 0,
@@ -352,6 +369,12 @@ interface BowlingDao {
     @Query("SELECT * FROM soccer_matches ORDER BY timestampMs DESC LIMIT 100")
     fun observeSoccerMatches(): Flow<List<SoccerMatchRecordEntity>>
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertBalloonMatch(match: BalloonMatchRecordEntity): Long
+
+    @Query("SELECT * FROM balloon_matches ORDER BY timestampMs DESC LIMIT 100")
+    fun observeBalloonMatches(): Flow<List<BalloonMatchRecordEntity>>
+
     @Query("DELETE FROM match_records WHERE timestampMs < :cutoffMs")
     suspend fun deleteBowlingMatchesOlderThan(cutoffMs: Long)
 
@@ -360,6 +383,9 @@ interface BowlingDao {
 
     @Query("DELETE FROM soccer_matches WHERE timestampMs < :cutoffMs")
     suspend fun deleteSoccerMatchesOlderThan(cutoffMs: Long)
+
+    @Query("DELETE FROM balloon_matches WHERE timestampMs < :cutoffMs")
+    suspend fun deleteBalloonMatchesOlderThan(cutoffMs: Long)
 
     @Query("DELETE FROM player_scores WHERE timestampMs < :cutoffMs OR matchId NOT IN (SELECT id FROM match_records)")
     suspend fun deleteOrphanedOrExpiredPlayerScores(cutoffMs: Long)
@@ -373,6 +399,9 @@ interface BowlingDao {
     @Query("SELECT id, timestampMs FROM soccer_matches ORDER BY timestampMs DESC, id DESC")
     suspend fun getAllSoccerMatchHeaders(): List<MatchRetentionHeader>
 
+    @Query("SELECT id, timestampMs FROM balloon_matches ORDER BY timestampMs DESC, id DESC")
+    suspend fun getAllBalloonMatchHeaders(): List<MatchRetentionHeader>
+
     @Query("DELETE FROM match_records WHERE id IN (:ids)")
     suspend fun deleteBowlingMatchesByIds(ids: List<Long>)
 
@@ -382,16 +411,21 @@ interface BowlingDao {
     @Query("DELETE FROM soccer_matches WHERE id IN (:ids)")
     suspend fun deleteSoccerMatchesByIds(ids: List<Long>)
 
+    @Query("DELETE FROM balloon_matches WHERE id IN (:ids)")
+    suspend fun deleteBalloonMatchesByIds(ids: List<Long>)
+
     @Transaction
     suspend fun pruneOldMatches(cutoffMs: Long, maxRetained: Int) {
         deleteBowlingMatchesOlderThan(cutoffMs)
         deleteCourtMatchesOlderThan(cutoffMs)
         deleteSoccerMatchesOlderThan(cutoffMs)
+        deleteBalloonMatchesOlderThan(cutoffMs)
 
         val combined = (
             getAllBowlingMatchHeaders().map { Triple(it.id, it.timestampMs, 0) } +
                 getAllCourtMatchHeaders().map { Triple(it.id, it.timestampMs, 1) } +
-                getAllSoccerMatchHeaders().map { Triple(it.id, it.timestampMs, 2) }
+                getAllSoccerMatchHeaders().map { Triple(it.id, it.timestampMs, 2) } +
+                getAllBalloonMatchHeaders().map { Triple(it.id, it.timestampMs, 3) }
             ).sortedWith(
                 compareByDescending<Triple<Long, Long, Int>> { it.second }
                     .thenByDescending { it.first }
@@ -402,6 +436,7 @@ interface BowlingDao {
             val bowlingIdsToDelete = overflow.filter { it.third == 0 }.map { it.first }
             val courtIdsToDelete = overflow.filter { it.third == 1 }.map { it.first }
             val soccerIdsToDelete = overflow.filter { it.third == 2 }.map { it.first }
+            val balloonIdsToDelete = overflow.filter { it.third == 3 }.map { it.first }
             bowlingIdsToDelete.chunked(200).forEach { chunk ->
                 deleteBowlingMatchesByIds(chunk)
             }
@@ -410,6 +445,9 @@ interface BowlingDao {
             }
             soccerIdsToDelete.chunked(200).forEach { chunk ->
                 deleteSoccerMatchesByIds(chunk)
+            }
+            balloonIdsToDelete.chunked(200).forEach { chunk ->
+                deleteBalloonMatchesByIds(chunk)
             }
         }
 
@@ -421,6 +459,9 @@ interface BowlingDao {
 
     @Query("DELETE FROM soccer_matches")
     suspend fun clearSoccerMatches()
+
+    @Query("DELETE FROM balloon_matches")
+    suspend fun clearBalloonMatches()
 
     @Query("DELETE FROM player_scores")
     suspend fun clearScores()
@@ -500,9 +541,10 @@ interface BowlingDao {
         GiftBoardUnlockEntity::class,
         BowlerProfileEntity::class,
         CourtMatchRecordEntity::class,
-        SoccerMatchRecordEntity::class
+        SoccerMatchRecordEntity::class,
+        BalloonMatchRecordEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class BowlingDatabase : RoomDatabase() {
@@ -687,6 +729,30 @@ abstract class BowlingDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `balloon_matches` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `timestampMs` INTEGER NOT NULL,
+                        `playModeLabel` TEXT NOT NULL,
+                        `difficultyName` TEXT NOT NULL,
+                        `player1Name` TEXT NOT NULL,
+                        `winnerName` TEXT NOT NULL,
+                        `playerWon` INTEGER NOT NULL,
+                        `scoreSummary` TEXT NOT NULL,
+                        `topScore` INTEGER NOT NULL,
+                        `balloonsPopped` INTEGER NOT NULL,
+                        `goldenPopped` INTEGER NOT NULL,
+                        `rainbowPopped` INTEGER NOT NULL,
+                        `bestCombo` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): BowlingDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -694,7 +760,15 @@ abstract class BowlingDatabase : RoomDatabase() {
                     BowlingDatabase::class.java,
                     "strike_motion_db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                    .addMigrations(
+                        MIGRATION_1_2,
+                        MIGRATION_2_3,
+                        MIGRATION_3_4,
+                        MIGRATION_4_5,
+                        MIGRATION_5_6,
+                        MIGRATION_6_7,
+                        MIGRATION_7_8
+                    )
                     .build()
                     .also { INSTANCE = it }
             }
@@ -709,6 +783,7 @@ class ScoreRepository(private val dao: BowlingDao) {
     val recentMatches: Flow<List<MatchRecordEntity>> = dao.getRecentMatches()
     val courtMatches: Flow<List<CourtMatchRecordEntity>> = dao.observeCourtMatches()
     val soccerMatches: Flow<List<SoccerMatchRecordEntity>> = dao.observeSoccerMatches()
+    val balloonMatches: Flow<List<BalloonMatchRecordEntity>> = dao.observeBalloonMatches()
     val bestScore: Flow<Int> = dao.getBestScore()
     val totalMatches: Flow<Int> = dao.getTotalMatches()
     val totalStrikes: Flow<Int> = dao.getTotalStrikes()
@@ -1150,10 +1225,45 @@ class ScoreRepository(private val dao: BowlingDao) {
         return insertedId
     }
 
+    suspend fun saveCompletedBalloonMatch(
+        playModeLabel: String,
+        difficultyName: String,
+        player1Name: String,
+        winnerName: String,
+        playerWon: Boolean,
+        scoreSummary: String,
+        topScore: Int,
+        balloonsPopped: Int,
+        goldenPopped: Int,
+        rainbowPopped: Int,
+        bestCombo: Int
+    ): Long {
+        val now = System.currentTimeMillis()
+        val insertedId = dao.insertBalloonMatch(
+            BalloonMatchRecordEntity(
+                timestampMs = now,
+                playModeLabel = playModeLabel,
+                difficultyName = difficultyName,
+                player1Name = player1Name,
+                winnerName = winnerName,
+                playerWon = playerWon,
+                scoreSummary = scoreSummary,
+                topScore = topScore,
+                balloonsPopped = balloonsPopped,
+                goldenPopped = goldenPopped,
+                rainbowPopped = rainbowPopped,
+                bestCombo = bestCombo
+            )
+        )
+        pruneOldMatches(now)
+        return insertedId
+    }
+
     suspend fun clearAllHistory() {
         dao.clearScores()
         dao.clearMatches()
         dao.clearCourtMatches()
         dao.clearSoccerMatches()
+        dao.clearBalloonMatches()
     }
 }

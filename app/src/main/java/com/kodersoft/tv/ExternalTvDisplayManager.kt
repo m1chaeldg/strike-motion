@@ -7,9 +7,12 @@ import android.os.Looper
 import android.view.Display
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.graphics.ImageBitmap
 import com.kodersoft.data.BowlerProfileEntity
 import com.kodersoft.data.CareerStatsSummary
+import com.kodersoft.games.DashboardTvState
 import com.kodersoft.model.AppSettings
+import com.kodersoft.model.BalloonUiState
 import com.kodersoft.model.BowlerLoadout
 import com.kodersoft.model.BowlingUiState
 import com.kodersoft.model.CourtUiState
@@ -37,7 +40,11 @@ class ExternalTvDisplayManager(
     private val isInCourtArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
     private val soccerStateFlow: StateFlow<SoccerUiState> = MutableStateFlow(SoccerUiState()),
     private val isInSoccerArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
-    private val kickerLoadoutFlow: StateFlow<BowlerLoadout> = MutableStateFlow(BowlerLoadout())
+    private val kickerLoadoutFlow: StateFlow<BowlerLoadout> = MutableStateFlow(BowlerLoadout()),
+    private val balloonStateFlow: StateFlow<BalloonUiState> = MutableStateFlow(BalloonUiState()),
+    private val isInBalloonArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
+    private val balloonLiveArFrameFlow: StateFlow<ImageBitmap?> = MutableStateFlow(null),
+    private val dashboardTvStateFlow: StateFlow<DashboardTvState> = MutableStateFlow(DashboardTvState())
 ) {
     private val displayManager =
         activity.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
@@ -131,7 +138,11 @@ class ExternalTvDisplayManager(
                 isInCourtArenaFlow = isInCourtArenaFlow,
                 soccerStateFlow = soccerStateFlow,
                 isInSoccerArenaFlow = isInSoccerArenaFlow,
-                kickerLoadoutFlow = kickerLoadoutFlow
+                kickerLoadoutFlow = kickerLoadoutFlow,
+                balloonStateFlow = balloonStateFlow,
+                isInBalloonArenaFlow = isInBalloonArenaFlow,
+                balloonLiveArFrameFlow = balloonLiveArFrameFlow,
+                dashboardTvStateFlow = dashboardTvStateFlow
             )
             pres.show()
             presentation = pres

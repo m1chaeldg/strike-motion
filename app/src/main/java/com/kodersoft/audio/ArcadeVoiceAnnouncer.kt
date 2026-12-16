@@ -148,6 +148,28 @@ class ArcadeVoiceAnnouncer(
         speak(summaryLine)
     }
 
+    fun announceBalloonCombo(combo: Int) {
+        val line = when {
+            combo >= 15 -> "Unbelievable! $combo balloon streak!"
+            combo >= 10 -> "Super popper! $combo in a row!"
+            combo >= 5 -> "Awesome combo! Keep popping!"
+            else -> return
+        }
+        speak(line)
+    }
+
+    fun announceBalloonFever() {
+        speak("Rainbow fever! Pop everything!")
+    }
+
+    fun announceBalloonNextPlayer(playerName: String) {
+        speak("Up next, $playerName! Get ready to pop!")
+    }
+
+    fun announceBalloonWinner(summaryLine: String) {
+        speak(summaryLine)
+    }
+
     fun stop() {
         try {
             tts?.stop()

@@ -24,8 +24,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
@@ -67,6 +69,9 @@ fun PoseCameraView(
     p2TrackingPhase: TrackingPhase = TrackingPhase.NO_POSE,
     p2PoseSnapshot: PoseSnapshot? = null,
     onDualPoseDetected: ((p1Pose: PoseSnapshot?, p2Pose: PoseSnapshot?) -> Unit)? = null,
+    showSkeletonOverlay: Boolean = true,
+    emitLiveFrames: Boolean = false,
+    onLiveFrame: ((ImageBitmap?) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -76,6 +81,9 @@ fun PoseCameraView(
     val latestOnError by rememberUpdatedState(onCameraError)
     val latestMirror by rememberUpdatedState(mirrorTracking)
     val latestDualSplit by rememberUpdatedState(dualPlayerSplitTracking)
+    val latestEmitLiveFrames by rememberUpdatedState(emitLiveFrames)
+    val latestOnLiveFrame by rememberUpdatedState(onLiveFrame)
+    val lastLiveFrameMsRef = remember { java.util.concurrent.atomic.AtomicLong(0L) }
 
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
     val poseDetector = remember {
@@ -125,20 +133,34 @@ fun PoseCameraView(
                     .also { analysis ->
                         analysis.setAnalyzer(analysisExecutor) { imageProxy ->
                             val dualCb = latestOnDualPose
+                            val shouldEmitFrame = latestEmitLiveFrames && latestOnLiveFrame != null &&
+                                run {
+                                    val nowMs = System.currentTimeMillis()
+                                    val prev = lastLiveFrameMsRef.get()
+                                    if (nowMs - prev >= 42L) {
+                                        lastLiveFrameMsRef.set(nowMs)
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                }
+                            val frameCb = if (shouldEmitFrame) latestOnLiveFrame else null
                             if (latestDualSplit && dualCb != null) {
                                 analyzeDualZoneFrame(
                                     imageProxy = imageProxy,
                                     p1Detector = poseDetector,
                                     p2Detector = secondaryPoseDetector,
                                     mirrorX = latestMirror,
-                                    onDualPose = dualCb
+                                    onDualPose = dualCb,
+                                    onLiveFrame = frameCb
                                 )
                             } else {
                                 analyzeFrame(
                                     imageProxy = imageProxy,
                                     poseDetector = poseDetector,
                                     mirrorX = latestMirror,
-                                    onPose = latestOnPose
+                                    onPose = latestOnPose,
+                                    onLiveFrame = frameCb
                                 )
                             }
                         }
@@ -181,19 +203,21 @@ fun PoseCameraView(
             modifier = Modifier.fillMaxSize()
         )
 
-        ArSkeletonOverlay(
-            pose = poseSnapshot,
-            activeHandedness = activeHandedness,
-            phase = trackingPhase,
-            isLungeActive = isLungeActive,
-            highlightLegsForKick = highlightLegsForKick,
-            kickFootHint = kickFootHint,
-            dualPlayerSplitTracking = dualPlayerSplitTracking,
-            p2Pose = p2PoseSnapshot,
-            p2Handedness = p2Handedness,
-            p2Phase = p2TrackingPhase,
-            modifier = Modifier.fillMaxSize()
-        )
+        if (showSkeletonOverlay) {
+            ArSkeletonOverlay(
+                pose = poseSnapshot,
+                activeHandedness = activeHandedness,
+                phase = trackingPhase,
+                isLungeActive = isLungeActive,
+                highlightLegsForKick = highlightLegsForKick,
+                kickFootHint = kickFootHint,
+                dualPlayerSplitTracking = dualPlayerSplitTracking,
+                p2Pose = p2PoseSnapshot,
+                p2Handedness = p2Handedness,
+                p2Phase = p2TrackingPhase,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
     }
 }
 
@@ -228,7 +252,8 @@ private fun analyzeFrame(
     imageProxy: ImageProxy,
     poseDetector: com.google.mlkit.vision.pose.PoseDetector,
     mirrorX: Boolean,
-    onPose: (PoseSnapshot?) -> Unit
+    onPose: (PoseSnapshot?) -> Unit,
+    onLiveFrame: ((ImageBitmap?) -> Unit)? = null
 ) {
     val mediaImage = imageProxy.image
     if (mediaImage == null) {
@@ -236,6 +261,20 @@ private fun analyzeFrame(
         return
     }
     val rotationDegrees = imageProxy.imageInfo.rotationDegrees
+
+    if (onLiveFrame != null) {
+        runCatching {
+            val rawBmp = imageProxy.toBitmap()
+            val frameBmp = buildUprightPreviewBitmap(
+                source = rawBmp,
+                rotationDegrees = rotationDegrees,
+                mirrorX = mirrorX
+            )
+            if (frameBmp !== rawBmp) rawBmp.recycle()
+            onLiveFrame(frameBmp.asImageBitmap())
+        }
+    }
+
     val inputImage = InputImage.fromMediaImage(mediaImage, rotationDegrees)
 
     val effectiveWidth = if (rotationDegrees == 90 || rotationDegrees == 270) {
@@ -266,7 +305,8 @@ private fun analyzeDualZoneFrame(
     p1Detector: PoseDetector,
     p2Detector: PoseDetector,
     mirrorX: Boolean,
-    onDualPose: (PoseSnapshot?, PoseSnapshot?) -> Unit
+    onDualPose: (PoseSnapshot?, PoseSnapshot?) -> Unit,
+    onLiveFrame: ((ImageBitmap?) -> Unit)? = null
 ) {
     val rawBitmap = try {
         imageProxy.toBitmap()
@@ -287,6 +327,17 @@ private fun analyzeDualZoneFrame(
         }
     } else {
         rawBitmap
+    }
+
+    if (onLiveFrame != null) {
+        runCatching {
+            val previewBmp = buildUprightPreviewBitmap(
+                source = uprightBitmap,
+                rotationDegrees = 0,
+                mirrorX = mirrorX
+            )
+            onLiveFrame(previewBmp.asImageBitmap())
+        }
     }
 
     val fullW = uprightBitmap.width
@@ -342,6 +393,25 @@ private fun analyzeDualZoneFrame(
                 imageProxy.close()
             }
         }
+}
+
+private fun buildUprightPreviewBitmap(
+    source: Bitmap,
+    rotationDegrees: Int,
+    mirrorX: Boolean
+): Bitmap {
+    val maxDim = 560f
+    val w = source.width.coerceAtLeast(1)
+    val h = source.height.coerceAtLeast(1)
+    val rotSwapped = rotationDegrees == 90 || rotationDegrees == 270
+    val effW = if (rotSwapped) h else w
+    val effH = if (rotSwapped) w else h
+    val scale = (maxDim / maxOf(effW, effH).toFloat()).coerceAtMost(1f)
+    val matrix = Matrix().apply {
+        if (rotationDegrees != 0) postRotate(rotationDegrees.toFloat())
+        postScale(if (mirrorX) -scale else scale, scale)
+    }
+    return Bitmap.createBitmap(source, 0, 0, w, h, matrix, true)
 }
 
 private fun Pose.toZoneSnapshot(

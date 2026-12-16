@@ -127,6 +127,33 @@ class ArcadeSoundEngine {
         generatePostClang()
     }
 
+    fun playBalloonPop(comboLevel: Int = 1) {
+        val noteIndex = (comboLevel - 1).coerceIn(0, 7)
+        playCached("balloon_pop_$noteIndex") {
+            generateBalloonPop(noteIndex)
+        }
+    }
+
+    fun playBalloonGoldenPop() = playCached("balloon_golden") {
+        generateChime(floatArrayOf(783.99f, 1046.5f, 1318.51f, 1567.98f), noteMs = 68)
+    }
+
+    fun playBalloonRainbowBurst() = playCached("balloon_rainbow") {
+        generateChime(floatArrayOf(523.25f, 659.25f, 783.99f, 987.77f, 1174.66f, 1567.98f), noteMs = 55)
+    }
+
+    fun playBalloonFreeze() = playCached("balloon_freeze") {
+        generateSlide(startFreq = 1120f, endFreq = 1860f, durationMs = 180)
+    }
+
+    fun playBalloonOops() = playCached("balloon_oops") {
+        generateSlide(startFreq = 320f, endFreq = 135f, durationMs = 210)
+    }
+
+    fun playBalloonVictory() = playCached("balloon_victory") {
+        generateChime(floatArrayOf(523.25f, 659.25f, 783.99f, 1046.5f, 1318.51f, 1567.98f), noteMs = 92)
+    }
+
     fun release() {
         scope.cancel()
         pcmCache.clear()
@@ -304,6 +331,26 @@ class ArcadeSoundEngine {
                 sin(2.0 * PI * 1490f * t).toFloat() * 0.35f +
                 sin(2.0 * PI * 2410f * t).toFloat() * 0.20f
             out[i] = (metallic.coerceIn(-1f, 1f) * env * Short.MAX_VALUE).toInt().toShort()
+        }
+        return out
+    }
+
+    private fun generateBalloonPop(noteIndex: Int): ShortArray {
+        // Cheerful C-major pentatonic scale ascending with combo
+        val scale = floatArrayOf(523.25f, 587.33f, 659.25f, 783.99f, 880.0f, 1046.5f, 1174.66f, 1318.51f)
+        val noteFreq = scale[noteIndex.coerceIn(0, scale.lastIndex)]
+        val count = (sampleRate * 0.13f).toInt()
+        val out = ShortArray(count)
+        for (i in 0 until count) {
+            val t = i.toFloat() / sampleRate
+            val popSnap = (Random.nextFloat() * 2f - 1f) * exp(-t * 95f) * 0.68f
+            val rubberBlip = sin(2.0 * PI * (240f + 560f * exp(-t * 32f)) * t).toFloat() * exp(-t * 48f) * 0.45f
+            val musicalNote = (
+                sin(2.0 * PI * noteFreq * t).toFloat() * 0.65f +
+                    sin(2.0 * PI * noteFreq * 2.0 * t).toFloat() * 0.20f
+                ) * exp(-t * 16f) * 0.42f
+            val mixed = (popSnap + rubberBlip + musicalNote).coerceIn(-1f, 1f)
+            out[i] = (mixed * Short.MAX_VALUE).toInt().toShort()
         }
         return out
     }

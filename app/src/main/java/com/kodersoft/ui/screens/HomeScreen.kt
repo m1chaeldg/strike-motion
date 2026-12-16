@@ -1,7 +1,10 @@
 package com.kodersoft.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,78 +17,80 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Cameraswitch
-import androidx.compose.material.icons.filled.CardGiftcard
-import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.CloudSync
-import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.HelpOutline
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.MonetizationOn
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Redeem
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.SportsScore
-import androidx.compose.material.icons.filled.SportsSoccer
-import androidx.compose.material.icons.filled.SportsTennis
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material.icons.filled.Tv
-import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material.icons.outlined.Whatshot
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import com.kodersoft.R
+import androidx.core.content.ContextCompat
 import com.kodersoft.data.CareerStatsSummary
+import com.kodersoft.games.DashboardBackgroundTheme
+import com.kodersoft.games.DashboardLayoutMode
+import com.kodersoft.games.DashboardPreferences
+import com.kodersoft.games.DashboardSortMode
+import com.kodersoft.games.GameCatalog
+import com.kodersoft.games.GameDashboardItem
+import com.kodersoft.games.GameId
 import com.kodersoft.model.AppSettings
-import com.kodersoft.model.AvatarMood
 import com.kodersoft.model.BowlerLoadout
-import com.kodersoft.model.CameraLensOption
 import com.kodersoft.model.CloudAccountState
-import com.kodersoft.model.CloudSyncStatus
-import com.kodersoft.model.CosmeticCatalog
-import com.kodersoft.model.RewardCalculator
+import com.kodersoft.model.Handedness
+import com.kodersoft.model.PoseSnapshot
+import com.kodersoft.model.TrackingPhase
 import com.kodersoft.model.WalletUiState
-import com.kodersoft.ui.components.ArcadeActionButton
-import com.kodersoft.ui.components.StylizedBowlerAvatar
+import com.kodersoft.motion.DashboardCursorFrame
+import com.kodersoft.motion.DashboardMotionProcessor
+import com.kodersoft.motion.PoseCameraView
+import com.kodersoft.ui.components.DashboardAtmosphericBackground
+import com.kodersoft.ui.components.DashboardControlsRibbon
+import com.kodersoft.ui.components.DashboardProfileAndQuickActions
+import com.kodersoft.ui.components.DashboardTopBar
+import com.kodersoft.ui.components.GameGridTileCard
+import com.kodersoft.ui.components.GameListRowCard
+import com.kodersoft.ui.components.GameSpotlightTileCard
+import com.kodersoft.ui.components.MotionAirCursorOverlay
+import com.kodersoft.ui.components.MotionHitTarget
+import com.kodersoft.ui.components.registerMotionTarget
 import com.kodersoft.ui.theme.ArcadeAqua
-import com.kodersoft.ui.theme.ArcadeAquaDark
-import com.kodersoft.ui.theme.ArcadeBerry
-import com.kodersoft.ui.theme.ArcadeCoral
-import com.kodersoft.ui.theme.ArcadeCoralDark
 import com.kodersoft.ui.theme.ArcadeGold
-import com.kodersoft.ui.theme.ArcadeGoldDark
 import com.kodersoft.ui.theme.ArcadeMint
 import com.kodersoft.ui.theme.ArcadeNavy
+import kotlinx.coroutines.delay
 
 @Composable
 fun HomeScreen(
@@ -95,9 +100,26 @@ fun HomeScreen(
     wallet: WalletUiState = WalletUiState(),
     bowlerLoadout: BowlerLoadout = BowlerLoadout(),
     cloudAccount: CloudAccountState = CloudAccountState(),
+    dashboardPrefs: DashboardPreferences = DashboardPreferences(),
+    dashboardGames: List<GameDashboardItem> = GameCatalog.buildSortedItems(emptyMap(), DashboardSortMode.MOST_PLAYED),
+    isExternalTvActive: Boolean = false,
+    onLaunchGame: (GameId) -> Unit = {},
+    onSelectLayoutMode: (DashboardLayoutMode) -> Unit = {},
+    onSelectSortMode: (DashboardSortMode) -> Unit = {},
+    onSelectBackgroundTheme: (DashboardBackgroundTheme) -> Unit = {},
+    onToggleMotionNav: (Boolean) -> Unit = {},
+    onUpdateTvMotionState: (
+        hoveredGameId: GameId?,
+        dwellProgress: Float,
+        cursorX: Float,
+        cursorY: Float,
+        isHandTracked: Boolean,
+        motionHint: String
+    ) -> Unit = { _, _, _, _, _, _ -> },
     onPlayMatch: () -> Unit,
     onPlayCourt: () -> Unit = {},
     onPlaySoccer: () -> Unit = {},
+    onPlayBalloon: () -> Unit = {},
     onOpenProShop: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenHallOfFame: () -> Unit,
@@ -105,400 +127,465 @@ fun HomeScreen(
     onOpenTutorial: () -> Unit,
     onQuickFlipCamera: () -> Unit
 ) {
+    val context = LocalContext.current
+    var hasCameraPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
+    var pendingEnableAfterPermission by remember { mutableStateOf(false) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasCameraPermission = granted
+        if (granted && pendingEnableAfterPermission) {
+            onToggleMotionNav(true)
+        }
+        pendingEnableAfterPermission = false
+    }
+
+    val motionProcessor = remember { DashboardMotionProcessor() }
+    var latestPose by remember { mutableStateOf<PoseSnapshot?>(null) }
+    var cursorFrame by remember { mutableStateOf(DashboardCursorFrame()) }
+    val hitTargets = remember { mutableStateMapOf<String, MotionHitTarget>() }
+    var rootOrigin by remember { mutableStateOf(Offset.Zero) }
+    var rootSize by remember { mutableStateOf(IntSize.Zero) }
+
+    var hoveredTargetId by remember { mutableStateOf<String?>(null) }
+    var hoveredGameId by remember { mutableStateOf<GameId?>(null) }
+    var dwellProgress by remember { mutableFloatStateOf(0f) }
+    var dwellStartMs by remember { mutableLongStateOf(0L) }
+    var lastTriggerMs by remember { mutableLongStateOf(0L) }
+    var lastOverheadQuickLaunchMs by remember { mutableLongStateOf(0L) }
+
+    val scrollState = rememberScrollState()
+    val latestGames by rememberUpdatedState(dashboardGames)
+
+    val launchById: (GameId) -> Unit = { id ->
+        onLaunchGame(id)
+        when (id) {
+            GameId.BOWLING -> onPlayMatch()
+            GameId.COURT -> onPlayCourt()
+            GameId.SOCCER -> onPlaySoccer()
+            GameId.BALLOON -> onPlayBalloon()
+        }
+    }
+
+    val requestMotionNavToggle: () -> Unit = {
+        if (dashboardPrefs.motionNavEnabled) {
+            onToggleMotionNav(false)
+        } else if (hasCameraPermission) {
+            onToggleMotionNav(true)
+        } else {
+            pendingEnableAfterPermission = true
+            permissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    val cycleBackgroundTheme: () -> Unit = {
+        val themes = DashboardBackgroundTheme.entries
+        val next = themes[(themes.indexOf(dashboardPrefs.backgroundTheme) + 1) % themes.size]
+        if (next == DashboardBackgroundTheme.LIVE_CAMERA && !hasCameraPermission) {
+            pendingEnableAfterPermission = true
+            permissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+        onSelectBackgroundTheme(next)
+    }
+
+    val isCameraActive = (dashboardPrefs.motionNavEnabled || dashboardPrefs.backgroundTheme == DashboardBackgroundTheme.LIVE_CAMERA) && hasCameraPermission
+
+    DisposableEffect(isCameraActive) {
+        if (!isCameraActive) {
+            motionProcessor.reset()
+            latestPose = null
+            cursorFrame = DashboardCursorFrame()
+            hoveredTargetId = null
+            hoveredGameId = null
+            dwellProgress = 0f
+        }
+        onDispose {
+            motionProcessor.reset()
+        }
+    }
+
+    // Motion cursor hit-testing, dwell selection, overhead quick-launch, and edge auto-scroll
+    LaunchedEffect(isCameraActive) {
+        if (!isCameraActive) return@LaunchedEffect
+        while (true) {
+            val now = System.currentTimeMillis()
+            val frame = cursorFrame
+            if (!frame.isHandTracked || rootSize.width <= 0 || rootSize.height <= 0) {
+                hoveredTargetId = null
+                hoveredGameId = null
+                dwellProgress = 0f
+                dwellStartMs = 0L
+                onUpdateTvMotionState(null, 0f, 0.5f, 0.5f, false, frame.hint)
+            } else {
+                // Edge auto-scroll for tall phone dashboards
+                if (frame.cursorY < 0.13f && scrollState.value > 0) {
+                    scrollState.scrollTo((scrollState.value - 14).coerceAtLeast(0))
+                } else if (frame.cursorY > 0.87f && scrollState.value < scrollState.maxValue) {
+                    scrollState.scrollTo((scrollState.value + 14).coerceAtMost(scrollState.maxValue))
+                }
+
+                // Both-hands overhead quick-start for #1 sorted game
+                if (frame.bothHandsOverheadProgress >= 1f && now - lastOverheadQuickLaunchMs > 1500L) {
+                    lastOverheadQuickLaunchMs = now
+                    latestGames.firstOrNull()?.let { topGame ->
+                        launchById(topGame.entry.id)
+                    }
+                }
+
+                val px = rootOrigin.x + frame.cursorX * rootSize.width
+                val py = rootOrigin.y + frame.cursorY * rootSize.height
+                val matched = hitTargets.values.firstOrNull { target ->
+                    target.boundsInRoot.contains(Offset(px, py))
+                }
+
+                if (matched == null) {
+                    hoveredTargetId = null
+                    hoveredGameId = null
+                    dwellProgress = 0f
+                    dwellStartMs = 0L
+                } else {
+                    if (hoveredTargetId != matched.id) {
+                        hoveredTargetId = matched.id
+                        hoveredGameId = matched.gameId
+                        dwellStartMs = now
+                        dwellProgress = 0f
+                    } else if (now - lastTriggerMs > 950L) {
+                        val elapsed = (now - dwellStartMs).coerceAtLeast(0L)
+                        val progress = (elapsed / 1050f).coerceIn(0f, 1f)
+                        dwellProgress = progress
+                        if (progress >= 1f) {
+                            lastTriggerMs = now
+                            dwellStartMs = now
+                            dwellProgress = 0f
+                            matched.onTrigger()
+                        }
+                    }
+                }
+
+                onUpdateTvMotionState(
+                    hoveredGameId,
+                    dwellProgress,
+                    frame.cursorX,
+                    frame.cursorY,
+                    true,
+                    frame.hint
+                )
+            }
+            delay(40L)
+        }
+    }
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        MaterialTheme.colorScheme.background,
-                        MaterialTheme.colorScheme.surfaceVariant
-                    )
-                )
-            )
-            .statusBarsPadding()
-            .navigationBarsPadding()
+            .onGloballyPositioned { coords ->
+                rootOrigin = coords.boundsInRoot().topLeft
+                rootSize = coords.size
+            }
     ) {
         val isWideTv = maxWidth > maxHeight && maxWidth >= 600.dp
 
-        if (isWideTv) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(24.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 28.dp, vertical = 18.dp)
-            ) {
-                Column(
-                    verticalArrangement = Arrangement.SpaceBetween,
+        // Optional Live Camera Background Layer when LIVE_CAMERA is selected
+        if (isCameraActive && dashboardPrefs.backgroundTheme == DashboardBackgroundTheme.LIVE_CAMERA) {
+            PoseCameraView(
+                cameraLens = settings.cameraLens,
+                mirrorTracking = settings.mirrorTracking,
+                activeHandedness = settings.calibration.dominantHand,
+                trackingPhase = if (cursorFrame.isHandTracked) TrackingPhase.READY_POSE else TrackingPhase.AIMING,
+                poseSnapshot = latestPose,
+                onPoseDetected = { pose ->
+                    latestPose = pose
+                    cursorFrame = motionProcessor.process(pose, settings.swingSensitivity)
+                },
+                showSkeletonOverlay = false,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        // Atmospheric Background Layer
+        DashboardAtmosphericBackground(
+            theme = dashboardPrefs.backgroundTheme,
+            isMotionCameraActive = isCameraActive && dashboardPrefs.backgroundTheme == DashboardBackgroundTheme.LIVE_CAMERA
+        )
+
+        // Foreground Dashboard Content
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+        ) {
+            if (isWideTv) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
                     modifier = Modifier
-                        .weight(1.18f)
-                        .fillMaxHeight()
+                        .fillMaxSize()
+                        .padding(horizontal = 24.dp, vertical = 14.dp)
                 ) {
-                    HomeTopBar(
+                    // Left Column: Header + Bowler Profile + Motion/TV Tip
+                    Column(
+                        verticalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .weight(0.86f)
+                            .fillMaxHeight()
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            DashboardTopBar(
+                                settings = settings,
+                                totalStars = totalStars,
+                                motionNavEnabled = dashboardPrefs.motionNavEnabled,
+                                isExternalTvActive = isExternalTvActive,
+                                targets = hitTargets,
+                                hoveredTargetId = hoveredTargetId,
+                                onToggleMotionNav = requestMotionNavToggle,
+                                onOpenUnlocks = onOpenHallOfFame,
+                                onQuickFlipCamera = onQuickFlipCamera,
+                                onOpenTutorial = onOpenTutorial,
+                                onOpenSettings = onOpenSettings
+                            )
+                            DashboardProfileAndQuickActions(
+                                loadout = bowlerLoadout,
+                                wallet = wallet,
+                                careerStats = careerStats,
+                                cloudAccount = cloudAccount,
+                                targets = hitTargets,
+                                hoveredTargetId = hoveredTargetId,
+                                onOpenProShop = onOpenProShop,
+                                onOpenHallOfFame = onOpenHallOfFame,
+                                onOpenPlayHistory = onOpenPlayHistory
+                            )
+                        }
+
+                        TvMotionHubTipCard(
+                            settings = settings,
+                            motionNavEnabled = dashboardPrefs.motionNavEnabled,
+                            motionHint = cursorFrame.hint,
+                            onClick = requestMotionNavToggle
+                        )
+                    }
+
+                    // Right Column: Layout/Sort Ribbon + Scrollable Game Hub
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier
+                            .weight(1.22f)
+                            .fillMaxHeight()
+                    ) {
+                        DashboardControlsRibbon(
+                            prefs = dashboardPrefs,
+                            targets = hitTargets,
+                            hoveredTargetId = hoveredTargetId,
+                            onSelectLayoutMode = onSelectLayoutMode,
+                            onSelectSortMode = onSelectSortMode,
+                            onCycleBackgroundTheme = cycleBackgroundTheme
+                        )
+
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .verticalScroll(scrollState)
+                                .padding(bottom = if (isCameraActive) 86.dp else 8.dp)
+                        ) {
+                            DashboardGamesCollection(
+                                items = dashboardGames,
+                                layoutMode = dashboardPrefs.layoutMode,
+                                gridColumns = 2,
+                                hoveredGameId = hoveredGameId,
+                                dwellProgress = dwellProgress,
+                                targets = hitTargets,
+                                onLaunchGame = launchById
+                            )
+                        }
+                    }
+                }
+            } else {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(scrollState)
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                ) {
+                    DashboardTopBar(
                         settings = settings,
                         totalStars = totalStars,
+                        motionNavEnabled = dashboardPrefs.motionNavEnabled,
+                        isExternalTvActive = isExternalTvActive,
+                        targets = hitTargets,
+                        hoveredTargetId = hoveredTargetId,
+                        onToggleMotionNav = requestMotionNavToggle,
                         onOpenUnlocks = onOpenHallOfFame,
                         onQuickFlipCamera = onQuickFlipCamera,
                         onOpenTutorial = onOpenTutorial,
                         onOpenSettings = onOpenSettings
                     )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    HeroBannerCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    TvStandTipCard(settings = settings, onClick = onOpenSettings)
-                }
 
-                Column(
-                    verticalArrangement = Arrangement.Center,
-                    modifier = Modifier
-                        .weight(0.92f)
-                        .fillMaxHeight()
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    BowlerProfileRewardCard(
+                    DashboardControlsRibbon(
+                        prefs = dashboardPrefs,
+                        targets = hitTargets,
+                        hoveredTargetId = hoveredTargetId,
+                        onSelectLayoutMode = onSelectLayoutMode,
+                        onSelectSortMode = onSelectSortMode,
+                        onCycleBackgroundTheme = cycleBackgroundTheme
+                    )
+
+                    DashboardGamesCollection(
+                        items = dashboardGames,
+                        layoutMode = dashboardPrefs.layoutMode,
+                        gridColumns = 2,
+                        hoveredGameId = hoveredGameId,
+                        dwellProgress = dwellProgress,
+                        targets = hitTargets,
+                        onLaunchGame = launchById
+                    )
+
+                    DashboardProfileAndQuickActions(
                         loadout = bowlerLoadout,
                         wallet = wallet,
+                        careerStats = careerStats,
                         cloudAccount = cloudAccount,
-                        onClick = onOpenProShop
+                        targets = hitTargets,
+                        hoveredTargetId = hoveredTargetId,
+                        onOpenProShop = onOpenProShop,
+                        onOpenHallOfFame = onOpenHallOfFame,
+                        onOpenPlayHistory = onOpenPlayHistory
                     )
-                    Spacer(modifier = Modifier.height(14.dp))
-                    StatsRibbon(careerStats = careerStats, onClick = onOpenPlayHistory)
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        ArcadeActionButton(
-                            text = stringResource(R.string.cta_play_match),
-                            icon = Icons.Filled.PlayArrow,
-                            containerColor = ArcadeCoral,
-                            rimColor = ArcadeCoralDark,
-                            onClick = onPlayMatch,
-                            testTagName = "home_play_button",
-                            modifier = Modifier.weight(1f)
-                        )
-                        ArcadeActionButton(
-                            text = stringResource(R.string.cta_play_court),
-                            icon = Icons.Filled.SportsTennis,
-                            containerColor = ArcadeMint,
-                            rimColor = Color(0xFF0A8F5E),
-                            contentColor = ArcadeNavy,
-                            onClick = onPlayCourt,
-                            testTagName = "home_play_court_button",
-                            modifier = Modifier.weight(1f)
-                        )
+
+                    TvMotionHubTipCard(
+                        settings = settings,
+                        motionNavEnabled = dashboardPrefs.motionNavEnabled,
+                        motionHint = cursorFrame.hint,
+                        onClick = requestMotionNavToggle
+                    )
+
+                    if (isCameraActive) {
+                        Spacer(modifier = Modifier.height(112.dp))
+                    } else {
+                        Spacer(modifier = Modifier.height(10.dp))
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    ArcadeActionButton(
-                        text = stringResource(R.string.cta_play_soccer),
-                        icon = Icons.Filled.SportsSoccer,
-                        containerColor = ArcadeAqua,
-                        rimColor = ArcadeAquaDark,
-                        onClick = onPlaySoccer,
-                        testTagName = "home_play_soccer_button"
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        ArcadeActionButton(
-                            text = "Shop & Gifts",
-                            icon = if (wallet.giftTokens > 0) Icons.Filled.Redeem else Icons.Filled.Storefront,
-                            containerColor = ArcadeBerry,
-                            rimColor = Color(0xFF9C1F68),
-                            onClick = onOpenProShop,
-                            testTagName = "home_pro_shop_button",
-                            modifier = Modifier.weight(1f)
-                        )
-                        ArcadeActionButton(
-                            text = stringResource(R.string.cta_hall_of_fame),
-                            icon = Icons.Filled.EmojiEvents,
-                            containerColor = ArcadeGold,
-                            rimColor = ArcadeGoldDark,
-                            contentColor = ArcadeNavy,
-                            onClick = onOpenHallOfFame,
-                            testTagName = "home_hall_of_fame_button",
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    ArcadeActionButton(
-                        text = stringResource(R.string.cta_play_history),
-                        icon = Icons.Filled.History,
-                        containerColor = ArcadeNavy,
-                        rimColor = Color(0xFF0B1426),
-                        onClick = onOpenPlayHistory,
-                        testTagName = "home_play_history_button"
-                    )
                 }
             }
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 14.dp)
-            ) {
-                HomeTopBar(
+
+            // Compact Picture-in-Picture Motion Camera Tracker when Motion TV Nav is active
+            if (isCameraActive) {
+                MotionDashboardPipCard(
                     settings = settings,
-                    totalStars = totalStars,
-                    onOpenUnlocks = onOpenHallOfFame,
-                    onQuickFlipCamera = onQuickFlipCamera,
-                    onOpenTutorial = onOpenTutorial,
-                    onOpenSettings = onOpenSettings
-                )
-                Spacer(modifier = Modifier.height(14.dp))
-                BowlerProfileRewardCard(
-                    loadout = bowlerLoadout,
-                    wallet = wallet,
-                    cloudAccount = cloudAccount,
-                    onClick = onOpenProShop
-                )
-                Spacer(modifier = Modifier.height(14.dp))
-                HeroBannerCard(
+                    latestPose = latestPose,
+                    cursorFrame = cursorFrame,
+                    showCameraFeedInsidePip = dashboardPrefs.backgroundTheme != DashboardBackgroundTheme.LIVE_CAMERA,
+                    onPoseDetected = { pose ->
+                        latestPose = pose
+                        cursorFrame = motionProcessor.process(pose, settings.swingSensitivity)
+                    },
+                    onDisableMotion = { onToggleMotionNav(false) },
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(188.dp)
+                        .align(Alignment.BottomEnd)
+                        .padding(14.dp)
                 )
-                Spacer(modifier = Modifier.height(14.dp))
-                StatsRibbon(careerStats = careerStats, onClick = onOpenPlayHistory)
-                Spacer(modifier = Modifier.height(16.dp))
-                ArcadeActionButton(
-                    text = stringResource(R.string.cta_play_match),
-                    icon = Icons.Filled.PlayArrow,
-                    containerColor = ArcadeCoral,
-                    rimColor = ArcadeCoralDark,
-                    onClick = onPlayMatch,
-                    testTagName = "home_play_button"
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                ArcadeActionButton(
-                    text = stringResource(R.string.cta_play_court),
-                    icon = Icons.Filled.SportsTennis,
-                    containerColor = ArcadeMint,
-                    rimColor = Color(0xFF0A8F5E),
-                    contentColor = ArcadeNavy,
-                    onClick = onPlayCourt,
-                    testTagName = "home_play_court_button"
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                ArcadeActionButton(
-                    text = stringResource(R.string.cta_play_soccer),
-                    icon = Icons.Filled.SportsSoccer,
-                    containerColor = ArcadeAqua,
-                    rimColor = ArcadeAquaDark,
-                    onClick = onPlaySoccer,
-                    testTagName = "home_play_soccer_button"
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    ArcadeActionButton(
-                        text = if (wallet.giftTokens > 0) "Gifts (${wallet.giftTokens})" else "Pro Shop",
-                        icon = if (wallet.giftTokens > 0) Icons.Filled.Redeem else Icons.Filled.Storefront,
-                        containerColor = ArcadeBerry,
-                        rimColor = Color(0xFF9C1F68),
-                        onClick = onOpenProShop,
-                        testTagName = "home_pro_shop_button",
-                        modifier = Modifier.weight(1f)
-                    )
-                    ArcadeActionButton(
-                        text = stringResource(R.string.cta_hall_of_fame),
-                        icon = Icons.Filled.EmojiEvents,
-                        containerColor = ArcadeGold,
-                        rimColor = ArcadeGoldDark,
-                        contentColor = ArcadeNavy,
-                        onClick = onOpenHallOfFame,
-                        testTagName = "home_hall_of_fame_button",
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    ArcadeActionButton(
-                        text = stringResource(R.string.cta_play_history),
-                        icon = Icons.Filled.History,
-                        containerColor = ArcadeNavy,
-                        rimColor = Color(0xFF0B1426),
-                        onClick = onOpenPlayHistory,
-                        testTagName = "home_play_history_button",
-                        modifier = Modifier.weight(1f)
-                    )
-                    ArcadeActionButton(
-                        text = stringResource(R.string.cta_camera_setup),
-                        icon = Icons.Filled.Videocam,
-                        containerColor = ArcadeAqua,
-                        rimColor = ArcadeAquaDark,
-                        onClick = onOpenSettings,
-                        testTagName = "home_camera_setup_button",
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Spacer(modifier = Modifier.height(14.dp))
-                TvStandTipCard(settings = settings, onClick = onOpenSettings)
-                Spacer(modifier = Modifier.height(16.dp))
             }
         }
-    }
-}
 
-@Composable
-private fun BowlerProfileRewardCard(
-    loadout: BowlerLoadout,
-    wallet: WalletUiState,
-    cloudAccount: CloudAccountState,
-    onClick: () -> Unit
-) {
-    val titleName = CosmeticCatalog.byId(loadout.titleId)?.name ?: "Alley Rookie"
-    val headingText = if (cloudAccount.displayName.isNotBlank() && cloudAccount.displayName != "Bowler") {
-        "${cloudAccount.displayName} • $titleName"
-    } else {
-        titleName
-    }
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            2.dp,
-            if (wallet.giftTokens > 0) ArcadeBerry else MaterialTheme.colorScheme.outline
-        ),
-        shadowElevation = 3.dp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .clickable(onClick = onClick)
-            .testTag("home_bowler_profile_card")
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(14.dp)
-        ) {
-            StylizedBowlerAvatar(
-                loadout = loadout,
-                mood = if (wallet.giftTokens > 0) AvatarMood.CHEER else AvatarMood.NEUTRAL,
-                size = 64.dp,
-                ringColor = if (wallet.giftTokens > 0) ArcadeBerry else ArcadeGold
+        // Full-Screen Air Pointer Overlay
+        if (isCameraActive && dashboardPrefs.motionNavEnabled) {
+            MotionAirCursorOverlay(
+                cursorX = cursorFrame.cursorX,
+                cursorY = cursorFrame.cursorY,
+                isHandTracked = cursorFrame.isHandTracked,
+                isHoveringTarget = hoveredTargetId != null,
+                dwellProgress = dwellProgress,
+                bothHandsOverheadProgress = cursorFrame.bothHandsOverheadProgress
             )
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = headingText,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+        }
+    }
+}
+
+@Composable
+private fun DashboardGamesCollection(
+    items: List<GameDashboardItem>,
+    layoutMode: DashboardLayoutMode,
+    gridColumns: Int,
+    hoveredGameId: GameId?,
+    dwellProgress: Float,
+    targets: MutableMap<String, MotionHitTarget>,
+    onLaunchGame: (GameId) -> Unit
+) {
+    when (layoutMode) {
+        DashboardLayoutMode.TILE -> {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                items.forEachIndexed { index, item ->
+                    val isHovered = hoveredGameId == item.entry.id
+                    GameSpotlightTileCard(
+                        item = item,
+                        isHero = index == 0,
+                        isHovered = isHovered,
+                        dwellProgress = if (isHovered) dwellProgress else 0f,
+                        onClick = { onLaunchGame(item.entry.id) },
+                        modifier = Modifier.registerMotionTarget(
+                            id = "game_${item.entry.id.storageKey}",
+                            gameId = item.entry.id,
+                            targets = targets,
+                            onTrigger = { onLaunchGame(item.entry.id) }
                         )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            val syncIcon = when (cloudAccount.syncStatus) {
-                                CloudSyncStatus.SYNCED -> Icons.Filled.CloudDone
-                                CloudSyncStatus.SYNCING -> Icons.Filled.CloudSync
-                                CloudSyncStatus.OFFLINE_OR_ERROR -> Icons.Filled.CloudOff
-                                CloudSyncStatus.IDLE -> Icons.Filled.CloudDone
-                            }
-                            val syncTint = when (cloudAccount.syncStatus) {
-                                CloudSyncStatus.SYNCED -> ArcadeMint
-                                CloudSyncStatus.SYNCING -> ArcadeAqua
-                                CloudSyncStatus.OFFLINE_OR_ERROR -> ArcadeCoral
-                                CloudSyncStatus.IDLE -> ArcadeAqua
-                            }
-                            Icon(
-                                imageVector = syncIcon,
-                                contentDescription = cloudAccount.syncStatus.label,
-                                tint = syncTint,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = "${cloudAccount.syncStatus.label} • Tap for Pro Shop",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+        DashboardLayoutMode.GRID -> {
+            val rows = items.chunked(gridColumns.coerceAtLeast(2))
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                rows.forEach { rowItems ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        rowItems.forEach { item ->
+                            val isHovered = hoveredGameId == item.entry.id
+                            GameGridTileCard(
+                                item = item,
+                                isHovered = isHovered,
+                                dwellProgress = if (isHovered) dwellProgress else 0f,
+                                onClick = { onLaunchGame(item.entry.id) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .registerMotionTarget(
+                                        id = "game_${item.entry.id.storageKey}",
+                                        gameId = item.entry.id,
+                                        targets = targets,
+                                        onTrigger = { onLaunchGame(item.entry.id) }
+                                    )
                             )
                         }
-                    }
-                    if (wallet.giftTokens > 0) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = ArcadeBerry
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            ) {
-                                Icon(Icons.Filled.CardGiftcard, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-                                Text(
-                                    text = "${wallet.giftTokens} GIFT",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                            }
+                        repeat((gridColumns - rowItems.size).coerceAtLeast(0)) {
+                            Spacer(modifier = Modifier.weight(1f))
                         }
                     }
                 }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = ArcadeGold.copy(alpha = 0.22f)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            Icon(Icons.Filled.MonetizationOn, contentDescription = null, tint = ArcadeGold, modifier = Modifier.size(15.dp))
-                            Text(
-                                text = "${wallet.strikeCoins} Coins",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Gift Meter ${wallet.rewardMeterPoints}/${RewardCalculator.POINTS_PER_GIFT_TOKEN}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+            }
+        }
+        DashboardLayoutMode.LIST -> {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items.forEach { item ->
+                    val isHovered = hoveredGameId == item.entry.id
+                    GameListRowCard(
+                        item = item,
+                        isHovered = isHovered,
+                        dwellProgress = if (isHovered) dwellProgress else 0f,
+                        onClick = { onLaunchGame(item.entry.id) },
+                        modifier = Modifier.registerMotionTarget(
+                            id = "game_${item.entry.id.storageKey}",
+                            gameId = item.entry.id,
+                            targets = targets,
+                            onTrigger = { onLaunchGame(item.entry.id) }
                         )
-                        LinearProgressIndicator(
-                            progress = { (wallet.rewardMeterPoints / RewardCalculator.POINTS_PER_GIFT_TOKEN.toFloat()).coerceIn(0f, 1f) },
-                            color = ArcadeMint,
-                            trackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                        )
-                    }
+                    )
                 }
             }
         }
@@ -506,307 +593,140 @@ private fun BowlerProfileRewardCard(
 }
 
 @Composable
-private fun HomeTopBar(
+private fun MotionDashboardPipCard(
     settings: AppSettings,
-    totalStars: Int,
-    onOpenUnlocks: () -> Unit,
-    onQuickFlipCamera: () -> Unit,
-    onOpenTutorial: () -> Unit,
-    onOpenSettings: () -> Unit
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.displaySmall,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            Text(
-                text = stringResource(R.string.tagline),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = ArcadeGold,
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .clickable(onClick = onOpenUnlocks)
-                    .testTag("home_stars_chip")
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Star,
-                        contentDescription = "Total Stars",
-                        tint = ArcadeNavy,
-                        modifier = Modifier.size(17.dp)
-                    )
-                    Text(
-                        text = "$totalStars",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = ArcadeNavy,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                }
-            }
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = ArcadeNavy,
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .clickable(onClick = onQuickFlipCamera)
-                    .testTag("home_flip_camera_chip")
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Cameraswitch,
-                        contentDescription = stringResource(R.string.cd_flip_camera),
-                        tint = ArcadeAqua,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = if (settings.cameraLens == CameraLensOption.BACK) "Back" else "Front",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White
-                    )
-                }
-            }
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline)
-            ) {
-                IconButton(
-                    onClick = onOpenTutorial,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("home_tutorial_icon")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.HelpOutline,
-                        contentDescription = "How to Play Guide",
-                        tint = ArcadeAqua
-                    )
-                }
-            }
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline)
-            ) {
-                IconButton(
-                    onClick = onOpenSettings,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("home_settings_icon")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Settings,
-                        contentDescription = stringResource(R.string.cd_settings),
-                        tint = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HeroBannerCard(modifier: Modifier = Modifier) {
-    Surface(
-        shape = RoundedCornerShape(28.dp),
-        shadowElevation = 6.dp,
-        border = BorderStroke(3.dp, MaterialTheme.colorScheme.surface),
-        modifier = modifier
-    ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            Image(
-                painter = painterResource(id = R.drawable.img_hero_arcade_alley_1797353253193),
-                contentDescription = stringResource(R.string.cd_hero_banner),
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, ArcadeNavy.copy(alpha = 0.72f)),
-                            startY = 120f
-                        )
-                    )
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .padding(16.dp)
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = ArcadeMint
-                    ) {
-                        Text(
-                            text = "MOTION CONTROLLER READY",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = ArcadeNavy,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Swing Your Arm. Rule The Arena.",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = Color.White
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun StatsRibbon(
-    careerStats: CareerStatsSummary,
-    onClick: () -> Unit
-) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick)
-            .testTag("home_stats_ribbon")
-    ) {
-        StatPillCard(
-            icon = Icons.Filled.EmojiEvents,
-            iconTint = ArcadeGold,
-            label = "Best Score",
-            value = careerStats.highScore.toString(),
-            modifier = Modifier.weight(1f)
-        )
-        StatPillCard(
-            icon = Icons.Outlined.Whatshot,
-            iconTint = ArcadeCoral,
-            label = "Strikes",
-            value = careerStats.totalStrikes.toString(),
-            modifier = Modifier.weight(1f)
-        )
-        StatPillCard(
-            icon = Icons.Filled.SportsScore,
-            iconTint = ArcadeAqua,
-            label = "Matches",
-            value = careerStats.totalMatches.toString(),
-            modifier = Modifier.weight(1f)
-        )
-    }
-}
-
-@Composable
-private fun StatPillCard(
-    icon: ImageVector,
-    iconTint: Color,
-    label: String,
-    value: String,
+    latestPose: PoseSnapshot?,
+    cursorFrame: DashboardCursorFrame,
+    showCameraFeedInsidePip: Boolean,
+    onPoseDetected: (PoseSnapshot?) -> Unit,
+    onDisableMotion: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
-        shadowElevation = 2.dp,
+        shape = RoundedCornerShape(18.dp),
+        color = ArcadeNavy.copy(alpha = 0.92f),
+        border = BorderStroke(
+            2.dp,
+            if (cursorFrame.isHandTracked) ArcadeMint else ArcadeAqua
+        ),
+        shadowElevation = 10.dp,
         modifier = modifier
+            .width(142.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onDisableMotion)
+            .testTag("dashboard_motion_pip")
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(22.dp)
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = value,
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        Column {
+            if (showCameraFeedInsidePip) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(86.dp)
+                ) {
+                    PoseCameraView(
+                        cameraLens = settings.cameraLens,
+                        mirrorTracking = settings.mirrorTracking,
+                        activeHandedness = Handedness.RIGHT,
+                        trackingPhase = if (cursorFrame.isHandTracked) TrackingPhase.READY_POSE else TrackingPhase.AIMING,
+                        poseSnapshot = latestPose,
+                        onPoseDetected = onPoseDetected,
+                        showSkeletonOverlay = true,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = ArcadeNavy.copy(alpha = 0.78f),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(5.dp)
+                    ) {
+                        Text(
+                            text = if (cursorFrame.isHandTracked) "HAND LOCKED" else "SCANNING",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (cursorFrame.isHandTracked) ArcadeMint else ArcadeGold,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.PanTool,
+                    contentDescription = null,
+                    tint = if (cursorFrame.isHandTracked) ArcadeMint else ArcadeAqua,
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = if (cursorFrame.isHandTracked) "Hold 1s • Tap off" else "Wave hand",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun TvStandTipCard(settings: AppSettings, onClick: () -> Unit) {
+private fun TvMotionHubTipCard(
+    settings: AppSettings,
+    motionNavEnabled: Boolean,
+    motionHint: String,
+    onClick: () -> Unit
+) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = ArcadeNavy,
+        shape = RoundedCornerShape(18.dp),
+        color = ArcadeNavy.copy(alpha = 0.88f),
+        border = BorderStroke(
+            1.5.dp,
+            if (motionNavEnabled) ArcadeMint.copy(alpha = 0.8f) else ArcadeAqua.copy(alpha = 0.45f)
+        ),
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
             .testTag("home_tv_tip_card")
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
-                    .background(ArcadeAqua.copy(alpha = 0.22f))
+                    .background((if (motionNavEnabled) ArcadeMint else ArcadeAqua).copy(alpha = 0.20f))
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Tv,
+                    imageVector = if (motionNavEnabled) Icons.Filled.PanTool else Icons.Filled.Tv,
                     contentDescription = null,
-                    tint = ArcadeAqua,
-                    modifier = Modifier.size(22.dp)
+                    tint = if (motionNavEnabled) ArcadeMint else ArcadeAqua,
+                    modifier = Modifier.size(20.dp)
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "TV Cast Living-Room Tip",
+                    text = if (motionNavEnabled) "Hands-Free TV Motion Pointer Active" else "TV Motion Hub Ready",
                     style = MaterialTheme.typography.titleSmall,
-                    color = ArcadeGold
+                    color = if (motionNavEnabled) ArcadeMint else ArcadeGold
                 )
                 Text(
-                    text = "Prop phone below your TV with ${settings.cameraLens.label}. Raise hand overhead to start hands-free!",
+                    text = if (motionNavEnabled) {
+                        motionHint
+                    } else {
+                        "Tap Motion TV above to browse & launch games from your couch (${settings.cameraLens.label})"
+                    },
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.85f)
+                    color = Color.White.copy(alpha = 0.82f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

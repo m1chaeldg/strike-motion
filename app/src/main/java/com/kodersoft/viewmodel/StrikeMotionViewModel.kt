@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import com.kodersoft.audio.ArcadeAudioDirector
 import com.kodersoft.audio.ArcadeSoundEngine
 import com.kodersoft.audio.ArcadeVoiceAnnouncer
+import com.kodersoft.data.BalloonMatchRecordEntity
 import com.kodersoft.data.BowlerProfileEntity
 import com.kodersoft.data.BowlingDatabase
 import com.kodersoft.data.CareerStatsSummary
@@ -25,6 +26,15 @@ import com.kodersoft.data.SpecialLaneRepository
 import com.kodersoft.engine.AiBowlerEngine
 import com.kodersoft.engine.BowlingPhysicsEngine
 import com.kodersoft.engine.BowlingRulesEngine
+import com.kodersoft.games.DashboardBackgroundTheme
+import com.kodersoft.games.DashboardLayoutMode
+import com.kodersoft.games.DashboardPreferences
+import com.kodersoft.games.DashboardSortMode
+import com.kodersoft.games.DashboardTvState
+import com.kodersoft.games.GameCatalog
+import com.kodersoft.games.GameDashboardItem
+import com.kodersoft.games.GameId
+import com.kodersoft.games.GameUsageRecord
 import com.kodersoft.model.AchievementId
 import com.kodersoft.model.AiSkillLevel
 import com.kodersoft.model.AppSettings
@@ -154,6 +164,12 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
         initialValue = emptyList()
     )
 
+    val balloonMatches: StateFlow<List<BalloonMatchRecordEntity>> = scoreRepository.balloonMatches.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
     val careerStats: StateFlow<CareerStatsSummary> = combine(
         scoreRepository.bestScore,
         scoreRepository.totalMatches,
@@ -219,6 +235,84 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = emptyList()
+    )
+
+    val dashboardPreferences: StateFlow<DashboardPreferences> = settingsRepository.dashboardPreferencesFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = DashboardPreferences()
+    )
+
+    val dashboardGames: StateFlow<List<GameDashboardItem>> = combine(
+        dashboardPreferences,
+        recentMatches,
+        courtMatches,
+        soccerMatches,
+        balloonMatches,
+        careerStats
+    ) { values ->
+        val prefs = values[0] as DashboardPreferences
+        @Suppress("UNCHECKED_CAST")
+        val bowlingList = values[1] as List<MatchRecordEntity>
+        @Suppress("UNCHECKED_CAST")
+        val courtList = values[2] as List<CourtMatchRecordEntity>
+        @Suppress("UNCHECKED_CAST")
+        val soccerList = values[3] as List<SoccerMatchRecordEntity>
+        @Suppress("UNCHECKED_CAST")
+        val balloonList = values[4] as List<BalloonMatchRecordEntity>
+        val stats = values[5] as CareerStatsSummary
+
+        val bowlingPlays = maxOf(bowlingList.size, prefs.launchCounts[GameId.BOWLING] ?: 0)
+        val courtPlays = maxOf(courtList.size, prefs.launchCounts[GameId.COURT] ?: 0)
+        val soccerPlays = maxOf(soccerList.size, prefs.launchCounts[GameId.SOCCER] ?: 0)
+        val balloonPlays = maxOf(balloonList.size, prefs.launchCounts[GameId.BALLOON] ?: 0)
+
+        val usageMap = mapOf(
+            GameId.BOWLING to GameUsageRecord(
+                playCount = bowlingPlays,
+                lastPlayedMs = maxOf(bowlingList.firstOrNull()?.timestampMs ?: 0L, prefs.lastLaunchMs[GameId.BOWLING] ?: 0L),
+                highlightStat = if (stats.highScore > 0) "Best ${stats.highScore}" else "10-Frame Classic"
+            ),
+            GameId.COURT to GameUsageRecord(
+                playCount = courtPlays,
+                lastPlayedMs = maxOf(courtList.firstOrNull()?.timestampMs ?: 0L, prefs.lastLaunchMs[GameId.COURT] ?: 0L),
+                highlightStat = courtList.maxOfOrNull { it.bestRally }?.takeIf { it > 0 }?.let { "Best Rally $it" } ?: "Tennis & Badminton"
+            ),
+            GameId.SOCCER to GameUsageRecord(
+                playCount = soccerPlays,
+                lastPlayedMs = maxOf(soccerList.firstOrNull()?.timestampMs ?: 0L, prefs.lastLaunchMs[GameId.SOCCER] ?: 0L),
+                highlightStat = soccerList.sumOf { it.goalsScored }.takeIf { it > 0 }?.let { "$it Goals" } ?: "Penalty Shootout"
+            ),
+            GameId.BALLOON to GameUsageRecord(
+                playCount = balloonPlays,
+                lastPlayedMs = maxOf(balloonList.firstOrNull()?.timestampMs ?: 0L, prefs.lastLaunchMs[GameId.BALLOON] ?: 0L),
+                highlightStat = balloonList.maxOfOrNull { it.topScore }?.takeIf { it > 0 }?.let { "High $it pts" } ?: "Party Reflex"
+            )
+        )
+        GameCatalog.buildSortedItems(usageMap, prefs.sortMode)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = GameCatalog.buildSortedItems(emptyMap(), DashboardSortMode.MOST_PLAYED)
+    )
+
+    private val _dashboardCursorState = MutableStateFlow(DashboardTvState())
+    val dashboardTvState: StateFlow<DashboardTvState> = combine(
+        dashboardGames,
+        dashboardPreferences,
+        _dashboardCursorState
+    ) { items, prefs, cursor ->
+        cursor.copy(
+            items = items,
+            layoutMode = prefs.layoutMode,
+            sortMode = prefs.sortMode,
+            backgroundTheme = prefs.backgroundTheme,
+            motionNavEnabled = prefs.motionNavEnabled
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = DashboardTvState()
     )
 
     private val _selectedScorecard = MutableStateFlow<MatchScorecardDetail?>(null)
@@ -2585,6 +2679,56 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
                 vibrator?.vibrate(durationMs)
             }
         } catch (_: Throwable) {
+        }
+    }
+
+    fun setDashboardLayoutMode(mode: DashboardLayoutMode) {
+        viewModelScope.launch { settingsRepository.setDashboardLayoutMode(mode) }
+    }
+
+    fun setDashboardSortMode(mode: DashboardSortMode) {
+        viewModelScope.launch { settingsRepository.setDashboardSortMode(mode) }
+    }
+
+    fun setDashboardBackgroundTheme(theme: DashboardBackgroundTheme) {
+        viewModelScope.launch { settingsRepository.setDashboardBackgroundTheme(theme) }
+    }
+
+    fun setDashboardMotionNavEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setDashboardMotionNavEnabled(enabled) }
+        if (!enabled) {
+            _dashboardCursorState.update {
+                it.copy(
+                    hoveredGameId = null,
+                    dwellProgress = 0f,
+                    isHandTracked = false,
+                    motionHint = "Use phone or enable Motion TV Nav"
+                )
+            }
+        }
+    }
+
+    fun recordGameLaunch(gameId: GameId) {
+        viewModelScope.launch { settingsRepository.recordGameLaunch(gameId) }
+    }
+
+    fun updateDashboardTvMotionState(
+        hoveredGameId: GameId?,
+        dwellProgress: Float,
+        cursorX: Float,
+        cursorY: Float,
+        isHandTracked: Boolean,
+        motionHint: String
+    ) {
+        _dashboardCursorState.update {
+            it.copy(
+                hoveredGameId = hoveredGameId,
+                dwellProgress = dwellProgress,
+                cursorX = cursorX,
+                cursorY = cursorY,
+                isHandTracked = isHandTracked,
+                motionHint = motionHint
+            )
         }
     }
 }

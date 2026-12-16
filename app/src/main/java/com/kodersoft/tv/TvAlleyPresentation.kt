@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Bundle
 import android.view.Display
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -42,6 +43,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -60,8 +63,10 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.kodersoft.data.BowlerProfileEntity
 import com.kodersoft.data.CareerStatsSummary
+import com.kodersoft.games.DashboardTvState
 import com.kodersoft.model.AppSettings
 import com.kodersoft.model.BallTheme
+import com.kodersoft.model.BalloonUiState
 import com.kodersoft.model.BowlerLoadout
 import com.kodersoft.model.BowlingUiState
 import com.kodersoft.model.CourtCameraPerspective
@@ -78,8 +83,12 @@ import com.kodersoft.model.SoccerUiState
 import com.kodersoft.model.ThemeMode
 import com.kodersoft.model.TrajectoryPreviewMode
 import com.kodersoft.ui.components.ArcadeScoreboardStrip
+import com.kodersoft.ui.components.BalloonArenaCanvas
 import com.kodersoft.ui.components.BowlingAlleyCanvas
 import com.kodersoft.ui.components.CourtArenaCanvas
+import com.kodersoft.ui.components.DashboardAtmosphericBackground
+import com.kodersoft.ui.components.GameGridTileCard
+import com.kodersoft.ui.components.MotionAirCursorOverlay
 import com.kodersoft.ui.components.PinDeckRadarOverlay
 import com.kodersoft.ui.components.SoccerArenaCanvas
 import com.kodersoft.ui.components.StylizedBowlerAvatar
@@ -115,7 +124,11 @@ class TvAlleyPresentation(
     private val isInCourtArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
     private val soccerStateFlow: StateFlow<SoccerUiState> = MutableStateFlow(SoccerUiState()),
     private val isInSoccerArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
-    private val kickerLoadoutFlow: StateFlow<BowlerLoadout> = MutableStateFlow(BowlerLoadout())
+    private val kickerLoadoutFlow: StateFlow<BowlerLoadout> = MutableStateFlow(BowlerLoadout()),
+    private val balloonStateFlow: StateFlow<BalloonUiState> = MutableStateFlow(BalloonUiState()),
+    private val isInBalloonArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
+    private val balloonLiveArFrameFlow: StateFlow<ImageBitmap?> = MutableStateFlow(null),
+    private val dashboardTvStateFlow: StateFlow<DashboardTvState> = MutableStateFlow(DashboardTvState())
 ) : Presentation(outerContext, display), LifecycleOwner, SavedStateRegistryOwner {
 
     private val lifecycleRegistry = LifecycleRegistry(this)
@@ -147,13 +160,17 @@ class TvAlleyPresentation(
                 val isInArena by isInArenaFlow.collectAsStateWithLifecycle()
                 val isInCourtArena by isInCourtArenaFlow.collectAsStateWithLifecycle()
                 val isInSoccerArena by isInSoccerArenaFlow.collectAsStateWithLifecycle()
+                val isInBalloonArena by isInBalloonArenaFlow.collectAsStateWithLifecycle()
                 val gameState by gameStateFlow.collectAsStateWithLifecycle()
                 val courtState by courtStateFlow.collectAsStateWithLifecycle()
                 val soccerState by soccerStateFlow.collectAsStateWithLifecycle()
+                val balloonState by balloonStateFlow.collectAsStateWithLifecycle()
+                val balloonLiveArFrame by balloonLiveArFrameFlow.collectAsStateWithLifecycle()
                 val kickerLoadout by kickerLoadoutFlow.collectAsStateWithLifecycle()
                 val obstaclePhase by obstacleAnimPhaseFlow.collectAsStateWithLifecycle()
                 val savedProfiles by savedProfilesFlow.collectAsStateWithLifecycle()
                 val careerStats by careerStatsFlow.collectAsStateWithLifecycle()
+                val dashboardTvState by dashboardTvStateFlow.collectAsStateWithLifecycle()
 
                 val useDarkTheme = when (settings.themeMode) {
                     ThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -163,6 +180,14 @@ class TvAlleyPresentation(
 
                 StrikeMotionTheme(darkTheme = useDarkTheme) {
                     when {
+                        isInBalloonArena -> {
+                            TvBroadcastBalloonContent(
+                                state = balloonState,
+                                liveArFrame = balloonLiveArFrame,
+                                bowlerLoadout = kickerLoadout,
+                                displayName = display.name ?: "External TV"
+                            )
+                        }
                         isInSoccerArena -> {
                             TvBroadcastSoccerContent(
                                 state = soccerState,
@@ -188,7 +213,8 @@ class TvAlleyPresentation(
                             TvLobbyStandbyContent(
                                 displayName = display.name ?: "External TV",
                                 savedProfiles = savedProfiles,
-                                careerStats = careerStats
+                                careerStats = careerStats,
+                                dashboardState = dashboardTvState
                             )
                         }
                     }
@@ -744,148 +770,203 @@ private fun TvMultiplayerBroadcastStrip(
 private fun TvLobbyStandbyContent(
     displayName: String,
     savedProfiles: List<BowlerProfileEntity>,
-    careerStats: CareerStatsSummary
+    careerStats: CareerStatsSummary,
+    dashboardState: DashboardTvState = DashboardTvState()
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(Color(0xFF0A1429), Color(0xFF15264A), Color(0xFF0A1324))
-                )
-            )
-            .padding(36.dp)
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        DashboardAtmosphericBackground(
+            theme = dashboardState.backgroundTheme,
+            isMotionCameraActive = false
+        )
+
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 36.dp, vertical = 28.dp)
         ) {
-            // Top Brand & Connection Status
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+            // Top Brand, Motion Status & Sort Pill
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = ArcadeMint.copy(alpha = 0.18f),
-                    border = BorderStroke(1.5.dp, ArcadeMint)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = ArcadeMint.copy(alpha = 0.20f),
+                        border = BorderStroke(1.5.dp, ArcadeMint)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Tv,
+                                contentDescription = null,
+                                tint = ArcadeMint,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "TV HUB ACTIVE • $displayName",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = ArcadeMint,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+                    Text(
+                        text = "STRIKEMOTION GAME HUB",
+                        style = MaterialTheme.typography.displaySmall,
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TvStatCard(label = "BEST BOWLING", value = careerStats.highScore.toString(), accent = ArcadeGold)
+                    TvStatCard(label = "TOTAL MATCHES", value = careerStats.totalMatches.toString(), accent = ArcadeAqua)
+                    TvStatCard(label = "CAREER STRIKES", value = careerStats.totalStrikes.toString(), accent = ArcadeCoral)
+                }
+            }
+
+            // Center Live Game Dashboard Showcase (synced with phone sort & hover selection)
+            if (dashboardState.items.isNotEmpty()) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Tv,
-                            contentDescription = null,
-                            tint = ArcadeMint,
-                            modifier = Modifier.size(18.dp)
-                        )
                         Text(
-                            text = "DEDICATED TV DISPLAY ACTIVE • $displayName",
+                            text = "CHOOSE A GAME • SORTED BY ${dashboardState.sortMode.label.uppercase()}",
                             style = MaterialTheme.typography.labelLarge,
-                            color = ArcadeMint,
+                            color = ArcadeGold,
                             fontWeight = FontWeight.ExtraBold
                         )
+                        Text(
+                            text = if (dashboardState.motionNavEnabled) {
+                                "MOTION POINTER ON • ${dashboardState.motionHint}"
+                            } else {
+                                "Pick on phone or enable Motion TV Nav"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (dashboardState.motionNavEnabled) ArcadeMint else Color.White.copy(alpha = 0.78f)
+                        )
                     }
-                }
 
-                Text(
-                    text = "STRIKEMOTION",
-                    style = MaterialTheme.typography.displayMedium,
-                    color = Color.White,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Text(
-                    text = "Living-Room Motion Bowling • Second-Screen Broadcast Ready",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = ArcadeAqua,
-                    textAlign = TextAlign.Center
-                )
-            }
-
-            // Center Stats + Saved Bowlers Showcase
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(20.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(18.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TvStatCard(label = "HOUSE HIGH SCORE", value = careerStats.highScore.toString(), accent = ArcadeGold)
-                    TvStatCard(label = "MATCHES BOWLED", value = careerStats.totalMatches.toString(), accent = ArcadeAqua)
-                    TvStatCard(label = "CAREER STRIKES", value = careerStats.totalStrikes.toString(), accent = ArcadeCoral)
-                }
-
-                if (savedProfiles.isNotEmpty()) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        savedProfiles.take(6).forEach { profile ->
-                            val ballTheme = BallTheme.entries.firstOrNull { it.name == profile.ballThemeName }
-                                ?: BallTheme.CORAL_SWIRL
-                            Surface(
-                                shape = RoundedCornerShape(18.dp),
-                                color = ArcadeNavy.copy(alpha = 0.85f),
-                                border = BorderStroke(1.5.dp, ballTheme.primaryColor.copy(alpha = 0.7f))
-                            ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-                                ) {
-                                    StylizedBowlerAvatar(
-                                        loadout = profile.toLoadout(),
-                                        size = 48.dp,
-                                        ringColor = ballTheme.primaryColor
-                                    )
-                                    Text(
-                                        text = profile.name,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1
-                                    )
-                                    Text(
-                                        text = if (profile.matchesPlayed > 0) "Best ${profile.highScore}" else "P${profile.slotIndex} Ready",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = ArcadeGold
-                                    )
-                                }
-                            }
+                        dashboardState.items.take(4).forEach { item ->
+                            val isHovered = dashboardState.hoveredGameId == item.entry.id
+                            GameGridTileCard(
+                                item = item,
+                                isHovered = isHovered,
+                                dwellProgress = if (isHovered) dashboardState.dwellProgress else 0f,
+                                onClick = {},
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     }
                 }
             }
 
-            // Bottom Prompt
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = ArcadeNavy.copy(alpha = 0.88f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f))
+            // Bottom Saved Bowlers + Prompt
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp)
+                if (savedProfiles.isNotEmpty()) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        savedProfiles.take(5).forEach { profile ->
+                            val ballTheme = BallTheme.entries.firstOrNull { it.name == profile.ballThemeName }
+                                ?: BallTheme.CORAL_SWIRL
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = ArcadeNavy.copy(alpha = 0.85f),
+                                border = BorderStroke(1.dp, ballTheme.primaryColor.copy(alpha = 0.7f))
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                ) {
+                                    StylizedBowlerAvatar(
+                                        loadout = profile.toLoadout(),
+                                        size = 32.dp,
+                                        ringColor = ballTheme.primaryColor
+                                    )
+                                    Column {
+                                        Text(
+                                            text = profile.name,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            text = if (profile.matchesPlayed > 0) "Best ${profile.highScore}" else "Ready",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = ArcadeGold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Spacer(modifier = Modifier.width(1.dp))
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = ArcadeNavy.copy(alpha = 0.88f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f))
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.SportsScore,
-                        contentDescription = null,
-                        tint = ArcadeGold,
-                        modifier = Modifier.size(24.dp)
-                    )
-                    Text(
-                        text = "Use your phone to pick a mode, customize bowlers, and start your match — the alley will automatically launch full-screen here.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.9f)
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.SportsScore,
+                            contentDescription = null,
+                            tint = ArcadeGold,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = "Aim your hand at any game & hold 1s to launch",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.9f)
+                        )
+                    }
                 }
             }
+        }
+
+        if (dashboardState.motionNavEnabled) {
+            MotionAirCursorOverlay(
+                cursorX = dashboardState.cursorX,
+                cursorY = dashboardState.cursorY,
+                isHandTracked = dashboardState.isHandTracked,
+                isHoveringTarget = dashboardState.hoveredGameId != null,
+                dwellProgress = dashboardState.dwellProgress,
+                bothHandsOverheadProgress = 0f
+            )
         }
     }
 }
@@ -1268,6 +1349,99 @@ private fun TvBroadcastSoccerContent(
         state.callout?.let { callout ->
             Box(modifier = Modifier.align(Alignment.Center)) {
                 CelebrationOverlay(callout = callout, bowlerLoadout = kickerLoadout)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvBroadcastBalloonContent(
+    state: BalloonUiState,
+    liveArFrame: ImageBitmap?,
+    bowlerLoadout: BowlerLoadout,
+    displayName: String
+) {
+    val isLiveAr = state.config.theme.isLiveCameraAr
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ArcadeNavy)
+    ) {
+        if (isLiveAr && liveArFrame != null) {
+            Image(
+                bitmap = liveArFrame,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        BalloonArenaCanvas(
+            state = state,
+            modifier = Modifier.fillMaxSize()
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 28.dp, vertical = 20.dp)
+                .align(Alignment.TopCenter)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = ArcadeNavy.copy(alpha = 0.90f),
+                border = BorderStroke(2.dp, if (state.isFeverActive) ArcadeGold else if (isLiveAr) ArcadeMint else ArcadeAqua)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(18.dp),
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+                ) {
+                    val modeText = when {
+                        state.isFeverActive -> "RAINBOW FEVER x2"
+                        isLiveAr -> "${state.config.playMode.label.uppercase()} • LIVE AR"
+                        else -> state.config.playMode.label.uppercase()
+                    }
+                    Text(
+                        text = modeText,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (state.isFeverActive) ArcadeGold else if (isLiveAr) ArcadeMint else ArcadeAqua,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    val scoreText = if (state.config.playMode.isTwoPlayerSplit && state.players.size >= 2) {
+                        "${state.players[0].name} ${state.players[0].score}  —  ${state.players[1].score} ${state.players[1].name}"
+                    } else {
+                        "${state.activeRelayPlayer.name}: ${state.activeRelayPlayer.score} PTS (${state.activeRelayPlayer.poppedCount} Popped)"
+                    }
+                    Text(
+                        text = scoreText,
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            }
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = ArcadeNavy.copy(alpha = 0.85f)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Icon(Icons.Filled.Tv, contentDescription = null, tint = ArcadeMint, modifier = Modifier.size(18.dp))
+                    Text(
+                        text = if (isLiveAr) "$displayName • AR" else displayName,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White
+                    )
+                }
+            }
+        }
+        state.callout?.let { callout ->
+            Box(modifier = Modifier.align(Alignment.Center)) {
+                CelebrationOverlay(callout = callout, bowlerLoadout = bowlerLoadout)
             }
         }
     }
