@@ -123,6 +123,7 @@ fun HomeScreen(
     onPlayJuglr: () -> Unit = {},
     onPlayAirSlash: () -> Unit = {},
     onPlayPaddleSmash: () -> Unit = {},
+    onPlayBladeOrchard: () -> Unit = {},
     onOpenProShop: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenHallOfFame: () -> Unit,
@@ -176,6 +177,7 @@ fun HomeScreen(
             GameId.JUGLR -> onPlayJuglr()
             GameId.AIR_SLASH -> onPlayAirSlash()
             GameId.PADDLE_SMASH -> onPlayPaddleSmash()
+            GameId.BLADE_ORCHARD -> onPlayBladeOrchard()
         }
     }
 

@@ -3,6 +3,7 @@ package com.kodersoft.games.registry
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Celebration
+import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.SportsScore
 import androidx.compose.material.icons.filled.SportsSoccer
@@ -26,7 +27,8 @@ enum class GameId(val storageKey: String) {
     BALLOON("balloon"),
     JUGLR("juglr"),
     AIR_SLASH("airslash"),
-    PADDLE_SMASH("paddlesmash")
+    PADDLE_SMASH("paddlesmash"),
+    BLADE_ORCHARD("bladeorchard")
 }
 
 enum class DashboardLayoutMode(val label: String) {
@@ -200,6 +202,19 @@ object GameCatalog {
             contentColor = Color.White,
             icon = Icons.Filled.ViewModule,
             featuredOrder = 6
+        ),
+        GameCatalogEntry(
+            id = GameId.BLADE_ORCHARD,
+            title = "Blade Orchard",
+            subtitle = "Katana fruit slicing, Combo Blitz & Arcade Freeze/Frenzy bananas",
+            category = "Action Slicer",
+            playerCapacityLabel = "1–2P Co-op / Split",
+            controlHint = "Wrist & Index Swipe",
+            primaryColor = ArcadeCoral,
+            rimColor = ArcadeCoralDark,
+            contentColor = Color.White,
+            icon = Icons.Filled.ContentCut,
+            featuredOrder = 7
         )
     )
 

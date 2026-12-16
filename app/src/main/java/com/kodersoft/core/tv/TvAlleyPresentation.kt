@@ -104,6 +104,9 @@ import com.kodersoft.games.airslash.AirSlashMatchPhase
 import com.kodersoft.games.airslash.AirSlashUiState
 import com.kodersoft.games.balloon.BalloonArenaCanvas
 import com.kodersoft.games.balloon.BalloonUiState
+import com.kodersoft.games.bladeorchard.BladeOrchardArenaCanvas
+import com.kodersoft.games.bladeorchard.BladeOrchardGameMode
+import com.kodersoft.games.bladeorchard.BladeOrchardUiState
 import com.kodersoft.games.bowling.BowlingAlleyCanvas
 import com.kodersoft.games.bowling.PinDeckRadarOverlay
 import com.kodersoft.games.court.CourtArenaCanvas
@@ -130,7 +133,8 @@ enum class TvLobbyGame(val title: String, val subtitle: String, val accent: Colo
     SOCCER("Penalty Kick", "Shootout & Golden Ball", ArcadeMint),
     JUGLR("AR Juglr", "Full-Body Reflex Juggling", ArcadeGold),
     AIRSLASH("AirSlash", "3D Slash & 2D Catch Rhythm", ArcadeCoral),
-    PADDLE_SMASH("Paddle Smash", "Neon Motion Brick Buster", ArcadeAqua)
+    PADDLE_SMASH("Paddle Smash", "Neon Motion Brick Buster", ArcadeAqua),
+    BLADE_ORCHARD("Blade Orchard", "Katana Fruit Slicer & Combo Blitz", ArcadeCoral)
 }
 
 data class TvLobbyUiState(
@@ -181,6 +185,9 @@ class TvAlleyPresentation(
     private val paddleSmashStateFlow: StateFlow<PaddleSmashUiState> = MutableStateFlow(PaddleSmashUiState()),
     private val isInPaddleSmashArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
     private val paddleSmashLiveArFrameFlow: StateFlow<ImageBitmap?> = MutableStateFlow(null),
+    private val bladeOrchardStateFlow: StateFlow<BladeOrchardUiState> = MutableStateFlow(BladeOrchardUiState()),
+    private val isInBladeOrchardArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
+    private val bladeOrchardLiveArFrameFlow: StateFlow<ImageBitmap?> = MutableStateFlow(null),
     private val dashboardTvStateFlow: StateFlow<DashboardTvState> = MutableStateFlow(DashboardTvState()),
     private val tvLobbyStateFlow: StateFlow<TvLobbyUiState> = MutableStateFlow(TvLobbyUiState())
 ) : Presentation(outerContext, display), LifecycleOwner, SavedStateRegistryOwner {
@@ -218,6 +225,7 @@ class TvAlleyPresentation(
                 val isInJuglrArena by isInJuglrArenaFlow.collectAsStateWithLifecycle()
                 val isInAirSlashArena by isInAirSlashArenaFlow.collectAsStateWithLifecycle()
                 val isInPaddleSmashArena by isInPaddleSmashArenaFlow.collectAsStateWithLifecycle()
+                val isInBladeOrchardArena by isInBladeOrchardArenaFlow.collectAsStateWithLifecycle()
                 val gameState by gameStateFlow.collectAsStateWithLifecycle()
                 val courtState by courtStateFlow.collectAsStateWithLifecycle()
                 val soccerState by soccerStateFlow.collectAsStateWithLifecycle()
@@ -228,6 +236,8 @@ class TvAlleyPresentation(
                 val airSlashState by airSlashStateFlow.collectAsStateWithLifecycle()
                 val paddleSmashState by paddleSmashStateFlow.collectAsStateWithLifecycle()
                 val paddleSmashLiveArFrame by paddleSmashLiveArFrameFlow.collectAsStateWithLifecycle()
+                val bladeOrchardState by bladeOrchardStateFlow.collectAsStateWithLifecycle()
+                val bladeOrchardLiveArFrame by bladeOrchardLiveArFrameFlow.collectAsStateWithLifecycle()
                 val tvLobbyState by tvLobbyStateFlow.collectAsStateWithLifecycle()
                 val kickerLoadout by kickerLoadoutFlow.collectAsStateWithLifecycle()
                 val obstaclePhase by obstacleAnimPhaseFlow.collectAsStateWithLifecycle()
@@ -243,6 +253,13 @@ class TvAlleyPresentation(
 
                 StrikeMotionTheme(darkTheme = useDarkTheme) {
                     when {
+                        isInBladeOrchardArena -> {
+                            TvBroadcastBladeOrchardContent(
+                                state = bladeOrchardState,
+                                liveArFrame = bladeOrchardLiveArFrame,
+                                displayName = display.name ?: "External TV"
+                            )
+                        }
                         isInPaddleSmashArena -> {
                             TvBroadcastPaddleSmashContent(
                                 state = paddleSmashState,
@@ -2024,6 +2041,72 @@ private fun TvBroadcastPaddleSmashContent(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     Icon(Icons.Filled.Tv, contentDescription = null, tint = ArcadeAqua, modifier = Modifier.size(18.dp))
+                    Text(
+                        text = displayName,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvBroadcastBladeOrchardContent(
+    state: BladeOrchardUiState,
+    liveArFrame: ImageBitmap?,
+    displayName: String
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF1A100A))
+    ) {
+        BladeOrchardArenaCanvas(
+            state = state,
+            liveArFrame = liveArFrame,
+            modifier = Modifier.fillMaxSize()
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = Color.Black.copy(alpha = 0.72f)
+            ) {
+                val scoreText = if (state.setup.playerMode.isSplitScreen) {
+                    "${state.setup.player1Name}: ${state.p1Score}  |  ${state.setup.player2Name}: ${state.p2Score}"
+                } else {
+                    "SCORE ${state.p1Score}"
+                }
+                val modeTail = if (state.setup.gameMode == BladeOrchardGameMode.CLASSIC) {
+                    "MISSES ${state.p1Misses}/3"
+                } else {
+                    "TIME ${state.timeRemainingSec.toInt()}s"
+                }
+                Text(
+                    text = "BLADE ORCHARD • ${state.setup.gameMode.label.uppercase()} • $scoreText • $modeTail",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = ArcadeGold,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            }
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = Color.Black.copy(alpha = 0.72f)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Icon(Icons.Filled.Tv, contentDescription = null, tint = ArcadeCoral, modifier = Modifier.size(18.dp))
                     Text(
                         text = displayName,
                         style = MaterialTheme.typography.labelMedium,

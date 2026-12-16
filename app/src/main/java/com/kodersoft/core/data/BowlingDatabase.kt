@@ -336,6 +336,22 @@ data class PaddleSmashMatchRecordEntity(
     val won: Boolean
 )
 
+@Entity(tableName = "blade_orchard_matches")
+data class BladeOrchardMatchRecordEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val timestampMs: Long = System.currentTimeMillis(),
+    val gameMode: String,
+    val playerMode: String,
+    val player1Name: String,
+    val player2Name: String,
+    val p1Score: Int,
+    val p2Score: Int,
+    val bestCombo: Int,
+    val fruitsSliced: Int,
+    val durationSec: Int,
+    val winnerLabel: String
+)
+
 data class CareerStatsSummary(
     val highScore: Int = 0,
     val totalMatches: Int = 0,
@@ -412,6 +428,9 @@ interface BowlingDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPaddleSmashMatch(match: PaddleSmashMatchRecordEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertBladeOrchardMatch(match: BladeOrchardMatchRecordEntity): Long
 
     @Query("SELECT * FROM juglr_matches ORDER BY timestampMs DESC LIMIT 100")
     fun observeJuglrMatches(): Flow<List<JuglrMatchRecordEntity>>
@@ -528,6 +547,12 @@ interface BowlingDao {
     @Query("DELETE FROM paddle_smash_matches")
     suspend fun clearPaddleSmashMatches()
 
+    @Query("SELECT * FROM blade_orchard_matches ORDER BY timestampMs DESC LIMIT 100")
+    fun observeBladeOrchardMatches(): Flow<List<BladeOrchardMatchRecordEntity>>
+
+    @Query("DELETE FROM blade_orchard_matches")
+    suspend fun clearBladeOrchardMatches()
+
     @Query("DELETE FROM player_scores")
     suspend fun clearScores()
 
@@ -609,9 +634,10 @@ interface BowlingDao {
         SoccerMatchRecordEntity::class,
         BalloonMatchRecordEntity::class,
         JuglrMatchRecordEntity::class,
-        PaddleSmashMatchRecordEntity::class
+        PaddleSmashMatchRecordEntity::class,
+        BladeOrchardMatchRecordEntity::class
     ],
-    version = 10,
+    version = 11,
     exportSchema = false
 )
 abstract class BowlingDatabase : RoomDatabase() {
@@ -866,6 +892,29 @@ abstract class BowlingDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `blade_orchard_matches` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `timestampMs` INTEGER NOT NULL,
+                        `gameMode` TEXT NOT NULL,
+                        `playerMode` TEXT NOT NULL,
+                        `player1Name` TEXT NOT NULL,
+                        `player2Name` TEXT NOT NULL,
+                        `p1Score` INTEGER NOT NULL,
+                        `p2Score` INTEGER NOT NULL,
+                        `bestCombo` INTEGER NOT NULL,
+                        `fruitsSliced` INTEGER NOT NULL,
+                        `durationSec` INTEGER NOT NULL,
+                        `winnerLabel` TEXT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): BowlingDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -882,7 +931,8 @@ abstract class BowlingDatabase : RoomDatabase() {
                         MIGRATION_6_7,
                         MIGRATION_7_8,
                         MIGRATION_8_9,
-                        MIGRATION_9_10
+                        MIGRATION_9_10,
+                        MIGRATION_10_11
                     )
                     .build()
                     .also { INSTANCE = it }
@@ -1417,6 +1467,41 @@ class ScoreRepository(private val dao: BowlingDao) {
         dao.clearBalloonMatches()
         dao.clearJuglrMatches()
         dao.clearPaddleSmashMatches()
+        dao.clearBladeOrchardMatches()
+    }
+
+    val bladeOrchardMatches: Flow<List<BladeOrchardMatchRecordEntity>> = dao.observeBladeOrchardMatches()
+
+    suspend fun saveCompletedBladeOrchardMatch(
+        gameMode: String,
+        playerMode: String,
+        player1Name: String,
+        player2Name: String,
+        p1Score: Int,
+        p2Score: Int,
+        bestCombo: Int,
+        fruitsSliced: Int,
+        durationSec: Int,
+        winnerLabel: String
+    ): Long {
+        val now = System.currentTimeMillis()
+        val insertedId = dao.insertBladeOrchardMatch(
+            BladeOrchardMatchRecordEntity(
+                timestampMs = now,
+                gameMode = gameMode,
+                playerMode = playerMode,
+                player1Name = player1Name,
+                player2Name = player2Name,
+                p1Score = p1Score,
+                p2Score = p2Score,
+                bestCombo = bestCombo,
+                fruitsSliced = fruitsSliced,
+                durationSec = durationSec,
+                winnerLabel = winnerLabel
+            )
+        )
+        pruneOldMatches(now)
+        return insertedId
     }
 
     val paddleSmashMatches: Flow<List<PaddleSmashMatchRecordEntity>> = dao.observePaddleSmashMatches()

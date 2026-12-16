@@ -13,6 +13,7 @@ import com.kodersoft.core.audio.ArcadeSoundEngine
 import com.kodersoft.core.audio.ArcadeVoiceAnnouncer
 import com.kodersoft.core.data.BalloonMatchRecordEntity
 import com.kodersoft.core.data.BowlerProfileEntity
+import com.kodersoft.core.data.BladeOrchardMatchRecordEntity
 import com.kodersoft.core.data.BowlingDatabase
 import com.kodersoft.core.data.CareerStatsSummary
 import com.kodersoft.core.data.CourtMatchRecordEntity
@@ -180,6 +181,12 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
         initialValue = emptyList()
     )
 
+    val bladeOrchardMatches: StateFlow<List<BladeOrchardMatchRecordEntity>> = scoreRepository.bladeOrchardMatches.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
     val careerStats: StateFlow<CareerStatsSummary> = combine(
         scoreRepository.bestScore,
         scoreRepository.totalMatches,
@@ -260,7 +267,8 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
         soccerMatches,
         balloonMatches,
         juglrMatches,
-        careerStats
+        careerStats,
+        bladeOrchardMatches
     ) { values ->
         val prefs = values[0] as DashboardPreferences
         @Suppress("UNCHECKED_CAST")
@@ -274,12 +282,15 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
         @Suppress("UNCHECKED_CAST")
         val juglrList = values[5] as List<JuglrMatchRecordEntity>
         val stats = values[6] as CareerStatsSummary
+        @Suppress("UNCHECKED_CAST")
+        val bladeOrchardList = values[7] as List<BladeOrchardMatchRecordEntity>
 
         val bowlingPlays = maxOf(bowlingList.size, prefs.launchCounts[GameId.BOWLING] ?: 0)
         val courtPlays = maxOf(courtList.size, prefs.launchCounts[GameId.COURT] ?: 0)
         val soccerPlays = maxOf(soccerList.size, prefs.launchCounts[GameId.SOCCER] ?: 0)
         val balloonPlays = maxOf(balloonList.size, prefs.launchCounts[GameId.BALLOON] ?: 0)
         val juglrPlays = maxOf(juglrList.size, prefs.launchCounts[GameId.JUGLR] ?: 0)
+        val bladeOrchardPlays = maxOf(bladeOrchardList.size, prefs.launchCounts[GameId.BLADE_ORCHARD] ?: 0)
 
         val usageMap = mapOf(
             GameId.BOWLING to GameUsageRecord(
@@ -306,6 +317,11 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
                 playCount = juglrPlays,
                 lastPlayedMs = maxOf(juglrList.firstOrNull()?.timestampMs ?: 0L, prefs.lastLaunchMs[GameId.JUGLR] ?: 0L),
                 highlightStat = juglrList.maxOfOrNull { it.topScore }?.takeIf { it > 0 }?.let { "High $it pts" } ?: "Body Physics"
+            ),
+            GameId.BLADE_ORCHARD to GameUsageRecord(
+                playCount = bladeOrchardPlays,
+                lastPlayedMs = maxOf(bladeOrchardList.firstOrNull()?.timestampMs ?: 0L, prefs.lastLaunchMs[GameId.BLADE_ORCHARD] ?: 0L),
+                highlightStat = bladeOrchardList.maxOfOrNull { maxOf(it.p1Score, it.p2Score) }?.takeIf { it > 0 }?.let { "Best $it pts" } ?: "Action Slicer"
             )
         )
         GameCatalog.buildSortedItems(usageMap, prefs.sortMode)

@@ -23,6 +23,7 @@ import com.kodersoft.core.model.Handedness
 import com.kodersoft.core.model.ScreenOrientationOption
 import com.kodersoft.core.model.ThemeMode
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -88,6 +89,7 @@ class SettingsRepository(private val context: Context) {
         val DASHBOARD_BG_THEME = stringPreferencesKey("dashboard_bg_theme")
         val DASHBOARD_MOTION_NAV = booleanPreferencesKey("dashboard_motion_nav")
         val PADDLE_SMASH_HIGHEST_STAGE = intPreferencesKey("paddle_smash_highest_stage")
+        fun bladeOrchardBestScoreKey(modeName: String) = intPreferencesKey("blade_orchard_best_${modeName.lowercase()}")
 
         fun gameLaunchCountKey(id: GameId) = intPreferencesKey("game_launch_count_${id.storageKey}")
         fun gameLastLaunchKey(id: GameId) = longPreferencesKey("game_last_launch_${id.storageKey}")
@@ -374,6 +376,21 @@ class SettingsRepository(private val context: Context) {
             val current = prefs[Keys.PADDLE_SMASH_HIGHEST_STAGE] ?: 1
             if (clamped > current) {
                 prefs[Keys.PADDLE_SMASH_HIGHEST_STAGE] = clamped
+            }
+        }
+    }
+
+    suspend fun getBladeOrchardBestScore(modeName: String): Int {
+        val prefs = context.settingsDataStore.data.first()
+        return prefs[Keys.bladeOrchardBestScoreKey(modeName)] ?: 0
+    }
+
+    suspend fun updateBladeOrchardBestScore(modeName: String, score: Int) {
+        val key = Keys.bladeOrchardBestScoreKey(modeName)
+        context.settingsDataStore.edit { prefs ->
+            val current = prefs[key] ?: 0
+            if (score > current) {
+                prefs[key] = score
             }
         }
     }
