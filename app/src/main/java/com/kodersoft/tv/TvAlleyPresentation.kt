@@ -63,6 +63,8 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.kodersoft.data.BowlerProfileEntity
 import com.kodersoft.data.CareerStatsSummary
+import com.kodersoft.model.AirSlashMatchPhase
+import com.kodersoft.model.AirSlashUiState
 import com.kodersoft.model.AppSettings
 import com.kodersoft.model.BallTheme
 import com.kodersoft.model.BowlerLoadout
@@ -87,6 +89,7 @@ import com.kodersoft.model.ThemeMode
 import com.kodersoft.model.TrajectoryPreviewMode
 import com.kodersoft.ui.components.ArcadeScoreboardStrip
 import com.kodersoft.ui.components.BowlingAlleyCanvas
+import com.kodersoft.ui.components.AirSlashArenaCanvas
 import com.kodersoft.ui.components.CourtArenaCanvas
 import com.kodersoft.ui.components.JuglrArenaCanvas
 import com.kodersoft.ui.components.PinDeckRadarOverlay
@@ -115,7 +118,8 @@ enum class TvLobbyGame(val title: String, val subtitle: String, val accent: Colo
     BOWLING("Motion Bowling", "10-Frame, Spare & Knockout", ArcadeCoral),
     COURT("Court Rally", "Tennis, Badminton & Pickleball", ArcadeAqua),
     SOCCER("Penalty Kick", "Shootout & Golden Ball", ArcadeMint),
-    JUGLR("AR Juglr", "Full-Body Reflex Juggling", ArcadeGold)
+    JUGLR("AR Juglr", "Full-Body Reflex Juggling", ArcadeGold),
+    AIRSLASH("AirSlash", "3D Slash & 2D Catch Rhythm", ArcadeCoral)
 }
 
 data class TvLobbyUiState(
@@ -157,6 +161,8 @@ class TvAlleyPresentation(
     private val kickerLoadoutFlow: StateFlow<BowlerLoadout> = MutableStateFlow(BowlerLoadout()),
     private val juglrStateFlow: StateFlow<JuglrUiState> = MutableStateFlow(JuglrUiState()),
     private val isInJuglrArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
+    private val airSlashStateFlow: StateFlow<AirSlashUiState> = MutableStateFlow(AirSlashUiState()),
+    private val isInAirSlashArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
     private val tvLobbyStateFlow: StateFlow<TvLobbyUiState> = MutableStateFlow(TvLobbyUiState())
 ) : Presentation(outerContext, display), LifecycleOwner, SavedStateRegistryOwner {
 
@@ -190,10 +196,12 @@ class TvAlleyPresentation(
                 val isInCourtArena by isInCourtArenaFlow.collectAsStateWithLifecycle()
                 val isInSoccerArena by isInSoccerArenaFlow.collectAsStateWithLifecycle()
                 val isInJuglrArena by isInJuglrArenaFlow.collectAsStateWithLifecycle()
+                val isInAirSlashArena by isInAirSlashArenaFlow.collectAsStateWithLifecycle()
                 val gameState by gameStateFlow.collectAsStateWithLifecycle()
                 val courtState by courtStateFlow.collectAsStateWithLifecycle()
                 val soccerState by soccerStateFlow.collectAsStateWithLifecycle()
                 val juglrState by juglrStateFlow.collectAsStateWithLifecycle()
+                val airSlashState by airSlashStateFlow.collectAsStateWithLifecycle()
                 val tvLobbyState by tvLobbyStateFlow.collectAsStateWithLifecycle()
                 val kickerLoadout by kickerLoadoutFlow.collectAsStateWithLifecycle()
                 val obstaclePhase by obstacleAnimPhaseFlow.collectAsStateWithLifecycle()
@@ -208,6 +216,12 @@ class TvAlleyPresentation(
 
                 StrikeMotionTheme(darkTheme = useDarkTheme) {
                     when {
+                        isInAirSlashArena -> {
+                            TvBroadcastAirSlashContent(
+                                state = airSlashState,
+                                displayName = display.name ?: "External TV"
+                            )
+                        }
                         isInJuglrArena -> {
                             TvBroadcastJuglrContent(
                                 state = juglrState,
@@ -1851,6 +1865,67 @@ private fun TvRearCameraSkeletonOverlay(
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center
             )
+        }
+    }
+}
+
+@Composable
+private fun TvBroadcastAirSlashContent(
+    state: AirSlashUiState,
+    displayName: String
+) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        AirSlashArenaCanvas(
+            setup = state.setup,
+            songTimeSec = state.songTimeSec,
+            p1 = state.p1,
+            p2 = state.p2,
+            modifier = Modifier.fillMaxSize()
+        )
+        Row(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 16.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = ArcadeNavy.copy(alpha = 0.85f),
+                border = BorderStroke(1.5.dp, ArcadeAqua)
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                    Text("AIRSLASH • $displayName", color = ArcadeGold, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold)
+                    Text("${state.p1.playerName}: ${state.p1.score} (${state.p1.combo}x)", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            }
+            state.p2?.let { p2 ->
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = ArcadeNavy.copy(alpha = 0.85f),
+                    border = BorderStroke(1.5.dp, ArcadeCoral)
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                        Text("${p2.playerName}: ${p2.score} (${p2.combo}x)", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+        if (state.matchPhase == AirSlashMatchPhase.CALIBRATING) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = ArcadeNavy.copy(alpha = 0.92f),
+                    border = BorderStroke(2.dp, ArcadeAqua)
+                ) {
+                    Text(
+                        text = state.p1.calibration.hintText,
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(24.dp)
+                    )
+                }
+            }
         }
     }
 }

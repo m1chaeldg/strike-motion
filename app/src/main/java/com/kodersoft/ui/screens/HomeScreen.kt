@@ -100,6 +100,7 @@ fun HomeScreen(
     onPlayCourt: () -> Unit = {},
     onPlaySoccer: () -> Unit = {},
     onPlayJuglr: () -> Unit = {},
+    onPlayAirSlash: () -> Unit = {},
     onOpenProShop: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenHallOfFame: () -> Unit,
@@ -220,6 +221,15 @@ fun HomeScreen(
                             modifier = Modifier.weight(1f)
                         )
                     }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    ArcadeActionButton(
+                        text = stringResource(R.string.cta_play_airslash),
+                        icon = Icons.Outlined.Whatshot,
+                        containerColor = ArcadeCoral,
+                        rimColor = ArcadeCoralDark,
+                        onClick = onPlayAirSlash,
+                        testTagName = "home_play_airslash_button"
+                    )
                     Spacer(modifier = Modifier.height(12.dp))
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -323,6 +333,15 @@ fun HomeScreen(
                     contentColor = ArcadeNavy,
                     onClick = onPlayJuglr,
                     testTagName = "home_play_juglr_button"
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                ArcadeActionButton(
+                    text = stringResource(R.string.cta_play_airslash),
+                    icon = Icons.Filled.Whatshot,
+                    containerColor = ArcadeCoral,
+                    rimColor = ArcadeCoralDark,
+                    onClick = onPlayAirSlash,
+                    testTagName = "home_play_airslash_button"
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(

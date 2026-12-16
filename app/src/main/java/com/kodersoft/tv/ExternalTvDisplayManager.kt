@@ -9,6 +9,7 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import com.kodersoft.data.BowlerProfileEntity
 import com.kodersoft.data.CareerStatsSummary
+import com.kodersoft.model.AirSlashUiState
 import com.kodersoft.model.AppSettings
 import com.kodersoft.model.BowlerLoadout
 import com.kodersoft.model.BowlingUiState
@@ -41,6 +42,8 @@ class ExternalTvDisplayManager(
     private val kickerLoadoutFlow: StateFlow<BowlerLoadout> = MutableStateFlow(BowlerLoadout()),
     private val juglrStateFlow: StateFlow<JuglrUiState> = MutableStateFlow(JuglrUiState()),
     private val isInJuglrArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
+    private val airSlashStateFlow: StateFlow<AirSlashUiState> = MutableStateFlow(AirSlashUiState()),
+    private val isInAirSlashArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
     private val tvLobbyStateFlow: StateFlow<TvLobbyUiState> = MutableStateFlow(TvLobbyUiState())
 ) {
     private val displayManager =
@@ -138,6 +141,8 @@ class ExternalTvDisplayManager(
                 kickerLoadoutFlow = kickerLoadoutFlow,
                 juglrStateFlow = juglrStateFlow,
                 isInJuglrArenaFlow = isInJuglrArenaFlow,
+                airSlashStateFlow = airSlashStateFlow,
+                isInAirSlashArenaFlow = isInAirSlashArenaFlow,
                 tvLobbyStateFlow = tvLobbyStateFlow
             )
             pres.show()
