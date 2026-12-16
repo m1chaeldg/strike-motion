@@ -41,6 +41,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -50,10 +51,14 @@ import com.kodersoft.core.auth.signOutGoogle
 import com.kodersoft.core.data.BowlingDatabase
 import com.kodersoft.core.data.CloudSyncRepository
 import com.kodersoft.core.data.CloudSyncViewModel
+import com.kodersoft.core.data.CloudUiState
 import com.kodersoft.core.data.ScoreRepository
 import com.kodersoft.core.data.SettingsRepository
+import com.kodersoft.core.model.CloudAccountState
+import com.kodersoft.core.model.CloudSyncStatus
 import com.kodersoft.core.model.ExternalTvState
 import com.kodersoft.core.model.Handedness
+import com.kodersoft.core.model.LeaderboardEntry
 import com.kodersoft.core.model.PoseSnapshot
 import com.kodersoft.core.model.ScreenOrientationOption
 import com.kodersoft.core.model.ThemeMode
@@ -144,33 +149,56 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private const val OFFLINE_LOCAL_USER_ID = "local_offline"
+
 @Composable
 fun StrikeMotionAuthGate(
     onApplyOrientation: (ScreenOrientationOption) -> Unit,
-    auth: FirebaseAuth = Firebase.auth
+    auth: FirebaseAuth? = null
 ) {
-    val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
+    val context = LocalContext.current
+    val firebaseAuth = remember(context, auth) {
+        auth ?: runCatching {
+            if (FirebaseApp.getApps(context).isNotEmpty()) Firebase.auth else null
+        }.getOrNull()
+    }
+
+    if (firebaseAuth == null) {
+        StrikeMotionSession(
+            uid = OFFLINE_LOCAL_USER_ID,
+            displayName = null,
+            cloudViewModel = null,
+            onApplyOrientation = onApplyOrientation
+        )
+        return
+    }
+
+    var useOfflineMode by rememberSaveable { mutableStateOf(false) }
+    val currentUser by firebaseAuth.authStateFlow().collectAsStateWithLifecycle(initialValue = firebaseAuth.currentUser)
     val user = currentUser
 
-    if (user == null) {
+    if (user == null && !useOfflineMode) {
         StrikeMotionTheme(darkTheme = isSystemInDarkTheme()) {
             AuthScreen(
                 onAuthSuccess = {
                     // AuthStateListener updates currentUser reactively
+                },
+                onContinueOffline = {
+                    useOfflineMode = true
                 }
             )
         }
+    } else if (user == null) {
+        StrikeMotionSession(
+            uid = OFFLINE_LOCAL_USER_ID,
+            displayName = null,
+            cloudViewModel = null,
+            onApplyOrientation = onApplyOrientation,
+            onExitOfflineToSignIn = { useOfflineMode = false }
+        )
     } else {
         val uid = user.uid
         key(uid) {
-            val gameViewModel: StrikeMotionViewModel = viewModel(key = "game_$uid")
-            val courtViewModel: CourtViewModel = viewModel(key = "court_$uid")
-            val soccerViewModel: SoccerViewModel = viewModel(key = "soccer_$uid")
-            val balloonViewModel: BalloonViewModel = viewModel(key = "balloon_$uid")
-            val juglrViewModel: JuglrViewModel = viewModel(key = "juglr_$uid")
-            val airSlashViewModel: AirSlashViewModel = viewModel(key = "airslash_$uid")
-            val paddleSmashViewModel: PaddleSmashViewModel = viewModel(key = "paddlesmash_$uid")
-            val bladeOrchardViewModel: BladeOrchardViewModel = viewModel(key = "bladeorchard_$uid")
             val cloudViewModel: CloudSyncViewModel = viewModel(
                 key = "cloud_$uid",
                 factory = viewModelFactory {
@@ -192,34 +220,62 @@ fun StrikeMotionAuthGate(
                 }
             )
 
-            val savedProfilesForBalloon by gameViewModel.savedBowlerProfiles.collectAsStateWithLifecycle()
-            LaunchedEffect(uid, user.displayName, savedProfilesForBalloon) {
-                user.displayName?.takeIf { it.isNotBlank() }?.let {
-                    gameViewModel.seedDefaultPlayerName(it)
-                    courtViewModel.seedDefaultPlayerName(it)
-                    soccerViewModel.seedDefaultPlayerName(it)
-                    airSlashViewModel.seedDefaultPlayerName(it)
-                }
-                balloonViewModel.seedFromSavedProfiles(savedProfilesForBalloon, user.displayName)
-                juglrViewModel.seedFromSavedProfiles(savedProfilesForBalloon, user.displayName)
-                paddleSmashViewModel.seedFromSavedProfiles(savedProfilesForBalloon, user.displayName)
-                bladeOrchardViewModel.seedFromSavedProfiles(savedProfilesForBalloon, user.displayName)
-            }
-
-            StrikeMotionRoot(
-                onApplyOrientation = onApplyOrientation,
-                viewModel = gameViewModel,
-                courtViewModel = courtViewModel,
-                soccerViewModel = soccerViewModel,
-                balloonViewModel = balloonViewModel,
-                juglrViewModel = juglrViewModel,
-                airSlashViewModel = airSlashViewModel,
-                paddleSmashViewModel = paddleSmashViewModel,
-                bladeOrchardViewModel = bladeOrchardViewModel,
+            StrikeMotionSession(
+                uid = uid,
+                displayName = user.displayName,
                 cloudViewModel = cloudViewModel,
-                currentUserId = uid
+                onApplyOrientation = onApplyOrientation
             )
         }
+    }
+}
+
+@Composable
+private fun StrikeMotionSession(
+    uid: String,
+    displayName: String?,
+    cloudViewModel: CloudSyncViewModel?,
+    onApplyOrientation: (ScreenOrientationOption) -> Unit,
+    onExitOfflineToSignIn: (() -> Unit)? = null
+) {
+    key(uid) {
+        val gameViewModel: StrikeMotionViewModel = viewModel(key = "game_$uid")
+        val courtViewModel: CourtViewModel = viewModel(key = "court_$uid")
+        val soccerViewModel: SoccerViewModel = viewModel(key = "soccer_$uid")
+        val balloonViewModel: BalloonViewModel = viewModel(key = "balloon_$uid")
+        val juglrViewModel: JuglrViewModel = viewModel(key = "juglr_$uid")
+        val airSlashViewModel: AirSlashViewModel = viewModel(key = "airslash_$uid")
+        val paddleSmashViewModel: PaddleSmashViewModel = viewModel(key = "paddlesmash_$uid")
+        val bladeOrchardViewModel: BladeOrchardViewModel = viewModel(key = "bladeorchard_$uid")
+
+        val savedProfilesForBalloon by gameViewModel.savedBowlerProfiles.collectAsStateWithLifecycle()
+        LaunchedEffect(uid, displayName, savedProfilesForBalloon) {
+            displayName?.takeIf { it.isNotBlank() }?.let {
+                gameViewModel.seedDefaultPlayerName(it)
+                courtViewModel.seedDefaultPlayerName(it)
+                soccerViewModel.seedDefaultPlayerName(it)
+                airSlashViewModel.seedDefaultPlayerName(it)
+            }
+            balloonViewModel.seedFromSavedProfiles(savedProfilesForBalloon, displayName)
+            juglrViewModel.seedFromSavedProfiles(savedProfilesForBalloon, displayName)
+            paddleSmashViewModel.seedFromSavedProfiles(savedProfilesForBalloon, displayName)
+            bladeOrchardViewModel.seedFromSavedProfiles(savedProfilesForBalloon, displayName)
+        }
+
+        StrikeMotionRoot(
+            onApplyOrientation = onApplyOrientation,
+            viewModel = gameViewModel,
+            courtViewModel = courtViewModel,
+            soccerViewModel = soccerViewModel,
+            balloonViewModel = balloonViewModel,
+            juglrViewModel = juglrViewModel,
+            airSlashViewModel = airSlashViewModel,
+            paddleSmashViewModel = paddleSmashViewModel,
+            bladeOrchardViewModel = bladeOrchardViewModel,
+            cloudViewModel = cloudViewModel,
+            currentUserId = uid,
+            onExitOfflineToSignIn = onExitOfflineToSignIn
+        )
     }
 }
 
@@ -234,8 +290,9 @@ fun StrikeMotionRoot(
     airSlashViewModel: AirSlashViewModel,
     paddleSmashViewModel: PaddleSmashViewModel,
     bladeOrchardViewModel: BladeOrchardViewModel,
-    cloudViewModel: CloudSyncViewModel,
-    currentUserId: String
+    cloudViewModel: CloudSyncViewModel?,
+    currentUserId: String,
+    onExitOfflineToSignIn: (() -> Unit)? = null
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val useDarkTheme = when (settings.themeMode) {
@@ -256,7 +313,8 @@ fun StrikeMotionRoot(
             paddleSmashViewModel = paddleSmashViewModel,
             bladeOrchardViewModel = bladeOrchardViewModel,
             cloudViewModel = cloudViewModel,
-            currentUserId = currentUserId
+            currentUserId = currentUserId,
+            onExitOfflineToSignIn = onExitOfflineToSignIn
         )
     }
 }
@@ -272,8 +330,9 @@ fun StrikeMotionApp(
     airSlashViewModel: AirSlashViewModel,
     paddleSmashViewModel: PaddleSmashViewModel,
     bladeOrchardViewModel: BladeOrchardViewModel,
-    cloudViewModel: CloudSyncViewModel,
-    currentUserId: String
+    cloudViewModel: CloudSyncViewModel?,
+    currentUserId: String,
+    onExitOfflineToSignIn: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -342,8 +401,22 @@ fun StrikeMotionApp(
     val bladeOrchardState by bladeOrchardViewModel.uiState.collectAsStateWithLifecycle()
     val bladeOrchardLiveArFrame by bladeOrchardViewModel.liveArFrame.collectAsStateWithLifecycle()
 
-    val cloudAccount by cloudViewModel.accountState.collectAsStateWithLifecycle()
-    val globalLeaderboardState by cloudViewModel.globalLeaderboard.collectAsStateWithLifecycle()
+    val cloudAccount by (cloudViewModel?.accountState ?: remember(currentUserId) {
+        MutableStateFlow(
+            CloudAccountState(
+                userId = currentUserId,
+                displayName = "Local Player",
+                email = "",
+                syncStatus = CloudSyncStatus.OFFLINE_OR_ERROR,
+                lastError = "Offline local play"
+            )
+        )
+    }).collectAsStateWithLifecycle()
+    val globalLeaderboardState by (cloudViewModel?.globalLeaderboard ?: remember {
+        MutableStateFlow<CloudUiState<List<LeaderboardEntry>>>(
+            CloudUiState.Error("Offline local play: global leaderboard unavailable")
+        )
+    }).collectAsStateWithLifecycle()
     val dashboardPrefs by viewModel.dashboardPreferences.collectAsStateWithLifecycle()
     val dashboardGames by viewModel.dashboardGames.collectAsStateWithLifecycle()
 
@@ -1033,13 +1106,18 @@ fun StrikeMotionApp(
                 settings = settings,
                 externalTvState = externalTvState,
                 cloudAccount = cloudAccount,
-                onSyncNow = cloudViewModel::syncNow,
+                onSyncNow = { cloudViewModel?.syncNow() },
                 onSignOut = {
-                    signOutGoogle(
-                        credentialManager = credentialManager,
-                        scope = scope,
-                        onBeforeSignOut = { viewModel.stopMatchLoop() }
-                    )
+                    if (cloudViewModel != null) {
+                        signOutGoogle(
+                            credentialManager = credentialManager,
+                            scope = scope,
+                            onBeforeSignOut = { viewModel.stopMatchLoop() }
+                        )
+                    } else {
+                        viewModel.stopMatchLoop()
+                        onExitOfflineToSignIn?.invoke()
+                    }
                 },
                 onBack = { navController.popBackStack() },
                 onOpenCalibration = { navController.navigate(ROUTE_CALIBRATION) },
@@ -1097,7 +1175,7 @@ fun StrikeMotionApp(
                 settings = settings,
                 globalLeaderboardState = globalLeaderboardState,
                 currentUserId = currentUserId,
-                onRetryGlobalLeaderboard = cloudViewModel::retryLeaderboard,
+                onRetryGlobalLeaderboard = { cloudViewModel?.retryLeaderboard() },
                 onSelectLaneTheme = viewModel::selectLaneTheme,
                 onSelectPinSetTheme = viewModel::selectPinSetTheme,
                 onOpenProShop = { navController.navigate(ROUTE_PRO_SHOP) },
