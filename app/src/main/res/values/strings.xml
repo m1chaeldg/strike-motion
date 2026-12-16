@@ -4,7 +4,8 @@
     <string name="cta_play_match">Play Bowling</string>
     <string name="cta_play_court">Tennis &amp; Badminton</string>
     <string name="cta_play_soccer">Soccer Shootout</string>
-    <string name="cta_play_juglr">Juglr AR</string>
+    <string name="cta_play_balloon">Pop the Balloon</string>
+    <string name="cta_play_juglr">Play Juglr</string>
     <string name="cta_play_airslash">AirSlash Rhythm</string>
     <string name="cta_play_history">Play History</string>
     <string name="cta_camera_setup">Camera Setup</string>
@@ -13,10 +14,14 @@
     <string name="setup_title">Party Match Setup</string>
     <string name="court_setup_title">Tennis &amp; Badminton</string>
     <string name="soccer_setup_title">Soccer Penalty Shootout</string>
+    <string name="balloon_setup_title">Pop the Balloon Party</string>
+    <string name="juglr_setup_title">Juglr Body Physics</string>
     <string name="setup_players_label">Players</string>
     <string name="setup_start_bowling">Step Up &amp; Bowl</string>
     <string name="setup_start_court">Step Onto Court</string>
     <string name="setup_start_soccer">Step Up &amp; Kick</string>
+    <string name="setup_start_balloon">Let\'s Pop Balloons!</string>
+    <string name="setup_start_juglr">Step In &amp; Juggle!</string>
     <string name="settings_title">Camera &amp; TV Settings</string>
     <string name="calibration_title">Body Calibration</string>
     <string name="hall_of_fame_title">Hall of Fame</string>
@@ -32,6 +37,7 @@
     <string name="cd_flip_camera">Switch between front and back camera</string>
     <string name="cd_toggle_sound">Toggle sound effects</string>
     <string name="cd_toggle_touch">Switch between camera motion and touch controls</string>
+    <string name="cd_toggle_ar">Toggle Live Room AR camera backdrop</string>
     <string name="cd_pause">Open match menu</string>
     <string name="cd_hero_banner">StrikeMotion arcade bowling alley banner</string>
     <string name="cd_trophy_art">Golden bowling trophy illustration</string>

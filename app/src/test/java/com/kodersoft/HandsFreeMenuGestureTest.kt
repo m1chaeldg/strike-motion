@@ -1,11 +1,11 @@
-package com.kodersoft
+﻿package com.kodersoft
 
-import com.kodersoft.model.Handedness
-import com.kodersoft.model.JointPoint
-import com.kodersoft.model.PoseSnapshot
-import com.kodersoft.motion.LobbyGestureTracker
-import com.kodersoft.motion.PostGameGestureTracker
-import com.kodersoft.motion.RacketGestureProcessor
+import com.kodersoft.core.model.Handedness
+import com.kodersoft.core.model.JointPoint
+import com.kodersoft.core.model.PoseSnapshot
+import com.kodersoft.core.motion.LobbyGestureTracker
+import com.kodersoft.core.motion.PostGameGestureTracker
+import com.kodersoft.core.motion.RacketGestureProcessor
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test

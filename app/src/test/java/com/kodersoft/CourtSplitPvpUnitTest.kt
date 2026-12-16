@@ -1,13 +1,13 @@
 package com.kodersoft
 
-import com.kodersoft.engine.CourtRulesEngine
-import com.kodersoft.model.CourtMatchLength
-import com.kodersoft.model.CourtSport
-import com.kodersoft.model.CourtTeam
-import com.kodersoft.model.Handedness
-import com.kodersoft.model.JointPoint
-import com.kodersoft.model.PoseSnapshot
-import com.kodersoft.motion.RacketGestureProcessor
+import com.kodersoft.games.court.CourtRulesEngine
+import com.kodersoft.games.court.CourtMatchLength
+import com.kodersoft.games.court.CourtSport
+import com.kodersoft.games.court.CourtTeam
+import com.kodersoft.core.model.Handedness
+import com.kodersoft.core.model.JointPoint
+import com.kodersoft.core.model.PoseSnapshot
+import com.kodersoft.games.court.RacketGestureProcessor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
