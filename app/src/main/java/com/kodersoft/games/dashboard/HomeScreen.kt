@@ -124,6 +124,7 @@ fun HomeScreen(
     onPlayAirSlash: () -> Unit = {},
     onPlayPaddleSmash: () -> Unit = {},
     onPlayBladeOrchard: () -> Unit = {},
+    onPlayBonkBurrow: () -> Unit = {},
     onOpenProShop: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenHallOfFame: () -> Unit,
@@ -178,6 +179,7 @@ fun HomeScreen(
             GameId.AIR_SLASH -> onPlayAirSlash()
             GameId.PADDLE_SMASH -> onPlayPaddleSmash()
             GameId.BLADE_ORCHARD -> onPlayBladeOrchard()
+            GameId.BONK_BURROW -> onPlayBonkBurrow()
         }
     }
 

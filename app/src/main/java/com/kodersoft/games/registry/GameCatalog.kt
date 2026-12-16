@@ -28,7 +28,8 @@ enum class GameId(val storageKey: String) {
     JUGLR("juglr"),
     AIR_SLASH("airslash"),
     PADDLE_SMASH("paddlesmash"),
-    BLADE_ORCHARD("bladeorchard")
+    BLADE_ORCHARD("bladeorchard"),
+    BONK_BURROW("bonkburrow")
 }
 
 enum class DashboardLayoutMode(val label: String) {
@@ -215,6 +216,19 @@ object GameCatalog {
             contentColor = Color.White,
             icon = Icons.Filled.ContentCut,
             featuredOrder = 7
+        ),
+        GameCatalogEntry(
+            id = GameId.BONK_BURROW,
+            title = "Bonk Burrow",
+            subtitle = "Whac-a-Mole reflex burrows, Golden 2x moles & 2P showdown",
+            category = "Starter Pack",
+            playerCapacityLabel = "1–2P",
+            controlHint = "Dual-Hand Mallet",
+            primaryColor = ArcadeGold,
+            rimColor = ArcadeGoldDark,
+            contentColor = ArcadeNavy,
+            icon = Icons.Filled.Celebration,
+            featuredOrder = 8
         )
     )
 

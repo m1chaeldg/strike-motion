@@ -18,6 +18,7 @@ import com.kodersoft.core.model.ExternalTvState
 import com.kodersoft.games.airslash.AirSlashUiState
 import com.kodersoft.games.balloon.BalloonUiState
 import com.kodersoft.games.bladeorchard.BladeOrchardUiState
+import com.kodersoft.games.bonkburrow.BonkBurrowUiState
 import com.kodersoft.games.court.CourtUiState
 import com.kodersoft.games.juglr.JuglrUiState
 import com.kodersoft.games.paddlesmash.PaddleSmashUiState
@@ -59,6 +60,9 @@ class ExternalTvDisplayManager(
     private val bladeOrchardStateFlow: StateFlow<BladeOrchardUiState> = MutableStateFlow(BladeOrchardUiState()),
     private val isInBladeOrchardArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
     private val bladeOrchardLiveArFrameFlow: StateFlow<ImageBitmap?> = MutableStateFlow(null),
+    private val bonkBurrowStateFlow: StateFlow<BonkBurrowUiState> = MutableStateFlow(BonkBurrowUiState()),
+    private val isInBonkBurrowArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
+    private val bonkBurrowLiveArFrameFlow: StateFlow<ImageBitmap?> = MutableStateFlow(null),
     private val dashboardTvStateFlow: StateFlow<DashboardTvState> = MutableStateFlow(DashboardTvState()),
     private val tvLobbyStateFlow: StateFlow<TvLobbyUiState> = MutableStateFlow(TvLobbyUiState())
 ) {
@@ -169,6 +173,9 @@ class ExternalTvDisplayManager(
                 bladeOrchardStateFlow = bladeOrchardStateFlow,
                 isInBladeOrchardArenaFlow = isInBladeOrchardArenaFlow,
                 bladeOrchardLiveArFrameFlow = bladeOrchardLiveArFrameFlow,
+                bonkBurrowStateFlow = bonkBurrowStateFlow,
+                isInBonkBurrowArenaFlow = isInBonkBurrowArenaFlow,
+                bonkBurrowLiveArFrameFlow = bonkBurrowLiveArFrameFlow,
                 dashboardTvStateFlow = dashboardTvStateFlow,
                 tvLobbyStateFlow = tvLobbyStateFlow
             )

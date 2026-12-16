@@ -5,7 +5,7 @@ import com.kodersoft.core.model.JointPoint
 import com.kodersoft.core.model.PoseSnapshot
 import com.kodersoft.core.motion.LobbyGestureTracker
 import com.kodersoft.core.motion.PostGameGestureTracker
-import com.kodersoft.core.motion.RacketGestureProcessor
+import com.kodersoft.games.court.RacketGestureProcessor
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test

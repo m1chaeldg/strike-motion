@@ -322,6 +322,11 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
                 playCount = bladeOrchardPlays,
                 lastPlayedMs = maxOf(bladeOrchardList.firstOrNull()?.timestampMs ?: 0L, prefs.lastLaunchMs[GameId.BLADE_ORCHARD] ?: 0L),
                 highlightStat = bladeOrchardList.maxOfOrNull { maxOf(it.p1Score, it.p2Score) }?.takeIf { it > 0 }?.let { "Best $it pts" } ?: "Action Slicer"
+            ),
+            GameId.BONK_BURROW to GameUsageRecord(
+                playCount = prefs.launchCounts[GameId.BONK_BURROW] ?: 0,
+                lastPlayedMs = prefs.lastLaunchMs[GameId.BONK_BURROW] ?: 0L,
+                highlightStat = "Starter Pack"
             )
         )
         GameCatalog.buildSortedItems(usageMap, prefs.sortMode)

@@ -13,6 +13,7 @@ import com.kodersoft.games.airslash.AirSlashWallZone
 import com.kodersoft.core.model.JointPoint
 import com.kodersoft.games.airslash.AirSlashGestureProcessor
 import com.kodersoft.games.airslash.AirSlashProcessedPose
+import com.kodersoft.games.airslash.AirSlashRhythmEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

@@ -105,6 +105,9 @@ import com.kodersoft.games.balloon.BalloonUiState
 import com.kodersoft.games.bladeorchard.BladeOrchardArenaCanvas
 import com.kodersoft.games.bladeorchard.BladeOrchardGameMode
 import com.kodersoft.games.bladeorchard.BladeOrchardUiState
+import com.kodersoft.games.bonkburrow.BonkBurrowArenaCanvas
+import com.kodersoft.games.bonkburrow.BonkBurrowGameMode
+import com.kodersoft.games.bonkburrow.BonkBurrowUiState
 import com.kodersoft.games.bowling.BowlingAlleyCanvas
 import com.kodersoft.games.bowling.PinDeckRadarOverlay
 import com.kodersoft.games.court.CourtArenaCanvas
@@ -134,7 +137,8 @@ enum class TvLobbyGame(val title: String, val subtitle: String, val accent: Colo
     JUGLR("AR Juglr", "Full-Body Reflex Juggling", ArcadeGold),
     AIRSLASH("AirSlash", "3D Slash & 2D Catch Rhythm", ArcadeCoral),
     PADDLE_SMASH("Paddle Smash", "Neon Motion Brick Buster", ArcadeAqua),
-    BLADE_ORCHARD("Blade Orchard", "Katana Fruit Slicer & Combo Blitz", ArcadeCoral)
+    BLADE_ORCHARD("Blade Orchard", "Katana Fruit Slicer & Combo Blitz", ArcadeCoral),
+    BONK_BURROW("Bonk Burrow", "Whac-a-Mole Reflex Burrows", ArcadeGold)
 }
 
 data class TvLobbyUiState(
@@ -188,6 +192,9 @@ class TvAlleyPresentation(
     private val bladeOrchardStateFlow: StateFlow<BladeOrchardUiState> = MutableStateFlow(BladeOrchardUiState()),
     private val isInBladeOrchardArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
     private val bladeOrchardLiveArFrameFlow: StateFlow<ImageBitmap?> = MutableStateFlow(null),
+    private val bonkBurrowStateFlow: StateFlow<BonkBurrowUiState> = MutableStateFlow(BonkBurrowUiState()),
+    private val isInBonkBurrowArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
+    private val bonkBurrowLiveArFrameFlow: StateFlow<ImageBitmap?> = MutableStateFlow(null),
     private val dashboardTvStateFlow: StateFlow<DashboardTvState> = MutableStateFlow(DashboardTvState()),
     private val tvLobbyStateFlow: StateFlow<TvLobbyUiState> = MutableStateFlow(TvLobbyUiState())
 ) : Presentation(outerContext, display), LifecycleOwner, SavedStateRegistryOwner {
@@ -226,6 +233,7 @@ class TvAlleyPresentation(
                 val isInAirSlashArena by isInAirSlashArenaFlow.collectAsStateWithLifecycle()
                 val isInPaddleSmashArena by isInPaddleSmashArenaFlow.collectAsStateWithLifecycle()
                 val isInBladeOrchardArena by isInBladeOrchardArenaFlow.collectAsStateWithLifecycle()
+                val isInBonkBurrowArena by isInBonkBurrowArenaFlow.collectAsStateWithLifecycle()
                 val gameState by gameStateFlow.collectAsStateWithLifecycle()
                 val courtState by courtStateFlow.collectAsStateWithLifecycle()
                 val soccerState by soccerStateFlow.collectAsStateWithLifecycle()
@@ -238,6 +246,8 @@ class TvAlleyPresentation(
                 val paddleSmashLiveArFrame by paddleSmashLiveArFrameFlow.collectAsStateWithLifecycle()
                 val bladeOrchardState by bladeOrchardStateFlow.collectAsStateWithLifecycle()
                 val bladeOrchardLiveArFrame by bladeOrchardLiveArFrameFlow.collectAsStateWithLifecycle()
+                val bonkBurrowState by bonkBurrowStateFlow.collectAsStateWithLifecycle()
+                val bonkBurrowLiveArFrame by bonkBurrowLiveArFrameFlow.collectAsStateWithLifecycle()
                 val tvLobbyState by tvLobbyStateFlow.collectAsStateWithLifecycle()
                 val kickerLoadout by kickerLoadoutFlow.collectAsStateWithLifecycle()
                 val obstaclePhase by obstacleAnimPhaseFlow.collectAsStateWithLifecycle()
@@ -253,6 +263,13 @@ class TvAlleyPresentation(
 
                 StrikeMotionTheme(darkTheme = useDarkTheme) {
                     when {
+                        isInBonkBurrowArena -> {
+                            TvBroadcastBonkBurrowContent(
+                                state = bonkBurrowState,
+                                liveArFrame = bonkBurrowLiveArFrame,
+                                displayName = display.name ?: "External TV"
+                            )
+                        }
                         isInBladeOrchardArena -> {
                             TvBroadcastBladeOrchardContent(
                                 state = bladeOrchardState,
@@ -2107,6 +2124,72 @@ private fun TvBroadcastBladeOrchardContent(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     Icon(Icons.Filled.Tv, contentDescription = null, tint = ArcadeCoral, modifier = Modifier.size(18.dp))
+                    Text(
+                        text = displayName,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvBroadcastBonkBurrowContent(
+    state: BonkBurrowUiState,
+    liveArFrame: ImageBitmap?,
+    displayName: String
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF1A3A1E))
+    ) {
+        BonkBurrowArenaCanvas(
+            state = state,
+            liveArFrame = liveArFrame,
+            modifier = Modifier.fillMaxSize()
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = Color.Black.copy(alpha = 0.72f)
+            ) {
+                val scoreText = if (state.setup.gameMode == BonkBurrowGameMode.COMPETITIVE_2P) {
+                    "${state.setup.player1Name}: ${state.p1Score}  |  ${state.setup.player2Name}: ${state.p2Score}"
+                } else {
+                    "SCORE ${state.p1Score} • COMBO x${state.p1Combo}"
+                }
+                val modeTail = if (state.setup.gameMode.durationSec != null) {
+                    "TIME ${state.timeRemainingSec.toInt()}s"
+                } else {
+                    "MISSES ${state.misses}/${state.maxMisses}"
+                }
+                Text(
+                    text = "BONK BURROW • ${state.setup.gameMode.label.uppercase()} • $scoreText • $modeTail",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = ArcadeGold,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            }
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = Color.Black.copy(alpha = 0.72f)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Icon(Icons.Filled.Tv, contentDescription = null, tint = ArcadeGold, modifier = Modifier.size(18.dp))
                     Text(
                         text = displayName,
                         style = MaterialTheme.typography.labelMedium,

@@ -90,6 +90,7 @@ class SettingsRepository(private val context: Context) {
         val DASHBOARD_MOTION_NAV = booleanPreferencesKey("dashboard_motion_nav")
         val PADDLE_SMASH_HIGHEST_STAGE = intPreferencesKey("paddle_smash_highest_stage")
         fun bladeOrchardBestScoreKey(modeName: String) = intPreferencesKey("blade_orchard_best_${modeName.lowercase()}")
+        fun gameBestScoreKey(gameId: GameId, modeName: String) = intPreferencesKey("${gameId.storageKey}_best_${modeName.lowercase()}")
 
         fun gameLaunchCountKey(id: GameId) = intPreferencesKey("game_launch_count_${id.storageKey}")
         fun gameLastLaunchKey(id: GameId) = longPreferencesKey("game_last_launch_${id.storageKey}")
@@ -387,6 +388,21 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun updateBladeOrchardBestScore(modeName: String, score: Int) {
         val key = Keys.bladeOrchardBestScoreKey(modeName)
+        context.settingsDataStore.edit { prefs ->
+            val current = prefs[key] ?: 0
+            if (score > current) {
+                prefs[key] = score
+            }
+        }
+    }
+
+    suspend fun getGameBestScore(gameId: GameId, modeName: String): Int {
+        val prefs = context.settingsDataStore.data.first()
+        return prefs[Keys.gameBestScoreKey(gameId, modeName)] ?: 0
+    }
+
+    suspend fun updateGameBestScore(gameId: GameId, modeName: String, score: Int) {
+        val key = Keys.gameBestScoreKey(gameId, modeName)
         context.settingsDataStore.edit { prefs ->
             val current = prefs[key] ?: 0
             if (score > current) {
