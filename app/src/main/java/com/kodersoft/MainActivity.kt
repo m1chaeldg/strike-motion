@@ -51,14 +51,19 @@ import com.kodersoft.data.ScoreRepository
 import com.kodersoft.data.SettingsRepository
 import com.kodersoft.model.ExternalTvState
 import com.kodersoft.model.Handedness
+import com.kodersoft.model.PoseSnapshot
 import com.kodersoft.model.ScreenOrientationOption
 import com.kodersoft.model.ThemeMode
 import com.kodersoft.model.TrackingPhase
+import com.kodersoft.motion.LobbyCheckInOutcome
 import com.kodersoft.motion.LobbyGestureTracker
+import com.kodersoft.motion.PlayerBiometricMatcher
 import com.kodersoft.motion.PoseCameraView
+import com.kodersoft.motion.SavedProfileCandidate
 import com.kodersoft.tv.ExternalTvDisplayManager
 import com.kodersoft.tv.TvLobbyGame
 import com.kodersoft.tv.TvLobbyUiState
+import com.kodersoft.ui.components.HandsFreeLobbyHud
 import com.kodersoft.ui.screens.AuthScreen
 import com.kodersoft.ui.screens.BowlingArenaScreen
 import com.kodersoft.ui.screens.CalibrationScreen
@@ -241,6 +246,7 @@ fun StrikeMotionApp(
     val isInSoccerArenaFlow = remember { MutableStateFlow(false) }
     val isInJuglrArenaFlow = remember { MutableStateFlow(false) }
     val tvLobbyStateFlow = remember { MutableStateFlow(TvLobbyUiState()) }
+    val tvLobbyState by tvLobbyStateFlow.collectAsStateWithLifecycle()
     val lobbyGestureTracker = remember { LobbyGestureTracker() }
 
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -389,13 +395,24 @@ fun StrikeMotionApp(
             ROUTE_JUGLR_SETUP -> TvLobbyGame.JUGLR
             else -> null
         }
+        val maxPlayers = when (setupGame) {
+            TvLobbyGame.BOWLING -> 6
+            TvLobbyGame.COURT, TvLobbyGame.SOCCER -> 2
+            TvLobbyGame.JUGLR -> 1
+            null -> 6
+        }
         tvLobbyStateFlow.value = tvLobbyStateFlow.value.copy(
             selectedGame = setupGame ?: tvLobbyStateFlow.value.selectedGame,
             isOnSetupScreen = setupGame != null,
             setupGameTitle = setupGame?.title ?: "",
+            maxPlayers = maxPlayers,
+            checkedInPlayers = emptyList(),
+            checkInBanner = null,
             launchProgress = 0f,
             prevGameProgress = 0f,
             nextGameProgress = 0f,
+            checkInProgress = 0f,
+            skipOrUndoProgress = 0f,
             backHomeProgress = 0f
         )
     }
@@ -806,76 +823,153 @@ fun StrikeMotionApp(
         }
     }
 
-        if (externalTvState.isConnected && settings.handsFreeMode && isLobbyOrSetupRoute && hasCameraPermission) {
-            PoseCameraView(
-                cameraLens = settings.cameraLens,
-                mirrorTracking = settings.mirrorTracking,
-                activeHandedness = Handedness.RIGHT,
-                trackingPhase = TrackingPhase.READY,
-                poseSnapshot = null,
-                onPoseDetected = { pose ->
-                    val now = System.currentTimeMillis()
-                    val res = lobbyGestureTracker.update(
-                        pose = pose,
-                        nowMs = now,
-                        isSetupScreen = isSetupRoute
-                    )
-                    val current = tvLobbyStateFlow.value
-                    var nextSelected = current.selectedGame
-                    val games = TvLobbyGame.entries
-                    if (res.prevGameTriggered) {
-                        val idx = (games.indexOf(nextSelected) - 1 + games.size) % games.size
-                        nextSelected = games[idx]
-                    } else if (res.nextGameTriggered) {
-                        val idx = (games.indexOf(nextSelected) + 1) % games.size
-                        nextSelected = games[idx]
-                    }
-                    tvLobbyStateFlow.value = current.copy(
-                        selectedGame = nextSelected,
-                        pose = pose,
-                        isFramed = res.isFramed,
-                        launchProgress = res.launchProgress,
-                        prevGameProgress = res.prevGameProgress,
-                        nextGameProgress = res.nextGameProgress,
-                        backHomeProgress = res.backHomeProgress
-                    )
+        if (settings.handsFreeMode && isLobbyOrSetupRoute && hasCameraPermission) {
+            val onLobbyPoseDetected: (PoseSnapshot?) -> Unit = { pose ->
+                val now = System.currentTimeMillis()
+                val current = tvLobbyStateFlow.value
+                val res = lobbyGestureTracker.update(
+                    pose = pose,
+                    nowMs = now,
+                    isSetupScreen = isSetupRoute,
+                    checkedInCount = current.checkedInPlayers.size
+                )
+                var nextSelected = current.selectedGame
+                val games = TvLobbyGame.entries
+                if (res.prevGameTriggered) {
+                    val idx = (games.indexOf(nextSelected) - 1 + games.size) % games.size
+                    nextSelected = games[idx]
+                } else if (res.nextGameTriggered) {
+                    val idx = (games.indexOf(nextSelected) + 1) % games.size
+                    nextSelected = games[idx]
+                }
 
-                    if (res.backHomeTriggered && isSetupRoute) {
-                        lobbyGestureTracker.reset()
-                        navController.popBackStack(ROUTE_HOME, inclusive = false)
-                    } else if (res.launchTriggered) {
-                        lobbyGestureTracker.reset()
-                        val targetGame = when (currentRoute) {
-                            ROUTE_SETUP -> TvLobbyGame.BOWLING
-                            ROUTE_COURT_SETUP -> TvLobbyGame.COURT
-                            ROUTE_SOCCER_SETUP -> TvLobbyGame.SOCCER
-                            ROUTE_JUGLR_SETUP -> TvLobbyGame.JUGLR
-                            else -> nextSelected
+                var nextCheckedIn = current.checkedInPlayers
+                var nextBanner = current.checkInBanner
+
+                if (isSetupRoute && res.checkInTriggered) {
+                    val candidates = savedProfiles.map {
+                        SavedProfileCandidate(
+                            slotIndex = it.slotIndex,
+                            name = it.name,
+                            calibration = it.toCalibration()
+                        )
+                    }
+                    when (val outcome = PlayerBiometricMatcher.resolveLobbyCheckIn(
+                        pose = pose,
+                        savedCandidates = candidates,
+                        alreadyCheckedIn = nextCheckedIn,
+                        maxPlayers = current.maxPlayers,
+                        nowMs = now
+                    )) {
+                        is LobbyCheckInOutcome.CheckedIn -> {
+                            nextCheckedIn = nextCheckedIn + outcome.player
+                            nextBanner = if (outcome.matchedSavedProfile) {
+                                "${outcome.player.name} locked in!"
+                            } else {
+                                "${outcome.player.name} checked in!"
+                            }
                         }
-                        when (targetGame) {
-                            TvLobbyGame.BOWLING -> {
-                                viewModel.startNewMatch()
-                                navController.navigate(ROUTE_ARENA)
-                            }
-                            TvLobbyGame.COURT -> {
-                                courtViewModel.startNewMatch()
-                                navController.navigate(ROUTE_COURT_ARENA)
-                            }
-                            TvLobbyGame.SOCCER -> {
-                                soccerViewModel.startNewMatch()
-                                navController.navigate(ROUTE_SOCCER_ARENA)
-                            }
-                            TvLobbyGame.JUGLR -> {
-                                juglrViewModel.startNewSession()
-                                navController.navigate(ROUTE_JUGLR_ARENA)
-                            }
+                        is LobbyCheckInOutcome.AlreadyCheckedIn -> {
+                            nextBanner = "${outcome.existingName} already checked in — step aside"
+                        }
+                        LobbyCheckInOutcome.LobbyFull -> {
+                            nextBanner = "Lobby full (max ${current.maxPlayers})"
                         }
                     }
-                },
-                modifier = Modifier
-                    .size(1.dp)
-                    .alpha(0f)
-            )
+                } else if (isSetupRoute && res.undoCheckInTriggered && nextCheckedIn.isNotEmpty()) {
+                    val removed = nextCheckedIn.last()
+                    nextCheckedIn = nextCheckedIn.dropLast(1).mapIndexed { idx, p ->
+                        p.copy(slotNumber = idx + 1)
+                    }
+                    nextBanner = "Removed ${removed.name}"
+                }
+
+                tvLobbyStateFlow.value = current.copy(
+                    selectedGame = nextSelected,
+                    pose = pose,
+                    isFramed = res.isFramed,
+                    launchProgress = res.launchProgress,
+                    prevGameProgress = res.prevGameProgress,
+                    nextGameProgress = res.nextGameProgress,
+                    checkInProgress = res.checkInProgress,
+                    skipOrUndoProgress = res.skipOrUndoProgress,
+                    backHomeProgress = res.backHomeProgress,
+                    checkedInPlayers = nextCheckedIn,
+                    checkInBanner = nextBanner
+                )
+
+                val startTargetGame = {
+                    val targetGame = when (currentRoute) {
+                        ROUTE_SETUP -> TvLobbyGame.BOWLING
+                        ROUTE_COURT_SETUP -> TvLobbyGame.COURT
+                        ROUTE_SOCCER_SETUP -> TvLobbyGame.SOCCER
+                        ROUTE_JUGLR_SETUP -> TvLobbyGame.JUGLR
+                        else -> nextSelected
+                    }
+                    val names = nextCheckedIn.map { it.name }
+                    when (targetGame) {
+                        TvLobbyGame.BOWLING -> {
+                            viewModel.applyLobbyCheckedInPlayers(nextCheckedIn)
+                            viewModel.startNewMatch()
+                            navController.navigate(ROUTE_ARENA)
+                        }
+                        TvLobbyGame.COURT -> {
+                            courtViewModel.applyLobbyCheckedInPlayers(names)
+                            courtViewModel.startNewMatch()
+                            navController.navigate(ROUTE_COURT_ARENA)
+                        }
+                        TvLobbyGame.SOCCER -> {
+                            soccerViewModel.applyLobbyCheckedInPlayers(names)
+                            soccerViewModel.startNewMatch()
+                            navController.navigate(ROUTE_SOCCER_ARENA)
+                        }
+                        TvLobbyGame.JUGLR -> {
+                            juglrViewModel.applyLobbyCheckedInPlayers(names)
+                            juglrViewModel.startNewSession()
+                            navController.navigate(ROUTE_JUGLR_ARENA)
+                        }
+                    }
+                }
+
+                if (res.backHomeTriggered && isSetupRoute) {
+                    lobbyGestureTracker.reset()
+                    navController.popBackStack(ROUTE_HOME, inclusive = false)
+                } else if (!isSetupRoute && res.launchTriggered) {
+                    lobbyGestureTracker.reset()
+                    val setupRoute = when (nextSelected) {
+                        TvLobbyGame.BOWLING -> ROUTE_SETUP
+                        TvLobbyGame.COURT -> ROUTE_COURT_SETUP
+                        TvLobbyGame.SOCCER -> ROUTE_SOCCER_SETUP
+                        TvLobbyGame.JUGLR -> ROUTE_JUGLR_SETUP
+                    }
+                    navController.navigate(setupRoute)
+                } else if (isSetupRoute && (res.launchTriggered || res.skipCheckInTriggered)) {
+                    lobbyGestureTracker.reset()
+                    startTargetGame()
+                }
+            }
+
+            if (externalTvState.isConnected) {
+                PoseCameraView(
+                    cameraLens = settings.cameraLens,
+                    mirrorTracking = settings.mirrorTracking,
+                    activeHandedness = Handedness.RIGHT,
+                    trackingPhase = TrackingPhase.READY,
+                    poseSnapshot = null,
+                    onPoseDetected = onLobbyPoseDetected,
+                    modifier = Modifier
+                        .size(1.dp)
+                        .alpha(0f)
+                )
+            } else {
+                HandsFreeLobbyHud(
+                    lobbyState = tvLobbyState,
+                    cameraLens = settings.cameraLens,
+                    mirrorTracking = settings.mirrorTracking,
+                    onPoseDetected = onLobbyPoseDetected,
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
+            }
         }
     }
 }

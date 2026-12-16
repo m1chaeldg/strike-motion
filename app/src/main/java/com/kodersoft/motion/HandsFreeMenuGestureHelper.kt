@@ -117,24 +117,41 @@ data class LobbyGestureResult(
     val prevGameTriggered: Boolean = false,
     val nextGameProgress: Float = 0f,
     val nextGameTriggered: Boolean = false,
+    val checkInProgress: Float = 0f,
+    val checkInTriggered: Boolean = false,
+    val skipOrUndoProgress: Float = 0f,
+    val skipCheckInTriggered: Boolean = false,
+    val undoCheckInTriggered: Boolean = false,
     val backHomeProgress: Float = 0f,
     val backHomeTriggered: Boolean = false
 )
 
 /**
- * Hands-free TV lobby & setup screen navigation:
- * - Both hands overhead (1.25 s) -> Start / Launch selected game
- * - Left hand raised alone (0.65 s) -> Previous game (Home only)
- * - Right hand raised alone (0.65 s) -> Next game (Home only)
- * - Arms wide T-Pose (1.25 s) -> Back to Home (Setup screens)
+ * Hands-free lobby & setup screen navigation:
+ * Home screen:
+ * - Both hands overhead (1.25 s) -> Open selected game's Lobby / Setup
+ * - Left hand raised alone (0.65 s) -> Previous game
+ * - Right hand raised alone (0.65 s) -> Next game
+ *
+ * Setup / Check-In Lobby:
+ * - Both hands overhead (1.15 s) -> Player Check-In (lock onto player & add to match)
+ * - Left hand raised alone (0.85 s) -> Skip Check-In & Start (0 checked in) OR Undo last player (>=1 checked in)
+ * - Right hand raised alone (0.95 s) -> Start Match (>=1 checked in)
+ * - Arms wide T-Pose (1.25 s) -> Back to Home
  */
 class LobbyGestureTracker(
     private val launchHoldMs: Long = 1250L,
+    private val checkInHoldMs: Long = 1150L,
     private val navHoldMs: Long = 650L,
-    private val navCooldownMs: Long = 700L
+    private val setupActionHoldMs: Long = 900L,
+    private val navCooldownMs: Long = 700L,
+    private val checkInCooldownMs: Long = 1500L
 ) {
     private var launchStartMs: Long = 0L
     private var launchTriggered: Boolean = false
+    private var checkInStartMs: Long = 0L
+    private var checkInTriggered: Boolean = false
+    private var checkInCooldownUntilMs: Long = 0L
     private var leftStartMs: Long = 0L
     private var rightStartMs: Long = 0L
     private var navCooldownUntilMs: Long = 0L
@@ -144,6 +161,9 @@ class LobbyGestureTracker(
     fun reset() {
         launchStartMs = 0L
         launchTriggered = false
+        checkInStartMs = 0L
+        checkInTriggered = false
+        checkInCooldownUntilMs = 0L
         leftStartMs = 0L
         rightStartMs = 0L
         navCooldownUntilMs = 0L
@@ -154,11 +174,14 @@ class LobbyGestureTracker(
     fun update(
         pose: PoseSnapshot?,
         nowMs: Long,
-        isSetupScreen: Boolean
+        isSetupScreen: Boolean,
+        checkedInCount: Int = 0
     ): LobbyGestureResult {
         if (pose == null) {
             launchStartMs = 0L
             launchTriggered = false
+            checkInStartMs = 0L
+            checkInTriggered = false
             leftStartMs = 0L
             rightStartMs = 0L
             backStartMs = 0L
@@ -191,55 +214,110 @@ class LobbyGestureTracker(
 
         var launchProgress = 0f
         var launchNow = false
+        var checkInProgress = 0f
+        var checkInNow = false
+
         if (bothRaised) {
-            if (launchStartMs == 0L) launchStartMs = nowMs
-            val held = (nowMs - launchStartMs).coerceAtLeast(0L)
-            launchProgress = (held / launchHoldMs.toFloat()).coerceIn(0f, 1f)
-            if (held >= launchHoldMs && !launchTriggered) {
-                launchTriggered = true
-                launchNow = true
-            }
             leftStartMs = 0L
             rightStartMs = 0L
+            if (!isSetupScreen) {
+                if (launchStartMs == 0L) launchStartMs = nowMs
+                val held = (nowMs - launchStartMs).coerceAtLeast(0L)
+                launchProgress = (held / launchHoldMs.toFloat()).coerceIn(0f, 1f)
+                if (held >= launchHoldMs && !launchTriggered) {
+                    launchTriggered = true
+                    launchNow = true
+                }
+            } else if (nowMs >= checkInCooldownUntilMs) {
+                if (checkInStartMs == 0L) checkInStartMs = nowMs
+                val held = (nowMs - checkInStartMs).coerceAtLeast(0L)
+                checkInProgress = (held / checkInHoldMs.toFloat()).coerceIn(0f, 1f)
+                if (held >= checkInHoldMs && !checkInTriggered) {
+                    checkInTriggered = true
+                    checkInNow = true
+                    checkInCooldownUntilMs = nowMs + checkInCooldownMs
+                }
+            }
         } else {
-            launchStartMs = 0L
-            launchTriggered = false
+            if (!isSetupScreen) {
+                launchStartMs = 0L
+                launchTriggered = false
+            }
+            checkInStartMs = 0L
+            checkInTriggered = false
         }
 
         var prevProgress = 0f
         var prevNow = false
         var nextProgress = 0f
         var nextNow = false
+        var skipOrUndoProgress = 0f
+        var skipNow = false
+        var undoNow = false
 
-        if (!isSetupScreen && !bothRaised && nowMs >= navCooldownUntilMs) {
-            if (leftRaised && !rightRaised) {
-                if (leftStartMs == 0L) leftStartMs = nowMs
-                val held = (nowMs - leftStartMs).coerceAtLeast(0L)
-                prevProgress = (held / navHoldMs.toFloat()).coerceIn(0f, 1f)
-                if (held >= navHoldMs) {
-                    prevNow = true
+        if (!bothRaised && nowMs >= navCooldownUntilMs) {
+            if (!isSetupScreen) {
+                if (leftRaised && !rightRaised) {
+                    if (leftStartMs == 0L) leftStartMs = nowMs
+                    val held = (nowMs - leftStartMs).coerceAtLeast(0L)
+                    prevProgress = (held / navHoldMs.toFloat()).coerceIn(0f, 1f)
+                    if (held >= navHoldMs) {
+                        prevNow = true
+                        leftStartMs = 0L
+                        navCooldownUntilMs = nowMs + navCooldownMs
+                    }
+                } else {
                     leftStartMs = 0L
-                    navCooldownUntilMs = nowMs + navCooldownMs
                 }
-            } else {
-                leftStartMs = 0L
-            }
 
-            if (rightRaised && !leftRaised) {
-                if (rightStartMs == 0L) rightStartMs = nowMs
-                val held = (nowMs - rightStartMs).coerceAtLeast(0L)
-                nextProgress = (held / navHoldMs.toFloat()).coerceIn(0f, 1f)
-                if (held >= navHoldMs) {
-                    nextNow = true
+                if (rightRaised && !leftRaised) {
+                    if (rightStartMs == 0L) rightStartMs = nowMs
+                    val held = (nowMs - rightStartMs).coerceAtLeast(0L)
+                    nextProgress = (held / navHoldMs.toFloat()).coerceIn(0f, 1f)
+                    if (held >= navHoldMs) {
+                        nextNow = true
+                        rightStartMs = 0L
+                        navCooldownUntilMs = nowMs + navCooldownMs
+                    }
+                } else {
                     rightStartMs = 0L
-                    navCooldownUntilMs = nowMs + navCooldownMs
                 }
             } else {
-                rightStartMs = 0L
+                // Setup / Check-in lobby:
+                // Left hand = Skip Check-In & Start (when 0 checked in) OR Undo last checked-in player (>= 1)
+                if (leftRaised && !rightRaised) {
+                    if (leftStartMs == 0L) leftStartMs = nowMs
+                    val held = (nowMs - leftStartMs).coerceAtLeast(0L)
+                    skipOrUndoProgress = (held / setupActionHoldMs.toFloat()).coerceIn(0f, 1f)
+                    if (held >= setupActionHoldMs) {
+                        if (checkedInCount == 0) {
+                            skipNow = true
+                        } else {
+                            undoNow = true
+                        }
+                        leftStartMs = 0L
+                        navCooldownUntilMs = nowMs + navCooldownMs
+                    }
+                } else {
+                    leftStartMs = 0L
+                }
+
+                // Right hand = Start Match (only when >= 1 player checked in)
+                if (checkedInCount > 0 && rightRaised && !leftRaised) {
+                    if (rightStartMs == 0L) rightStartMs = nowMs
+                    val held = (nowMs - rightStartMs).coerceAtLeast(0L)
+                    launchProgress = (held / setupActionHoldMs.toFloat()).coerceIn(0f, 1f)
+                    if (held >= setupActionHoldMs && !launchTriggered) {
+                        launchTriggered = true
+                        launchNow = true
+                        rightStartMs = 0L
+                        navCooldownUntilMs = nowMs + navCooldownMs
+                    }
+                } else {
+                    rightStartMs = 0L
+                    if (!bothRaised) launchTriggered = false
+                }
             }
-        } else if (isSetupScreen) {
-            leftStartMs = 0L
-            rightStartMs = 0L
         }
 
         val isTPose = isSetupScreen && !bothRaised &&
@@ -271,6 +349,11 @@ class LobbyGestureTracker(
             prevGameTriggered = prevNow,
             nextGameProgress = nextProgress,
             nextGameTriggered = nextNow,
+            checkInProgress = checkInProgress,
+            checkInTriggered = checkInNow,
+            skipOrUndoProgress = skipOrUndoProgress,
+            skipCheckInTriggered = skipNow,
+            undoCheckInTriggered = undoNow,
             backHomeProgress = backProgress,
             backHomeTriggered = backNow
         )

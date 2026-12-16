@@ -70,6 +70,7 @@ import com.kodersoft.model.TrackingPhase
 import com.kodersoft.model.WalletUiState
 import com.kodersoft.motion.AutoEnrollmentTracker
 import com.kodersoft.motion.BowlingGestureProcessor
+import com.kodersoft.motion.LobbyCheckedInPlayer
 import com.kodersoft.motion.PlayerBiometricMatcher
 import com.kodersoft.ui.theme.ArcadeAqua
 import com.kodersoft.ui.theme.ArcadeBerry
@@ -1064,6 +1065,30 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
                 mode = GameMode.CHALLENGE,
                 selectedChallenge = challenge
             )
+        }
+    }
+
+    fun applyLobbyCheckedInPlayers(checkedIn: List<LobbyCheckedInPlayer>) {
+        if (checkedIn.isEmpty()) return
+        val clamped = checkedIn.take(6)
+        viewModelScope.launch { settingsRepository.setLastPlayerCount(clamped.size) }
+        val savedBySlot = savedBowlerProfiles.value.associateBy { it.slotIndex }
+        _setupDrafts.update {
+            clamped.mapIndexed { idx, entry ->
+                val slot = idx + 1
+                val saved = entry.matchedProfileSlot?.let { savedBySlot[it] }
+                if (saved != null) {
+                    saved.toSetupDraft().copy(
+                        id = slot,
+                        calibration = if (entry.calibration.hasBiometricSignature) entry.calibration else saved.toSetupDraft().calibration
+                    )
+                } else {
+                    defaultDraftForSlot(slot).copy(
+                        name = entry.name,
+                        calibration = entry.calibration
+                    )
+                }
+            }
         }
     }
 

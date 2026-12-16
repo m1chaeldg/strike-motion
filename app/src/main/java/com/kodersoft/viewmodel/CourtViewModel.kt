@@ -174,6 +174,23 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
         _setupConfig.update { it.copy(player2Name = name.take(16)) }
     }
 
+    fun applyLobbyCheckedInPlayers(names: List<String>) {
+        if (names.isEmpty()) return
+        _setupConfig.update { cfg ->
+            val p1 = names.first().take(16)
+            val p2 = names.getOrNull(1)?.take(16)
+            cfg.copy(
+                player1Name = p1,
+                player2Name = p2 ?: cfg.player2Name,
+                playMode = if (p2 != null && cfg.playMode.humanCount < 2) {
+                    CourtPlayMode.VERSUS_2P
+                } else {
+                    cfg.playMode
+                }
+            )
+        }
+    }
+
     fun togglePlayer1Handedness() {
         _setupConfig.update {
             it.copy(

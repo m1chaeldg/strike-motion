@@ -116,6 +116,11 @@ class JuglrViewModel(application: Application) : AndroidViewModel(application) {
         _setupConfig.update { it.copy(playerName = name.take(18)) }
     }
 
+    fun applyLobbyCheckedInPlayers(names: List<String>) {
+        val first = names.firstOrNull()?.take(18) ?: return
+        _setupConfig.update { it.copy(playerName = first) }
+    }
+
     fun toggleCalibrationStep() {
         _setupConfig.update { it.copy(startInCalibration = !it.startInCalibration) }
     }

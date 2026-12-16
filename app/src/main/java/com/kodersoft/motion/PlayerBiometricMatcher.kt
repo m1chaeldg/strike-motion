@@ -35,7 +35,91 @@ data class IdentityEvaluation(
     val sample: BiometricSample? = null
 )
 
+data class SavedProfileCandidate(
+    val slotIndex: Int,
+    val name: String,
+    val calibration: BodyCalibration
+)
+
+data class LobbyCheckedInPlayer(
+    val slotNumber: Int,
+    val name: String,
+    val matchedProfileSlot: Int? = null,
+    val calibration: BodyCalibration = BodyCalibration()
+)
+
+sealed class LobbyCheckInOutcome {
+    data class CheckedIn(
+        val player: LobbyCheckedInPlayer,
+        val matchedSavedProfile: Boolean
+    ) : LobbyCheckInOutcome()
+
+    data class AlreadyCheckedIn(val existingName: String) : LobbyCheckInOutcome()
+    data object LobbyFull : LobbyCheckInOutcome()
+}
+
 object PlayerBiometricMatcher {
+
+    fun resolveLobbyCheckIn(
+        pose: PoseSnapshot?,
+        savedCandidates: List<SavedProfileCandidate>,
+        alreadyCheckedIn: List<LobbyCheckedInPlayer>,
+        maxPlayers: Int,
+        nowMs: Long = System.currentTimeMillis()
+    ): LobbyCheckInOutcome {
+        if (alreadyCheckedIn.size >= maxPlayers) {
+            return LobbyCheckInOutcome.LobbyFull
+        }
+        val sample = extractSample(pose)
+        if (sample != null) {
+            val duplicate = alreadyCheckedIn
+                .filter { it.calibration.hasBiometricSignature }
+                .map { it to similarity(sample, it.calibration) }
+                .maxByOrNull { it.second }
+            if (duplicate != null && duplicate.second >= 0.78f) {
+                return LobbyCheckInOutcome.AlreadyCheckedIn(duplicate.first.name)
+            }
+
+            val checkedProfileSlots = alreadyCheckedIn.mapNotNull { it.matchedProfileSlot }.toSet()
+            val bestSaved = savedCandidates
+                .filter { it.slotIndex !in checkedProfileSlots && it.calibration.hasBiometricSignature }
+                .map { it to similarity(sample, it.calibration) }
+                .maxByOrNull { it.second }
+            if (bestSaved != null && bestSaved.second >= 0.66f) {
+                val candidate = bestSaved.first
+                return LobbyCheckInOutcome.CheckedIn(
+                    player = LobbyCheckedInPlayer(
+                        slotNumber = alreadyCheckedIn.size + 1,
+                        name = candidate.name,
+                        matchedProfileSlot = candidate.slotIndex,
+                        calibration = candidate.calibration
+                    ),
+                    matchedSavedProfile = true
+                )
+            }
+        }
+
+        val nextSlot = alreadyCheckedIn.size + 1
+        val guestCalibration = if (sample != null) {
+            buildCalibration(
+                samples = listOf(sample),
+                dominantHand = Handedness.RIGHT,
+                fullBodyCaptured = sample.fullBodyCaptured,
+                nowMs = nowMs
+            )
+        } else {
+            BodyCalibration()
+        }
+        return LobbyCheckInOutcome.CheckedIn(
+            player = LobbyCheckedInPlayer(
+                slotNumber = nextSlot,
+                name = "Player $nextSlot",
+                matchedProfileSlot = null,
+                calibration = guestCalibration
+            ),
+            matchedSavedProfile = false
+        )
+    }
 
     fun extractSample(pose: PoseSnapshot?): BiometricSample? {
         if (pose == null) return null

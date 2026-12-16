@@ -146,6 +146,23 @@ class SoccerViewModel(application: Application) : AndroidViewModel(application) 
         _setupConfig.update { it.copy(player2Name = name.take(16)) }
     }
 
+    fun applyLobbyCheckedInPlayers(names: List<String>) {
+        if (names.isEmpty()) return
+        _setupConfig.update { cfg ->
+            val p1 = names.first().take(16)
+            val p2 = names.getOrNull(1)?.take(16)
+            cfg.copy(
+                player1Name = p1,
+                player2Name = p2 ?: cfg.player2Name,
+                playMode = if (p2 != null && !cfg.playMode.isTwoPlayer) {
+                    SoccerPlayMode.TWO_PLAYER_DUEL
+                } else {
+                    cfg.playMode
+                }
+            )
+        }
+    }
+
     fun flipCameraLens() {
         viewModelScope.launch {
             val next = if (settings.value.cameraLens == CameraLensOption.BACK) {

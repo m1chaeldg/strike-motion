@@ -109,6 +109,8 @@ import com.kodersoft.ui.theme.StrikeMotionTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
+import com.kodersoft.motion.LobbyCheckedInPlayer
+
 enum class TvLobbyGame(val title: String, val subtitle: String, val accent: Color) {
     BOWLING("Motion Bowling", "10-Frame, Spare & Knockout", ArcadeCoral),
     COURT("Court Rally", "Tennis, Badminton & Pickleball", ArcadeAqua),
@@ -125,7 +127,12 @@ data class TvLobbyUiState(
     val launchProgress: Float = 0f,
     val prevGameProgress: Float = 0f,
     val nextGameProgress: Float = 0f,
-    val backHomeProgress: Float = 0f
+    val checkInProgress: Float = 0f,
+    val skipOrUndoProgress: Float = 0f,
+    val backHomeProgress: Float = 0f,
+    val checkedInPlayers: List<LobbyCheckedInPlayer> = emptyList(),
+    val maxPlayers: Int = 6,
+    val checkInBanner: String? = null
 )
 
 /**
@@ -867,7 +874,7 @@ private fun TvLobbyStandbyContent(
                 )
                 Text(
                     text = if (lobbyState.isOnSetupScreen) {
-                        "SETUP READY: ${lobbyState.setupGameTitle.uppercase()} • Raise Both Hands to Start!"
+                        "CHECK-IN LOBBY: ${lobbyState.setupGameTitle.uppercase()} • Raise Both Hands to Check In!"
                     } else {
                         "Pick a Game Hands-Free on TV — No Need to Touch Your Phone"
                     },
@@ -875,6 +882,38 @@ private fun TvLobbyStandbyContent(
                     color = ArcadeAqua,
                     textAlign = TextAlign.Center
                 )
+                if (lobbyState.isOnSetupScreen) {
+                    if (lobbyState.checkedInPlayers.isNotEmpty()) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            lobbyState.checkedInPlayers.forEach { player ->
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = ArcadeMint.copy(alpha = 0.22f),
+                                    border = BorderStroke(1.5.dp, ArcadeMint)
+                                ) {
+                                    Text(
+                                        text = "${player.slotNumber}. ${player.name}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    lobbyState.checkInBanner?.let { banner ->
+                        Text(
+                            text = banner,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = ArcadeGold,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
             }
 
             // Center: 4 Hands-Free Game Launcher Cards + Career Stats
@@ -995,12 +1034,24 @@ private fun TvLobbyStandbyContent(
                 ) {
                     if (lobbyState.isOnSetupScreen) {
                         TvGesturePill(
-                            label = "Raise Both Hands: START MATCH",
-                            progress = lobbyState.launchProgress,
-                            accent = ArcadeMint
+                            label = "Both Hands: Check In (${lobbyState.checkedInPlayers.size}/${lobbyState.maxPlayers})",
+                            progress = lobbyState.checkInProgress,
+                            accent = ArcadeGold
                         )
                         TvGesturePill(
-                            label = "Arms Wide (T-Pose): BACK HOME",
+                            label = if (lobbyState.checkedInPlayers.isEmpty()) "Left Hand: Skip & Start" else "Left Hand: Undo Last",
+                            progress = lobbyState.skipOrUndoProgress,
+                            accent = ArcadeAqua
+                        )
+                        if (lobbyState.checkedInPlayers.isNotEmpty()) {
+                            TvGesturePill(
+                                label = "Right Hand: START MATCH",
+                                progress = lobbyState.launchProgress,
+                                accent = ArcadeMint
+                            )
+                        }
+                        TvGesturePill(
+                            label = "T-Pose: BACK HOME",
                             progress = lobbyState.backHomeProgress,
                             accent = ArcadeCoral
                         )
@@ -1011,7 +1062,7 @@ private fun TvLobbyStandbyContent(
                             accent = ArcadeAqua
                         )
                         TvGesturePill(
-                            label = "Both Hands (1.2s): START ${lobbyState.selectedGame.title.uppercase()}",
+                            label = "Both Hands (1.2s): OPEN ${lobbyState.selectedGame.title.uppercase()}",
                             progress = lobbyState.launchProgress,
                             accent = ArcadeGold
                         )
