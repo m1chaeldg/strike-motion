@@ -127,6 +127,29 @@ class ArcadeSoundEngine {
         generatePostClang()
     }
 
+    fun playJuglrComboBounce(combo: Int) {
+        val scale = floatArrayOf(
+            523.25f, 587.33f, 659.25f, 783.99f, 880.00f,
+            1046.50f, 1174.66f, 1318.51f, 1567.98f, 1760.00f, 2093.00f
+        )
+        val idx = (combo - 1).coerceIn(0, scale.lastIndex)
+        playCached("juglr_bounce_$idx") {
+            generateChime(floatArrayOf(scale[idx]), noteMs = 75)
+        }
+    }
+
+    fun playJuglrBombExplosion() = playCached("juglr_bomb") {
+        generateSlide(startFreq = 260f, endFreq = 58f, durationMs = 290)
+    }
+
+    fun playJuglrPowerUp() = playCached("juglr_powerup") {
+        generateChime(floatArrayOf(659.25f, 880f, 1174.66f, 1567.98f), noteMs = 60)
+    }
+
+    fun playJuglrDrop() = playCached("juglr_drop") {
+        generateSlide(startFreq = 320f, endFreq = 135f, durationMs = 210)
+    }
+
     fun release() {
         scope.cancel()
         pcmCache.clear()

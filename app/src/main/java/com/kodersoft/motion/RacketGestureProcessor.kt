@@ -39,8 +39,12 @@ class RacketGestureProcessor {
         val motionState: CourtMotionState,
         val swing: RacketSwingImpulse? = null,
         val overheadServeReady: Boolean = false,
+        val overheadConfirmed: Boolean = false,
+        val exitHomeConfirmed: Boolean = false,
         val bodyCenterXNorm: Float = 0.5f
     )
+
+    private val postGameTracker = PostGameGestureTracker(holdDurationMs = 1300L)
 
     fun reset() {
         history.clear()
@@ -48,6 +52,7 @@ class RacketGestureProcessor {
         wristYFilter.reset()
         cooldownUntilMs = 0L
         overheadHoldStartMs = 0L
+        postGameTracker.reset()
     }
 
     fun processFrame(
@@ -60,7 +65,10 @@ class RacketGestureProcessor {
         isTouchFallback: Boolean,
         zoneCenterX: Float = 0.5f,
         zoneScaleX: Float = 1.0f,
-        sport: CourtSport = CourtSport.TENNIS
+        sport: CourtSport = CourtSport.TENNIS,
+        allowOverheadAction: Boolean = false,
+        allowExitHomeGesture: Boolean = false,
+        handsFreeMode: Boolean = true
     ): ProcessResult {
         if (isTouchFallback) {
             return ProcessResult(
@@ -77,6 +85,7 @@ class RacketGestureProcessor {
 
         if (pose == null) {
             overheadHoldStartMs = 0L
+            postGameTracker.reset()
             return ProcessResult(
                 motionState = CourtMotionState(
                     isBodyFramed = false,
@@ -327,6 +336,14 @@ class RacketGestureProcessor {
             else -> "Ready stance • Track the incoming shot"
         }
 
+        val postGame = postGameTracker.update(
+            pose = pose,
+            nowMs = now,
+            allowOverhead = allowOverheadAction && !isPreServe,
+            allowExitHome = allowExitHomeGesture && !isPreServe,
+            handsFreeMode = handsFreeMode
+        )
+
         return ProcessResult(
             motionState = CourtMotionState(
                 isBodyFramed = true,
@@ -336,10 +353,14 @@ class RacketGestureProcessor {
                 swingPowerPreview = previewPower,
                 canHitNow = canHitNow,
                 isSmashWindowOpen = isSmashWindowOpen,
-                readyServeProgress = overheadProgress
+                readyServeProgress = overheadProgress,
+                overheadHoldProgress = postGame.overheadProgress,
+                exitHomeHoldProgress = postGame.exitHomeProgress
             ),
             swing = detectedSwing,
             overheadServeReady = overheadTriggered,
+            overheadConfirmed = postGame.overheadConfirmed,
+            exitHomeConfirmed = postGame.exitHomeConfirmed,
             bodyCenterXNorm = bodyCenterX
         )
     }

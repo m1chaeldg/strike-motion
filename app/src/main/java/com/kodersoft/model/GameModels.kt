@@ -262,6 +262,8 @@ data class JointPoint(
 data class PoseSnapshot(
     val timestampMs: Long,
     val nose: JointPoint? = null,
+    val leftEar: JointPoint? = null,
+    val rightEar: JointPoint? = null,
     val leftShoulder: JointPoint? = null,
     val rightShoulder: JointPoint? = null,
     val leftElbow: JointPoint? = null,
@@ -325,6 +327,7 @@ data class MotionTrackingState(
     val lastLungeBoostPercent: Int = 0,
     val lastSpeedMps: Float = 0f,
     val overheadHoldProgress: Float = 0f,
+    val exitHomeHoldProgress: Float = 0f,
     val isTouchFallback: Boolean = false,
     val identityStatus: PlayerIdentityStatus = PlayerIdentityStatus.UNENROLLED,
     val identityConfidence: Float = 0f,

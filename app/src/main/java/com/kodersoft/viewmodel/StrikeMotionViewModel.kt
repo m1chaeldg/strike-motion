@@ -78,9 +78,12 @@ import com.kodersoft.ui.theme.ArcadeGold
 import com.kodersoft.ui.theme.ArcadeMint
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -101,6 +104,9 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
     private val voiceAnnouncer = ArcadeVoiceAnnouncer(application) { speaking ->
         audioDirector.setVoiceDucking(speaking)
     }
+
+    private val _exitHomeEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val exitHomeEvents: SharedFlow<Unit> = _exitHomeEvents.asSharedFlow()
 
     private fun canSpeak(): Boolean = settings.value.soundEnabled && settings.value.voiceAnnouncerEnabled
 
@@ -1686,6 +1692,8 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
             cfg.calibration
         }
 
+        val isMatchComplete = state.matchPhase == MatchPhase.MATCH_COMPLETE
+        val allowPostGameOrReady = !isWrongPlayerBlocked || isMatchComplete
         val result = gestureProcessor.processFrame(
             pose = pose,
             handedness = activeHand,
@@ -1700,7 +1708,8 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
             handsFreeMode = cfg.handsFreeMode,
             isTouchFallback = state.motion.isTouchFallback,
             assistConfig = state.matchConfig.assistConfig,
-            allowTrackingAndThrow = !isWrongPlayerBlocked
+            allowTrackingAndThrow = allowPostGameOrReady,
+            allowExitHomeGesture = isMatchComplete
         )
 
         if (result.readyPoseJustLocked && !isWrongPlayerBlocked) {
@@ -1743,7 +1752,9 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
             )
         }
 
-        if (result.overheadConfirmed && !isWrongPlayerBlocked) {
+        if (result.exitHomeConfirmed && isMatchComplete) {
+            _exitHomeEvents.tryEmit(Unit)
+        } else if (result.overheadConfirmed && allowPostGameOrReady) {
             when (state.matchPhase) {
                 MatchPhase.READY_CHECK -> confirmReadyAndBegin()
                 MatchPhase.MATCH_COMPLETE -> rematch()

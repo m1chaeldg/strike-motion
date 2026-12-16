@@ -44,9 +44,12 @@ import com.kodersoft.ui.theme.ArcadeGold
 import com.kodersoft.ui.theme.ArcadeMint
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -79,6 +82,9 @@ class SoccerViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _soccerState = MutableStateFlow(SoccerUiState())
     val soccerState: StateFlow<SoccerUiState> = _soccerState.asStateFlow()
+
+    private val _exitHomeEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val exitHomeEvents: SharedFlow<Unit> = _exitHomeEvents.asSharedFlow()
 
     private var loopJob: Job? = null
     private var nextRoundJob: Job? = null
@@ -244,7 +250,8 @@ class SoccerViewModel(application: Application) : AndroidViewModel(application) 
             canKickNow = canKick,
             allowOverheadAction = allowOverhead,
             handsFreeMode = settings.value.handsFreeMode,
-            isTouchFallback = isTouchMode
+            isTouchFallback = isTouchMode,
+            allowExitHomeGesture = allowOverhead
         )
 
         _soccerState.update { current ->
@@ -258,6 +265,8 @@ class SoccerViewModel(application: Application) : AndroidViewModel(application) 
 
         if (canKick && result.kick != null) {
             executeKick(result.kick)
+        } else if (allowOverhead && result.exitHomeConfirmed) {
+            _exitHomeEvents.tryEmit(Unit)
         } else if (allowOverhead && result.overheadConfirmed) {
             rematch()
         }

@@ -596,6 +596,7 @@ fun SoccerArenaScreen(
         if (state.phase == SoccerMatchPhase.MATCH_COMPLETE) {
             SoccerMatchCompleteOverlay(
                 state = state,
+                handsFreeEnabled = settings.handsFreeMode && !state.motion.isTouchFallback,
                 onRematch = onRematch,
                 onOpenProShop = onOpenProShop,
                 onOpenPlayHistory = onOpenPlayHistory,
@@ -827,12 +828,14 @@ private fun SoccerPauseOverlay(
 }
 
 @Composable
-private fun SoccerMatchCompleteOverlay(
+internal fun SoccerMatchCompleteOverlay(
     state: SoccerUiState,
-    onRematch: () -> Unit,
-    onOpenProShop: () -> Unit,
-    onOpenPlayHistory: () -> Unit,
-    onExitHome: () -> Unit
+    handsFreeEnabled: Boolean = true,
+    isDisplayOnly: Boolean = false,
+    onRematch: () -> Unit = {},
+    onOpenProShop: () -> Unit = {},
+    onOpenPlayHistory: () -> Unit = {},
+    onExitHome: () -> Unit = {}
 ) {
     val playerWon = if (state.config.playMode.isTwoPlayer) {
         state.player1Points >= state.player2Points
@@ -955,53 +958,70 @@ private fun SoccerMatchCompleteOverlay(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                ArcadeActionButton(
-                    text = "Kick Again",
-                    icon = Icons.Filled.Refresh,
-                    containerColor = ArcadeCoral,
-                    rimColor = ArcadeCoralDark,
-                    onClick = onRematch,
-                    testTagName = "soccer_complete_rematch"
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    ArcadeActionButton(
-                        text = "Pro Shop",
-                        icon = Icons.Filled.Storefront,
-                        containerColor = ArcadeBerry,
-                        rimColor = Color(0xFF9C1F68),
-                        onClick = onOpenProShop,
-                        testTagName = "soccer_complete_shop",
-                        modifier = Modifier.weight(1f)
+                if (handsFreeEnabled) {
+                    HandsFreePostGamePrompt(
+                        overheadProgress = state.motion.overheadHoldProgress,
+                        exitHomeProgress = state.motion.exitHomeHoldProgress
                     )
-                    ArcadeActionButton(
-                        text = "Home",
-                        icon = Icons.Filled.Home,
-                        containerColor = ArcadeAqua,
-                        rimColor = Color(0xFF0088A3),
-                        onClick = onExitHome,
-                        testTagName = "soccer_complete_home",
-                        modifier = Modifier.weight(1f)
-                    )
+                    Spacer(modifier = Modifier.height(14.dp))
                 }
-                Spacer(modifier = Modifier.height(10.dp))
-                OutlinedButton(
-                    onClick = onOpenPlayHistory,
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.5.dp, ArcadeAqua),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .testTag("soccer_complete_history")
-                ) {
-                    Icon(Icons.Filled.History, contentDescription = null, tint = ArcadeAqua)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("View Play History & Stats", fontWeight = FontWeight.ExtraBold)
+
+                if (!isDisplayOnly) {
+                    ArcadeActionButton(
+                        text = "Kick Again",
+                        icon = Icons.Filled.Refresh,
+                        containerColor = ArcadeCoral,
+                        rimColor = ArcadeCoralDark,
+                        onClick = onRematch,
+                        testTagName = "soccer_complete_rematch"
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        ArcadeActionButton(
+                            text = "Pro Shop",
+                            icon = Icons.Filled.Storefront,
+                            containerColor = ArcadeBerry,
+                            rimColor = Color(0xFF9C1F68),
+                            onClick = onOpenProShop,
+                            testTagName = "soccer_complete_shop",
+                            modifier = Modifier.weight(1f)
+                        )
+                        ArcadeActionButton(
+                            text = "Home",
+                            icon = Icons.Filled.Home,
+                            containerColor = ArcadeAqua,
+                            rimColor = Color(0xFF0088A3),
+                            onClick = onExitHome,
+                            testTagName = "soccer_complete_home",
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = onOpenPlayHistory,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.5.dp, ArcadeAqua),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("soccer_complete_history")
+                    ) {
+                        Icon(Icons.Filled.History, contentDescription = null, tint = ArcadeAqua)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("View Play History & Stats", fontWeight = FontWeight.ExtraBold)
+                    }
+                } else if (!handsFreeEnabled) {
+                    Text(
+                        text = "Use Phone Controller to Kick Again or Return Home",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = ArcadeAqua,
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
         }

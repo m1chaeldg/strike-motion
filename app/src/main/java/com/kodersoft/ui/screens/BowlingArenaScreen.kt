@@ -608,6 +608,7 @@ fun BowlingArenaScreen(
                 MatchPhase.MATCH_COMPLETE -> MatchCompleteOverlay(
                     players = state.players,
                     overheadProgress = state.motion.overheadHoldProgress,
+                    exitHomeProgress = state.motion.exitHomeHoldProgress,
                     handsFreeEnabled = settings.handsFreeMode,
                     isKnockout = state.matchConfig.mode == GameMode.KNOCKOUT,
                     challengeSummary = state.challengeStatusText,

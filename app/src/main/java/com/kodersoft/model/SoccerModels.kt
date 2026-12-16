@@ -142,7 +142,8 @@ data class SoccerMotionState(
     val kickPowerPreview: Float = 0f,
     val kneeLiftRatio: Float = 0f,
     val ankleSpeedNorm: Float = 0f,
-    val overheadHoldProgress: Float = 0f
+    val overheadHoldProgress: Float = 0f,
+    val exitHomeHoldProgress: Float = 0f
 )
 
 data class SoccerBallState(

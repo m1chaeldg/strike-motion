@@ -48,8 +48,7 @@ class SoccerGestureProcessor {
     private val rightHistory = ArrayDeque<LegSample>(12)
 
     private var cooldownUntilMs = 0L
-    private var overheadHoldStartMs = 0L
-    private var overheadTriggered = false
+    private val postGameTracker = PostGameGestureTracker(holdDurationMs = 1300L)
 
     private var baselineLeftAnkleY = 0f
     private var baselineRightAnkleY = 0f
@@ -58,7 +57,8 @@ class SoccerGestureProcessor {
     data class ProcessResult(
         val motionState: SoccerMotionState,
         val kick: SoccerKickImpulse? = null,
-        val overheadConfirmed: Boolean = false
+        val overheadConfirmed: Boolean = false,
+        val exitHomeConfirmed: Boolean = false
     )
 
     fun reset(nowMs: Long = System.currentTimeMillis()) {
@@ -75,8 +75,7 @@ class SoccerGestureProcessor {
         aimFilter.reset()
         loftFilter.reset()
         cooldownUntilMs = nowMs + 420L
-        overheadHoldStartMs = 0L
-        overheadTriggered = false
+        postGameTracker.reset()
         baselineLeftAnkleY = 0f
         baselineRightAnkleY = 0f
         baselineSamples = 0
@@ -95,7 +94,8 @@ class SoccerGestureProcessor {
         canKickNow: Boolean,
         allowOverheadAction: Boolean,
         handsFreeMode: Boolean,
-        isTouchFallback: Boolean
+        isTouchFallback: Boolean,
+        allowExitHomeGesture: Boolean = false
     ): ProcessResult {
         if (isTouchFallback) {
             return ProcessResult(
@@ -168,24 +168,18 @@ class SoccerGestureProcessor {
 
         val legScale = computeLegScale(lHip, rHip, lKnee, rKnee, lAnkle, rAnkle, shoulderSpan)
 
-        // Overhead gesture for hands-free rematch / action
-        var overheadProgress = 0f
-        var overheadConfirmed = false
-        val nose = pose.nose
-        val raisedWrist = listOfNotNull(pose.leftWrist, pose.rightWrist)
-            .firstOrNull { it.confidence > 0.35f && nose != null && it.y < nose.y - 0.04f }
-        if (allowOverheadAction && handsFreeMode && raisedWrist != null) {
-            if (overheadHoldStartMs == 0L) overheadHoldStartMs = now
-            val held = (now - overheadHoldStartMs).coerceAtLeast(0L)
-            overheadProgress = (held / 1300f).coerceIn(0f, 1f)
-            if (overheadProgress >= 1f && !overheadTriggered) {
-                overheadTriggered = true
-                overheadConfirmed = true
-            }
-        } else {
-            overheadHoldStartMs = 0L
-            overheadTriggered = false
-        }
+        // Overhead gesture for hands-free rematch & T-Pose for Exit Home
+        val postGame = postGameTracker.update(
+            pose = pose,
+            nowMs = now,
+            allowOverhead = allowOverheadAction,
+            allowExitHome = allowExitHomeGesture,
+            handsFreeMode = handsFreeMode
+        )
+        val overheadProgress = postGame.overheadProgress
+        val overheadConfirmed = postGame.overheadConfirmed
+        val exitHomeProgress = postGame.exitHomeProgress
+        val exitHomeConfirmed = postGame.exitHomeConfirmed
 
         // Filter left & right leg joints
         val fLAnkle = lAnkle?.let {
@@ -325,10 +319,12 @@ class SoccerGestureProcessor {
                 kickPowerPreview = previewPower,
                 kneeLiftRatio = activeEval.kneeLiftRatio,
                 ankleSpeedNorm = (activeEval.speed / 5.4f).coerceIn(0f, 1f),
-                overheadHoldProgress = overheadProgress
+                overheadHoldProgress = overheadProgress,
+                exitHomeHoldProgress = exitHomeProgress
             ),
             kick = detectedKick,
-            overheadConfirmed = overheadConfirmed
+            overheadConfirmed = overheadConfirmed,
+            exitHomeConfirmed = exitHomeConfirmed
         )
     }
 

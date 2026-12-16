@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Bundle
 import android.view.Display
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -40,8 +41,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -64,6 +67,7 @@ import com.kodersoft.model.AppSettings
 import com.kodersoft.model.BallTheme
 import com.kodersoft.model.BowlerLoadout
 import com.kodersoft.model.BowlingUiState
+import com.kodersoft.model.CameraLensOption
 import com.kodersoft.model.CourtCameraPerspective
 import com.kodersoft.model.CourtMatchPhase
 import com.kodersoft.model.CourtSport
@@ -71,20 +75,29 @@ import com.kodersoft.model.CourtTeam
 import com.kodersoft.model.CourtUiState
 import com.kodersoft.model.GameMode
 import com.kodersoft.model.Handedness
+import com.kodersoft.model.JuglrMatchPhase
+import com.kodersoft.model.JuglrUiState
 import com.kodersoft.model.MatchPhase
 import com.kodersoft.model.PlayerIdentityStatus
 import com.kodersoft.model.PlayerMatchState
+import com.kodersoft.model.PoseSnapshot
+import com.kodersoft.model.SoccerMatchPhase
 import com.kodersoft.model.SoccerUiState
 import com.kodersoft.model.ThemeMode
 import com.kodersoft.model.TrajectoryPreviewMode
 import com.kodersoft.ui.components.ArcadeScoreboardStrip
 import com.kodersoft.ui.components.BowlingAlleyCanvas
 import com.kodersoft.ui.components.CourtArenaCanvas
+import com.kodersoft.ui.components.JuglrArenaCanvas
 import com.kodersoft.ui.components.PinDeckRadarOverlay
 import com.kodersoft.ui.components.SoccerArenaCanvas
 import com.kodersoft.ui.components.StylizedBowlerAvatar
 import com.kodersoft.ui.screens.CelebrationOverlay
+import com.kodersoft.ui.screens.CourtMatchCompleteOverlay
+import com.kodersoft.ui.screens.HandsFreePostGamePrompt
 import com.kodersoft.ui.screens.MatchCompleteOverlay
+import com.kodersoft.ui.screens.OverheadHoldBadge
+import com.kodersoft.ui.screens.SoccerMatchCompleteOverlay
 import com.kodersoft.ui.screens.TurnTransitionOverlay
 import com.kodersoft.ui.theme.AlleyWallDark
 import com.kodersoft.ui.theme.ArcadeAqua
@@ -95,6 +108,25 @@ import com.kodersoft.ui.theme.ArcadeNavy
 import com.kodersoft.ui.theme.StrikeMotionTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+
+enum class TvLobbyGame(val title: String, val subtitle: String, val accent: Color) {
+    BOWLING("Motion Bowling", "10-Frame, Spare & Knockout", ArcadeCoral),
+    COURT("Court Rally", "Tennis, Badminton & Pickleball", ArcadeAqua),
+    SOCCER("Penalty Kick", "Shootout & Golden Ball", ArcadeMint),
+    JUGLR("AR Juglr", "Full-Body Reflex Juggling", ArcadeGold)
+}
+
+data class TvLobbyUiState(
+    val selectedGame: TvLobbyGame = TvLobbyGame.BOWLING,
+    val isOnSetupScreen: Boolean = false,
+    val setupGameTitle: String = "",
+    val pose: PoseSnapshot? = null,
+    val isFramed: Boolean = false,
+    val launchProgress: Float = 0f,
+    val prevGameProgress: Float = 0f,
+    val nextGameProgress: Float = 0f,
+    val backHomeProgress: Float = 0f
+)
 
 /**
  * Dedicated second-screen Android Presentation rendering a clean, full-bleed broadcast bowling
@@ -115,7 +147,10 @@ class TvAlleyPresentation(
     private val isInCourtArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
     private val soccerStateFlow: StateFlow<SoccerUiState> = MutableStateFlow(SoccerUiState()),
     private val isInSoccerArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
-    private val kickerLoadoutFlow: StateFlow<BowlerLoadout> = MutableStateFlow(BowlerLoadout())
+    private val kickerLoadoutFlow: StateFlow<BowlerLoadout> = MutableStateFlow(BowlerLoadout()),
+    private val juglrStateFlow: StateFlow<JuglrUiState> = MutableStateFlow(JuglrUiState()),
+    private val isInJuglrArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
+    private val tvLobbyStateFlow: StateFlow<TvLobbyUiState> = MutableStateFlow(TvLobbyUiState())
 ) : Presentation(outerContext, display), LifecycleOwner, SavedStateRegistryOwner {
 
     private val lifecycleRegistry = LifecycleRegistry(this)
@@ -147,9 +182,12 @@ class TvAlleyPresentation(
                 val isInArena by isInArenaFlow.collectAsStateWithLifecycle()
                 val isInCourtArena by isInCourtArenaFlow.collectAsStateWithLifecycle()
                 val isInSoccerArena by isInSoccerArenaFlow.collectAsStateWithLifecycle()
+                val isInJuglrArena by isInJuglrArenaFlow.collectAsStateWithLifecycle()
                 val gameState by gameStateFlow.collectAsStateWithLifecycle()
                 val courtState by courtStateFlow.collectAsStateWithLifecycle()
                 val soccerState by soccerStateFlow.collectAsStateWithLifecycle()
+                val juglrState by juglrStateFlow.collectAsStateWithLifecycle()
+                val tvLobbyState by tvLobbyStateFlow.collectAsStateWithLifecycle()
                 val kickerLoadout by kickerLoadoutFlow.collectAsStateWithLifecycle()
                 val obstaclePhase by obstacleAnimPhaseFlow.collectAsStateWithLifecycle()
                 val savedProfiles by savedProfilesFlow.collectAsStateWithLifecycle()
@@ -163,9 +201,17 @@ class TvAlleyPresentation(
 
                 StrikeMotionTheme(darkTheme = useDarkTheme) {
                     when {
+                        isInJuglrArena -> {
+                            TvBroadcastJuglrContent(
+                                state = juglrState,
+                                settings = settings,
+                                displayName = display.name ?: "External TV"
+                            )
+                        }
                         isInSoccerArena -> {
                             TvBroadcastSoccerContent(
                                 state = soccerState,
+                                settings = settings,
                                 kickerLoadout = kickerLoadout,
                                 displayName = display.name ?: "External TV"
                             )
@@ -173,6 +219,7 @@ class TvAlleyPresentation(
                         isInCourtArena -> {
                             TvBroadcastCourtContent(
                                 state = courtState,
+                                settings = settings,
                                 displayName = display.name ?: "External TV"
                             )
                         }
@@ -188,7 +235,9 @@ class TvAlleyPresentation(
                             TvLobbyStandbyContent(
                                 displayName = display.name ?: "External TV",
                                 savedProfiles = savedProfiles,
-                                careerStats = careerStats
+                                careerStats = careerStats,
+                                settings = settings,
+                                lobbyState = tvLobbyState
                             )
                         }
                     }
@@ -569,6 +618,7 @@ private fun TvBroadcastArenaContent(
             MatchCompleteOverlay(
                 players = state.players,
                 overheadProgress = state.motion.overheadHoldProgress,
+                exitHomeProgress = state.motion.exitHomeHoldProgress,
                 handsFreeEnabled = settings.handsFreeMode,
                 isKnockout = state.matchConfig.mode == GameMode.KNOCKOUT,
                 challengeSummary = state.challengeStatusText,
@@ -579,6 +629,22 @@ private fun TvBroadcastArenaContent(
                 onOpenProShop = {},
                 onRematch = {},
                 onExitHome = {}
+            )
+        }
+
+        if (!state.motion.isTouchFallback &&
+            state.matchPhase != MatchPhase.MATCH_COMPLETE &&
+            !state.isPaused &&
+            (settings.cameraLens == CameraLensOption.BACK || !state.motion.isBodyFramed)
+        ) {
+            TvRearCameraSkeletonOverlay(
+                pose = state.motion.pose,
+                isFramed = state.motion.isBodyFramed,
+                isRearCamera = settings.cameraLens == CameraLensOption.BACK,
+                hint = state.motion.framingHint,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(20.dp)
             )
         }
 
@@ -744,7 +810,9 @@ private fun TvMultiplayerBroadcastStrip(
 private fun TvLobbyStandbyContent(
     displayName: String,
     savedProfiles: List<BowlerProfileEntity>,
-    careerStats: CareerStatsSummary
+    careerStats: CareerStatsSummary,
+    settings: AppSettings,
+    lobbyState: TvLobbyUiState
 ) {
     Box(
         modifier = Modifier
@@ -754,7 +822,7 @@ private fun TvLobbyStandbyContent(
                     colors = listOf(Color(0xFF0A1429), Color(0xFF15264A), Color(0xFF0A1324))
                 )
             )
-            .padding(36.dp)
+            .padding(28.dp)
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -764,7 +832,7 @@ private fun TvLobbyStandbyContent(
             // Top Brand & Connection Status
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Surface(
                     shape = RoundedCornerShape(50),
@@ -774,7 +842,7 @@ private fun TvLobbyStandbyContent(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp)
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Tv,
@@ -783,7 +851,7 @@ private fun TvLobbyStandbyContent(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = "DEDICATED TV DISPLAY ACTIVE • $displayName",
+                            text = "TV HANDS-FREE MODE • $displayName • ${settings.cameraLens.label.uppercase()}",
                             style = MaterialTheme.typography.labelLarge,
                             color = ArcadeMint,
                             fontWeight = FontWeight.ExtraBold
@@ -793,26 +861,76 @@ private fun TvLobbyStandbyContent(
 
                 Text(
                     text = "STRIKEMOTION",
-                    style = MaterialTheme.typography.displayMedium,
+                    style = MaterialTheme.typography.displaySmall,
                     color = Color.White,
                     fontWeight = FontWeight.ExtraBold
                 )
                 Text(
-                    text = "Living-Room Motion Bowling • Second-Screen Broadcast Ready",
+                    text = if (lobbyState.isOnSetupScreen) {
+                        "SETUP READY: ${lobbyState.setupGameTitle.uppercase()} • Raise Both Hands to Start!"
+                    } else {
+                        "Pick a Game Hands-Free on TV — No Need to Touch Your Phone"
+                    },
                     style = MaterialTheme.typography.titleMedium,
                     color = ArcadeAqua,
                     textAlign = TextAlign.Center
                 )
             }
 
-            // Center Stats + Saved Bowlers Showcase
+            // Center: 4 Hands-Free Game Launcher Cards + Career Stats
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(18.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(0.92f)
+                ) {
+                    TvLobbyGame.entries.forEach { game ->
+                        val isSelected = lobbyState.selectedGame == game
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = if (isSelected) game.accent.copy(alpha = 0.24f) else ArcadeNavy.copy(alpha = 0.85f),
+                            border = BorderStroke(
+                                width = if (isSelected) 3.dp else 1.5.dp,
+                                color = if (isSelected) ArcadeGold else game.accent.copy(alpha = 0.45f)
+                            ),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 16.dp)
+                            ) {
+                                Text(
+                                    text = if (isSelected) "SELECTED" else "ARCADE",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isSelected) ArcadeGold else game.accent,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Text(
+                                    text = game.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    text = game.subtitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.78f),
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TvStatCard(label = "HOUSE HIGH SCORE", value = careerStats.highScore.toString(), accent = ArcadeGold)
@@ -822,39 +940,41 @@ private fun TvLobbyStandbyContent(
 
                 if (savedProfiles.isNotEmpty()) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         savedProfiles.take(6).forEach { profile ->
                             val ballTheme = BallTheme.entries.firstOrNull { it.name == profile.ballThemeName }
                                 ?: BallTheme.CORAL_SWIRL
                             Surface(
-                                shape = RoundedCornerShape(18.dp),
+                                shape = RoundedCornerShape(16.dp),
                                 color = ArcadeNavy.copy(alpha = 0.85f),
                                 border = BorderStroke(1.5.dp, ballTheme.primaryColor.copy(alpha = 0.7f))
                             ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                                 ) {
                                     StylizedBowlerAvatar(
                                         loadout = profile.toLoadout(),
-                                        size = 48.dp,
+                                        size = 34.dp,
                                         ringColor = ballTheme.primaryColor
                                     )
-                                    Text(
-                                        text = profile.name,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1
-                                    )
-                                    Text(
-                                        text = if (profile.matchesPlayed > 0) "Best ${profile.highScore}" else "P${profile.slotIndex} Ready",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = ArcadeGold
-                                    )
+                                    Column {
+                                        Text(
+                                            text = profile.name,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            text = if (profile.matchesPlayed > 0) "Best ${profile.highScore}" else "P${profile.slotIndex}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = ArcadeGold
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -862,31 +982,91 @@ private fun TvLobbyStandbyContent(
                 }
             }
 
-            // Bottom Prompt
+            // Bottom Hands-Free Gesture Bar
             Surface(
                 shape = RoundedCornerShape(18.dp),
-                color = ArcadeNavy.copy(alpha = 0.88f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f))
+                color = ArcadeNavy.copy(alpha = 0.92f),
+                border = BorderStroke(1.5.dp, ArcadeGold.copy(alpha = 0.7f))
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp)
+                    horizontalArrangement = Arrangement.spacedBy(18.dp),
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.SportsScore,
-                        contentDescription = null,
-                        tint = ArcadeGold,
-                        modifier = Modifier.size(24.dp)
-                    )
-                    Text(
-                        text = "Use your phone to pick a mode, customize bowlers, and start your match — the alley will automatically launch full-screen here.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.9f)
-                    )
+                    if (lobbyState.isOnSetupScreen) {
+                        TvGesturePill(
+                            label = "Raise Both Hands: START MATCH",
+                            progress = lobbyState.launchProgress,
+                            accent = ArcadeMint
+                        )
+                        TvGesturePill(
+                            label = "Arms Wide (T-Pose): BACK HOME",
+                            progress = lobbyState.backHomeProgress,
+                            accent = ArcadeCoral
+                        )
+                    } else {
+                        TvGesturePill(
+                            label = "Left Hand: Prev Game",
+                            progress = lobbyState.prevGameProgress,
+                            accent = ArcadeAqua
+                        )
+                        TvGesturePill(
+                            label = "Both Hands (1.2s): START ${lobbyState.selectedGame.title.uppercase()}",
+                            progress = lobbyState.launchProgress,
+                            accent = ArcadeGold
+                        )
+                        TvGesturePill(
+                            label = "Right Hand: Next Game",
+                            progress = lobbyState.nextGameProgress,
+                            accent = ArcadeAqua
+                        )
+                    }
                 }
             }
         }
+
+        if (settings.handsFreeMode) {
+            TvRearCameraSkeletonOverlay(
+                pose = lobbyState.pose,
+                isFramed = lobbyState.isFramed,
+                isRearCamera = settings.cameraLens == CameraLensOption.BACK,
+                hint = if (lobbyState.isFramed) "Ready for gestures!" else "Step into camera view",
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(bottom = 68.dp, end = 6.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun TvGesturePill(
+    label: String,
+    progress: Float,
+    accent: Color
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.widthIn(min = 170.dp, max = 280.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = Color.White,
+            fontWeight = FontWeight.ExtraBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        LinearProgressIndicator(
+            progress = { progress.coerceIn(0f, 1f) },
+            color = accent,
+            trackColor = Color.White.copy(alpha = 0.16f),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(4.dp))
+        )
     }
 }
 
@@ -926,6 +1106,7 @@ private fun TvStatCard(
 @Composable
 private fun TvBroadcastCourtContent(
     state: CourtUiState,
+    settings: AppSettings,
     displayName: String
 ) {
     val isTennis = state.config.sport == CourtSport.TENNIS
@@ -1102,9 +1283,39 @@ private fun TvBroadcastCourtContent(
         }
 
         state.callout?.let { callout ->
-            Box(modifier = Modifier.align(Alignment.Center)) {
-                CelebrationOverlay(callout = callout)
+            if (state.phase != CourtMatchPhase.MATCH_COMPLETE) {
+                Box(modifier = Modifier.align(Alignment.Center)) {
+                    CelebrationOverlay(callout = callout)
+                }
             }
+        }
+
+        if (!state.motion.isTouchFallback &&
+            state.phase != CourtMatchPhase.MATCH_COMPLETE &&
+            !state.isPaused &&
+            (settings.cameraLens == CameraLensOption.BACK || !state.motion.isBodyFramed)
+        ) {
+            TvRearCameraSkeletonOverlay(
+                pose = state.motion.pose,
+                isFramed = state.motion.isBodyFramed,
+                isRearCamera = settings.cameraLens == CameraLensOption.BACK,
+                hint = state.motion.framingHint,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(20.dp)
+            )
+        }
+
+        if (state.phase == CourtMatchPhase.MATCH_COMPLETE) {
+            CourtMatchCompleteOverlay(
+                state = state,
+                handsFreeEnabled = settings.handsFreeMode && !state.motion.isTouchFallback,
+                isDisplayOnly = true
+            )
+        }
+
+        if (state.isPaused) {
+            TvGamePausedOverlay(displayName = displayName)
         }
     }
 }
@@ -1196,6 +1407,7 @@ private fun TvSplitPlayerBadge(
 @Composable
 private fun TvBroadcastSoccerContent(
     state: SoccerUiState,
+    settings: AppSettings,
     kickerLoadout: BowlerLoadout,
     displayName: String
 ) {
@@ -1266,9 +1478,328 @@ private fun TvBroadcastSoccerContent(
             }
         }
         state.callout?.let { callout ->
-            Box(modifier = Modifier.align(Alignment.Center)) {
-                CelebrationOverlay(callout = callout, bowlerLoadout = kickerLoadout)
+            if (state.phase != SoccerMatchPhase.MATCH_COMPLETE) {
+                Box(modifier = Modifier.align(Alignment.Center)) {
+                    CelebrationOverlay(callout = callout, bowlerLoadout = kickerLoadout)
+                }
             }
+        }
+
+        if (!state.motion.isTouchFallback &&
+            state.phase != SoccerMatchPhase.MATCH_COMPLETE &&
+            !state.isPaused &&
+            (settings.cameraLens == CameraLensOption.BACK || !state.motion.isBodyFramed)
+        ) {
+            TvRearCameraSkeletonOverlay(
+                pose = state.motion.pose,
+                isFramed = state.motion.isBodyFramed,
+                isRearCamera = settings.cameraLens == CameraLensOption.BACK,
+                hint = state.motion.framingHint,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(20.dp)
+            )
+        }
+
+        if (state.phase == SoccerMatchPhase.MATCH_COMPLETE) {
+            SoccerMatchCompleteOverlay(
+                state = state,
+                handsFreeEnabled = settings.handsFreeMode && !state.motion.isTouchFallback,
+                isDisplayOnly = true
+            )
+        }
+
+        if (state.isPaused) {
+            TvGamePausedOverlay(displayName = displayName)
+        }
+    }
+}
+
+@Composable
+private fun TvBroadcastJuglrContent(
+    state: JuglrUiState,
+    settings: AppSettings,
+    displayName: String
+) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        JuglrArenaCanvas(
+            theme = state.setup.arenaTheme,
+            objects = state.objects,
+            colliders = state.colliders,
+            particles = state.particles,
+            floatingTexts = state.floatingTexts,
+            showColliders = state.setup.showSkeletonOverlay,
+            onTouchBump = { _, _ -> },
+            onAspectRatioChanged = {},
+            modifier = Modifier.fillMaxSize()
+        )
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 28.dp, vertical = 18.dp)
+                .align(Alignment.TopCenter)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = ArcadeNavy.copy(alpha = 0.90f),
+                border = BorderStroke(2.dp, ArcadeGold)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(18.dp),
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+                ) {
+                    Text(
+                        text = "AR JUGLR",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = ArcadeGold,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = "SCORE ${state.score}  •  COMBO ${state.combo}x  •  LIVES ${state.lives}/${state.maxLives}",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = ArcadeNavy.copy(alpha = 0.85f)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Icon(Icons.Filled.Tv, contentDescription = null, tint = ArcadeMint, modifier = Modifier.size(18.dp))
+                    Text(
+                        text = displayName,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White
+                    )
+                }
+            }
+        }
+
+        if (state.matchPhase == JuglrMatchPhase.CALIBRATING) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = ArcadeNavy.copy(alpha = 0.92f),
+                border = BorderStroke(2.dp, ArcadeAqua),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 28.dp)
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp)
+                ) {
+                    Text(
+                        text = state.calibrationHint,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+                    LinearProgressIndicator(
+                        progress = { state.calibrationProgress.coerceIn(0f, 1f) },
+                        color = ArcadeMint,
+                        trackColor = Color.White.copy(alpha = 0.2f),
+                        modifier = Modifier
+                            .width(260.dp)
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                    )
+                }
+            }
+        }
+
+        if (state.matchPhase == JuglrMatchPhase.PLAYING &&
+            settings.cameraLens == CameraLensOption.BACK
+        ) {
+            TvRearCameraSkeletonOverlay(
+                pose = state.poseSnapshot,
+                isFramed = state.poseSnapshot != null,
+                isRearCamera = true,
+                hint = if (state.poseSnapshot != null) "Rear Cam Tracking" else "Step into view",
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(20.dp)
+            )
+        }
+
+        if (state.matchPhase == JuglrMatchPhase.PAUSED || state.matchPhase == JuglrMatchPhase.GAME_OVER) {
+            val isGameOver = state.matchPhase == JuglrMatchPhase.GAME_OVER
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(ArcadeNavy.copy(alpha = 0.80f))
+                    .padding(24.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(28.dp),
+                    color = MaterialTheme.colorScheme.background,
+                    border = BorderStroke(3.dp, if (isGameOver) ArcadeCoral else ArcadeGold),
+                    modifier = Modifier.widthIn(max = 480.dp)
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.padding(28.dp)
+                    ) {
+                        Text(
+                            text = if (isGameOver) "GAME OVER" else "GAME PAUSED",
+                            style = MaterialTheme.typography.headlineLarge,
+                            color = if (isGameOver) ArcadeCoral else ArcadeGold,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = "Score: ${state.score}  •  Best: ${state.bestScore}  •  Max Combo: ${state.maxCombo}x",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
+                        )
+                        if (isGameOver) {
+                            HandsFreePostGamePrompt(
+                                overheadProgress = state.overheadRematchProgress,
+                                exitHomeProgress = state.exitHomeHoldProgress
+                            )
+                        } else {
+                            OverheadHoldBadge(
+                                progress = state.exitHomeHoldProgress,
+                                label = "Hold arms wide (T-Pose) to Exit Home"
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvGamePausedOverlay(displayName: String) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.55f))
+    ) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = ArcadeNavy,
+            border = BorderStroke(2.dp, ArcadeGold)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.padding(horizontal = 28.dp, vertical = 18.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Pause,
+                    contentDescription = null,
+                    tint = ArcadeGold,
+                    modifier = Modifier.size(32.dp)
+                )
+                Column {
+                    Text(
+                        text = "GAME PAUSED",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = "Resume or adjust settings on your phone ($displayName)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White.copy(alpha = 0.78f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Compact live skeleton & framing indicator rendered on the TV so players using the phone's
+ * REAR camera can see their body framing and hand positions without looking at the phone screen.
+ */
+@Composable
+private fun TvRearCameraSkeletonOverlay(
+    pose: PoseSnapshot?,
+    isFramed: Boolean,
+    isRearCamera: Boolean,
+    hint: String,
+    modifier: Modifier = Modifier
+) {
+    val accent = if (isFramed && pose != null) ArcadeMint else ArcadeGold
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = ArcadeNavy.copy(alpha = 0.88f),
+        border = BorderStroke(1.5.dp, accent),
+        shadowElevation = 8.dp,
+        modifier = modifier.width(156.dp)
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(8.dp)
+        ) {
+            Text(
+                text = if (isRearCamera) "REAR CAM VIEW" else "CAMERA FRAMING",
+                style = MaterialTheme.typography.labelSmall,
+                color = accent,
+                fontWeight = FontWeight.ExtraBold
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(104.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFF070E1F))
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val p = pose ?: return@Canvas
+                    fun pt(j: com.kodersoft.model.JointPoint?): Offset? {
+                        if (j == null || j.confidence < 0.25f) return null
+                        return Offset(j.x.coerceIn(0f, 1f) * size.width, j.y.coerceIn(0f, 1f) * size.height)
+                    }
+                    fun bone(a: com.kodersoft.model.JointPoint?, b: com.kodersoft.model.JointPoint?, color: Color) {
+                        val pa = pt(a) ?: return
+                        val pb = pt(b) ?: return
+                        drawLine(color = color, start = pa, end = pb, strokeWidth = 4f, cap = StrokeCap.Round)
+                    }
+                    bone(p.leftShoulder, p.rightShoulder, ArcadeAqua)
+                    bone(p.leftShoulder, p.leftElbow, ArcadeAqua)
+                    bone(p.leftElbow, p.leftWrist, ArcadeMint)
+                    bone(p.rightShoulder, p.rightElbow, ArcadeAqua)
+                    bone(p.rightElbow, p.rightWrist, ArcadeMint)
+                    bone(p.leftShoulder, p.leftHip, ArcadeAqua)
+                    bone(p.rightShoulder, p.rightHip, ArcadeAqua)
+                    bone(p.leftHip, p.rightHip, ArcadeAqua)
+                    bone(p.leftHip, p.leftKnee, ArcadeGold)
+                    bone(p.leftKnee, p.leftAnkle, ArcadeGold)
+                    bone(p.rightHip, p.rightKnee, ArcadeGold)
+                    bone(p.rightKnee, p.rightAnkle, ArcadeGold)
+                    pt(p.nose)?.let { drawCircle(color = Color.White, radius = 6f, center = it) }
+                    pt(p.leftWrist)?.let { drawCircle(color = ArcadeMint, radius = 5f, center = it) }
+                    pt(p.rightWrist)?.let { drawCircle(color = ArcadeMint, radius = 5f, center = it) }
+                }
+            }
+            Text(
+                text = if (isFramed && pose != null) "FRAMED ✓" else hint,
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.85f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
         }
     }
 }

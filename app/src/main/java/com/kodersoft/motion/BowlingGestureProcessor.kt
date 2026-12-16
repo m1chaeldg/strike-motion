@@ -54,8 +54,7 @@ class BowlingGestureProcessor {
     private var peakUpwardVx = 0f
 
     private var cooldownUntilMs = 0L
-    private var overheadHoldStartMs = 0L
-    private var overheadTriggered = false
+    private val postGameTracker = PostGameGestureTracker(holdDurationMs = 1350L)
 
     fun resetForNextThrow(nowMs: Long = System.currentTimeMillis()) {
         backswingActive = false
@@ -75,14 +74,14 @@ class BowlingGestureProcessor {
     }
 
     fun resetOverheadGesture() {
-        overheadHoldStartMs = 0L
-        overheadTriggered = false
+        postGameTracker.reset()
     }
 
     data class ProcessOutput(
         val motionState: MotionTrackingState,
         val releasedThrow: ThrowImpulse? = null,
         val overheadConfirmed: Boolean = false,
+        val exitHomeConfirmed: Boolean = false,
         val readyPoseJustLocked: Boolean = false
     )
 
@@ -101,7 +100,8 @@ class BowlingGestureProcessor {
         isTouchFallback: Boolean,
         assistConfig: AssistConfig = AssistConfig(),
         frameTimestampMs: Long = pose?.timestampMs ?: System.currentTimeMillis(),
-        allowTrackingAndThrow: Boolean = true
+        allowTrackingAndThrow: Boolean = true,
+        allowExitHomeGesture: Boolean = false
     ): ProcessOutput {
         readyPoseJustLocked = false
 
@@ -240,27 +240,18 @@ class BowlingGestureProcessor {
 
         val isWellFramed = torsoCenterX in 0.12f..0.88f && shoulderWidth <= 0.65f
 
-        // Hands-free overhead hold action
-        var overheadProgress = 0f
-        var overheadConfirmed = false
-        val nose = effectivePose.nose
-        if (allowTrackingAndThrow && allowOverheadAction && handsFreeMode && nose != null) {
-            val isHandRaised = filteredWristY < nose.y - 0.04f
-            if (isHandRaised) {
-                if (overheadHoldStartMs == 0L) overheadHoldStartMs = now
-                val heldMs = (now - overheadHoldStartMs).coerceAtLeast(0L)
-                overheadProgress = (heldMs / 1350f).coerceIn(0f, 1f)
-                if (overheadProgress >= 1f && !overheadTriggered) {
-                    overheadTriggered = true
-                    overheadConfirmed = true
-                }
-            } else {
-                overheadHoldStartMs = 0L
-                overheadTriggered = false
-            }
-        } else {
-            overheadHoldStartMs = 0L
-        }
+        // Hands-free overhead hold action (Rematch / Ready) & T-Pose (Exit Home)
+        val postGameState = postGameTracker.update(
+            pose = effectivePose,
+            nowMs = now,
+            allowOverhead = allowTrackingAndThrow && allowOverheadAction,
+            allowExitHome = allowTrackingAndThrow && allowExitHomeGesture,
+            handsFreeMode = handsFreeMode
+        )
+        val overheadProgress = postGameState.overheadProgress
+        val overheadConfirmed = postGameState.overheadConfirmed
+        val exitHomeProgress = postGameState.exitHomeProgress
+        val exitHomeConfirmed = postGameState.exitHomeConfirmed
 
         // Spin estimation with One-Euro filter, dead zone & Spin Damping assist (0.5 / 0.8 / 1.0)
         val handCenter = computeHandCenter(activeIndex, activePinky)
@@ -490,10 +481,12 @@ class BowlingGestureProcessor {
                 lastLungeBoostPercent = releasedThrow?.lungeBoostPercent ?: 0,
                 lastSpeedMps = releasedThrow?.speedMps ?: 0f,
                 overheadHoldProgress = overheadProgress,
+                exitHomeHoldProgress = exitHomeProgress,
                 isTouchFallback = false
             ),
             releasedThrow = releasedThrow,
             overheadConfirmed = overheadConfirmed,
+            exitHomeConfirmed = exitHomeConfirmed,
             readyPoseJustLocked = readyPoseJustLocked
         )
     }

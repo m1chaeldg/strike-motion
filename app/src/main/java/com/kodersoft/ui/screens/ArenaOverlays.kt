@@ -658,6 +658,7 @@ fun CelebrationOverlay(
 fun MatchCompleteOverlay(
     players: List<PlayerMatchState>,
     overheadProgress: Float,
+    exitHomeProgress: Float = 0f,
     handsFreeEnabled: Boolean,
     isKnockout: Boolean = false,
     challengeSummary: String? = null,
@@ -930,15 +931,15 @@ fun MatchCompleteOverlay(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                if (!isDisplayOnly) {
-                    if (handsFreeEnabled) {
-                        OverheadHoldBadge(
-                            progress = overheadProgress,
-                            label = "Raise hand overhead for Rematch"
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                    }
+                if (handsFreeEnabled) {
+                    HandsFreePostGamePrompt(
+                        overheadProgress = overheadProgress,
+                        exitHomeProgress = exitHomeProgress
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
 
+                if (!isDisplayOnly) {
                     if (onShareScorecard != null) {
                         OutlinedButton(
                             onClick = onShareScorecard,
@@ -1017,7 +1018,7 @@ fun MatchCompleteOverlay(
                             modifier = Modifier.weight(0.85f)
                         )
                     }
-                } else {
+                } else if (!handsFreeEnabled) {
                     Text(
                         text = "Use Phone Controller to Rematch, Share Scorecard, or Return Home",
                         style = MaterialTheme.typography.labelLarge,
@@ -1027,6 +1028,27 @@ fun MatchCompleteOverlay(
                 }
             }
         }
+    }
+}
+
+@Composable
+fun HandsFreePostGamePrompt(
+    overheadProgress: Float,
+    exitHomeProgress: Float,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        OverheadHoldBadge(
+            progress = overheadProgress,
+            label = "Raise hand(s) overhead for Rematch"
+        )
+        OverheadHoldBadge(
+            progress = exitHomeProgress,
+            label = "Hold arms wide (T-Pose) to Exit Home"
+        )
     }
 }
 

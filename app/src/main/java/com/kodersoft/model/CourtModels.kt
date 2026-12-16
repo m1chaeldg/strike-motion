@@ -243,6 +243,8 @@ data class CourtMotionState(
     val canHitNow: Boolean = false,
     val isSmashWindowOpen: Boolean = false,
     val readyServeProgress: Float = 0f,
+    val overheadHoldProgress: Float = 0f,
+    val exitHomeHoldProgress: Float = 0f,
     val isDualZoneMode: Boolean = false,
     val p2BodyFramed: Boolean = false,
     val p2Pose: PoseSnapshot? = null,

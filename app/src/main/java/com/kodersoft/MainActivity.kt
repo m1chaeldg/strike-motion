@@ -1,11 +1,20 @@
 package com.kodersoft
 
+import android.Manifest
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -41,9 +50,15 @@ import com.kodersoft.data.CloudSyncRepository
 import com.kodersoft.data.ScoreRepository
 import com.kodersoft.data.SettingsRepository
 import com.kodersoft.model.ExternalTvState
+import com.kodersoft.model.Handedness
 import com.kodersoft.model.ScreenOrientationOption
 import com.kodersoft.model.ThemeMode
+import com.kodersoft.model.TrackingPhase
+import com.kodersoft.motion.LobbyGestureTracker
+import com.kodersoft.motion.PoseCameraView
 import com.kodersoft.tv.ExternalTvDisplayManager
+import com.kodersoft.tv.TvLobbyGame
+import com.kodersoft.tv.TvLobbyUiState
 import com.kodersoft.ui.screens.AuthScreen
 import com.kodersoft.ui.screens.BowlingArenaScreen
 import com.kodersoft.ui.screens.CalibrationScreen
@@ -51,6 +66,8 @@ import com.kodersoft.ui.screens.CourtArenaScreen
 import com.kodersoft.ui.screens.CourtSetupScreen
 import com.kodersoft.ui.screens.HallOfFameScreen
 import com.kodersoft.ui.screens.HomeScreen
+import com.kodersoft.ui.screens.JuglrArenaScreen
+import com.kodersoft.ui.screens.JuglrSetupScreen
 import com.kodersoft.ui.screens.MatchSetupScreen
 import com.kodersoft.ui.screens.MotionTutorialScreen
 import com.kodersoft.ui.screens.PlayHistoryScreen
@@ -62,6 +79,7 @@ import com.kodersoft.ui.theme.StrikeMotionTheme
 import com.kodersoft.util.ScorecardSharer
 import com.kodersoft.viewmodel.CloudSyncViewModel
 import com.kodersoft.viewmodel.CourtViewModel
+import com.kodersoft.viewmodel.JuglrViewModel
 import com.kodersoft.viewmodel.SoccerViewModel
 import com.kodersoft.viewmodel.StrikeMotionViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -73,6 +91,8 @@ private const val ROUTE_COURT_SETUP = "court_setup"
 private const val ROUTE_COURT_ARENA = "court_arena"
 private const val ROUTE_SOCCER_SETUP = "soccer_setup"
 private const val ROUTE_SOCCER_ARENA = "soccer_arena"
+private const val ROUTE_JUGLR_SETUP = "juglr_setup"
+private const val ROUTE_JUGLR_ARENA = "juglr_arena"
 private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_CALIBRATION = "calibration"
 private const val ROUTE_HALL_OF_FAME = "hall_of_fame"
@@ -120,6 +140,7 @@ fun StrikeMotionAuthGate(
             val gameViewModel: StrikeMotionViewModel = viewModel(key = "game_$uid")
             val courtViewModel: CourtViewModel = viewModel(key = "court_$uid")
             val soccerViewModel: SoccerViewModel = viewModel(key = "soccer_$uid")
+            val juglrViewModel: JuglrViewModel = viewModel(key = "juglr_$uid")
             val cloudViewModel: CloudSyncViewModel = viewModel(
                 key = "cloud_$uid",
                 factory = viewModelFactory {
@@ -146,6 +167,7 @@ fun StrikeMotionAuthGate(
                     gameViewModel.seedDefaultPlayerName(it)
                     courtViewModel.seedDefaultPlayerName(it)
                     soccerViewModel.seedDefaultPlayerName(it)
+                    juglrViewModel.seedDefaultPlayerName(it)
                 }
             }
 
@@ -154,6 +176,7 @@ fun StrikeMotionAuthGate(
                 viewModel = gameViewModel,
                 courtViewModel = courtViewModel,
                 soccerViewModel = soccerViewModel,
+                juglrViewModel = juglrViewModel,
                 cloudViewModel = cloudViewModel,
                 currentUserId = uid
             )
@@ -167,6 +190,7 @@ fun StrikeMotionRoot(
     viewModel: StrikeMotionViewModel,
     courtViewModel: CourtViewModel,
     soccerViewModel: SoccerViewModel,
+    juglrViewModel: JuglrViewModel,
     cloudViewModel: CloudSyncViewModel,
     currentUserId: String
 ) {
@@ -195,6 +219,7 @@ fun StrikeMotionApp(
     viewModel: StrikeMotionViewModel,
     courtViewModel: CourtViewModel,
     soccerViewModel: SoccerViewModel,
+    juglrViewModel: JuglrViewModel,
     cloudViewModel: CloudSyncViewModel,
     currentUserId: String
 ) {
@@ -206,12 +231,17 @@ fun StrikeMotionApp(
 
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
-    val isInArena = backStackEntry?.destination?.route == ROUTE_ARENA
-    val isInCourtArena = backStackEntry?.destination?.route == ROUTE_COURT_ARENA
-    val isInSoccerArena = backStackEntry?.destination?.route == ROUTE_SOCCER_ARENA
+    val currentRoute = backStackEntry?.destination?.route
+    val isInArena = currentRoute == ROUTE_ARENA
+    val isInCourtArena = currentRoute == ROUTE_COURT_ARENA
+    val isInSoccerArena = currentRoute == ROUTE_SOCCER_ARENA
+    val isInJuglrArena = currentRoute == ROUTE_JUGLR_ARENA
     val isInArenaFlow = remember { MutableStateFlow(false) }
     val isInCourtArenaFlow = remember { MutableStateFlow(false) }
     val isInSoccerArenaFlow = remember { MutableStateFlow(false) }
+    val isInJuglrArenaFlow = remember { MutableStateFlow(false) }
+    val tvLobbyStateFlow = remember { MutableStateFlow(TvLobbyUiState()) }
+    val lobbyGestureTracker = remember { LobbyGestureTracker() }
 
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val shouldShowFirstRunTutorial by viewModel.shouldShowFirstRunTutorial.collectAsStateWithLifecycle()
@@ -233,6 +263,8 @@ fun StrikeMotionApp(
     val gameState by viewModel.gameState.collectAsStateWithLifecycle()
     val obstacleAnimPhase by viewModel.obstacleAnimPhase.collectAsStateWithLifecycle()
     val courtSetupConfig by courtViewModel.setupConfig.collectAsStateWithLifecycle()
+    val juglrSetupConfig by juglrViewModel.setupConfig.collectAsStateWithLifecycle()
+    val juglrState by juglrViewModel.uiState.collectAsStateWithLifecycle()
     val courtState by courtViewModel.courtState.collectAsStateWithLifecycle()
     val soccerSetupConfig by soccerViewModel.setupConfig.collectAsStateWithLifecycle()
     val soccerState by soccerViewModel.soccerState.collectAsStateWithLifecycle()
@@ -240,7 +272,7 @@ fun StrikeMotionApp(
     val cloudAccount by cloudViewModel.accountState.collectAsStateWithLifecycle()
     val globalLeaderboardState by cloudViewModel.globalLeaderboard.collectAsStateWithLifecycle()
 
-    val externalTvManager = remember(activity, viewModel, courtViewModel, soccerViewModel) {
+    val externalTvManager = remember(activity, viewModel, courtViewModel, soccerViewModel, juglrViewModel) {
         activity?.let { act ->
             ExternalTvDisplayManager(
                 activity = act,
@@ -254,7 +286,10 @@ fun StrikeMotionApp(
                 isInCourtArenaFlow = isInCourtArenaFlow,
                 soccerStateFlow = soccerViewModel.soccerState,
                 isInSoccerArenaFlow = isInSoccerArenaFlow,
-                kickerLoadoutFlow = viewModel.bowlerLoadout
+                kickerLoadoutFlow = viewModel.bowlerLoadout,
+                juglrStateFlow = juglrViewModel.uiState,
+                isInJuglrArenaFlow = isInJuglrArenaFlow,
+                tvLobbyStateFlow = tvLobbyStateFlow
             )
         }
     }
@@ -263,11 +298,37 @@ fun StrikeMotionApp(
 
     var hasAutoShownTutorial by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(isInArena, isInCourtArena, isInSoccerArena) {
+    LaunchedEffect(isInArena, isInCourtArena, isInSoccerArena, isInJuglrArena) {
         isInArenaFlow.value = isInArena
         isInCourtArenaFlow.value = isInCourtArena
         isInSoccerArenaFlow.value = isInSoccerArena
+        isInJuglrArenaFlow.value = isInJuglrArena
         viewModel.setInArena(isInArena)
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.exitHomeEvents.collect {
+            viewModel.stopMatchLoop()
+            navController.popBackStack(ROUTE_HOME, inclusive = false)
+        }
+    }
+    LaunchedEffect(courtViewModel) {
+        courtViewModel.exitHomeEvents.collect {
+            courtViewModel.stopMatchLoop()
+            navController.popBackStack(ROUTE_HOME, inclusive = false)
+        }
+    }
+    LaunchedEffect(soccerViewModel) {
+        soccerViewModel.exitHomeEvents.collect {
+            soccerViewModel.stopMatchLoop()
+            navController.popBackStack(ROUTE_HOME, inclusive = false)
+        }
+    }
+    LaunchedEffect(juglrViewModel) {
+        juglrViewModel.exitHomeEvents.collect {
+            juglrViewModel.stopGameLoop()
+            navController.popBackStack(ROUTE_HOME, inclusive = false)
+        }
     }
 
     LaunchedEffect(externalTvManager, settings.externalTvModeEnabled) {
@@ -311,10 +372,39 @@ fun StrikeMotionApp(
         }
     }
 
-    NavHost(
-        navController = navController,
-        startDestination = ROUTE_HOME
-    ) {
+    val isSetupRoute = currentRoute in setOf(
+        ROUTE_SETUP, ROUTE_COURT_SETUP, ROUTE_SOCCER_SETUP, ROUTE_JUGLR_SETUP
+    )
+    val isLobbyOrSetupRoute = currentRoute == ROUTE_HOME || isSetupRoute
+    val hasCameraPermission = remember(currentRoute) {
+        ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+    }
+
+    LaunchedEffect(currentRoute) {
+        lobbyGestureTracker.reset()
+        val setupGame = when (currentRoute) {
+            ROUTE_SETUP -> TvLobbyGame.BOWLING
+            ROUTE_COURT_SETUP -> TvLobbyGame.COURT
+            ROUTE_SOCCER_SETUP -> TvLobbyGame.SOCCER
+            ROUTE_JUGLR_SETUP -> TvLobbyGame.JUGLR
+            else -> null
+        }
+        tvLobbyStateFlow.value = tvLobbyStateFlow.value.copy(
+            selectedGame = setupGame ?: tvLobbyStateFlow.value.selectedGame,
+            isOnSetupScreen = setupGame != null,
+            setupGameTitle = setupGame?.title ?: "",
+            launchProgress = 0f,
+            prevGameProgress = 0f,
+            nextGameProgress = 0f,
+            backHomeProgress = 0f
+        )
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        NavHost(
+            navController = navController,
+            startDestination = ROUTE_HOME
+        ) {
         composable(ROUTE_HOME) {
             HomeScreen(
                 settings = settings,
@@ -326,6 +416,7 @@ fun StrikeMotionApp(
                 onPlayMatch = { navController.navigate(ROUTE_SETUP) },
                 onPlayCourt = { navController.navigate(ROUTE_COURT_SETUP) },
                 onPlaySoccer = { navController.navigate(ROUTE_SOCCER_SETUP) },
+                onPlayJuglr = { navController.navigate(ROUTE_JUGLR_SETUP) },
                 onOpenProShop = { navController.navigate(ROUTE_PRO_SHOP) },
                 onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
                 onOpenHallOfFame = { navController.navigate(ROUTE_HALL_OF_FAME) },
@@ -578,6 +669,40 @@ fun StrikeMotionApp(
             )
         }
 
+        composable(ROUTE_JUGLR_SETUP) {
+            JuglrSetupScreen(
+                config = juglrSetupConfig,
+                onBack = { navController.popBackStack() },
+                onSelectTheme = juglrViewModel::selectArenaTheme,
+                onPlayerNameChange = juglrViewModel::updatePlayerName,
+                onToggleCalibration = juglrViewModel::toggleCalibrationStep,
+                onToggleSkeletonOverlay = juglrViewModel::toggleSkeletonOverlay,
+                onStartMatch = {
+                    juglrViewModel.startNewSession()
+                    navController.navigate(ROUTE_JUGLR_ARENA)
+                }
+            )
+        }
+
+        composable(ROUTE_JUGLR_ARENA) {
+            JuglrArenaScreen(
+                state = juglrState,
+                onPoseDetected = juglrViewModel::onPoseDetected,
+                onTouchBump = juglrViewModel::onTouchBump,
+                onAspectRatioChanged = juglrViewModel::setArenaAspectRatio,
+                onSkipCalibration = juglrViewModel::skipCalibration,
+                onTogglePause = juglrViewModel::togglePause,
+                onRestart = juglrViewModel::restartSession,
+                onFlipCamera = juglrViewModel::flipCameraLens,
+                onToggleSound = juglrViewModel::toggleSound,
+                onUpdateMenuHover = juglrViewModel::updateMenuHover,
+                onExit = {
+                    juglrViewModel.stopGameLoop()
+                    navController.popBackStack(ROUTE_HOME, inclusive = false)
+                }
+            )
+        }
+
         composable(ROUTE_SETTINGS) {
             SettingsScreen(
                 settings = settings,
@@ -675,7 +800,81 @@ fun StrikeMotionApp(
                 onPlayBowling = { navController.navigate(ROUTE_SETUP) },
                 onPlayCourt = { navController.navigate(ROUTE_COURT_SETUP) },
                 onPlaySoccer = { navController.navigate(ROUTE_SOCCER_SETUP) },
+                onPlayJuglr = { navController.navigate(ROUTE_JUGLR_SETUP) },
                 onClearHistory = viewModel::clearHistory
+            )
+        }
+    }
+
+        if (externalTvState.isConnected && settings.handsFreeMode && isLobbyOrSetupRoute && hasCameraPermission) {
+            PoseCameraView(
+                cameraLens = settings.cameraLens,
+                mirrorTracking = settings.mirrorTracking,
+                activeHandedness = Handedness.RIGHT,
+                trackingPhase = TrackingPhase.READY,
+                poseSnapshot = null,
+                onPoseDetected = { pose ->
+                    val now = System.currentTimeMillis()
+                    val res = lobbyGestureTracker.update(
+                        pose = pose,
+                        nowMs = now,
+                        isSetupScreen = isSetupRoute
+                    )
+                    val current = tvLobbyStateFlow.value
+                    var nextSelected = current.selectedGame
+                    val games = TvLobbyGame.entries
+                    if (res.prevGameTriggered) {
+                        val idx = (games.indexOf(nextSelected) - 1 + games.size) % games.size
+                        nextSelected = games[idx]
+                    } else if (res.nextGameTriggered) {
+                        val idx = (games.indexOf(nextSelected) + 1) % games.size
+                        nextSelected = games[idx]
+                    }
+                    tvLobbyStateFlow.value = current.copy(
+                        selectedGame = nextSelected,
+                        pose = pose,
+                        isFramed = res.isFramed,
+                        launchProgress = res.launchProgress,
+                        prevGameProgress = res.prevGameProgress,
+                        nextGameProgress = res.nextGameProgress,
+                        backHomeProgress = res.backHomeProgress
+                    )
+
+                    if (res.backHomeTriggered && isSetupRoute) {
+                        lobbyGestureTracker.reset()
+                        navController.popBackStack(ROUTE_HOME, inclusive = false)
+                    } else if (res.launchTriggered) {
+                        lobbyGestureTracker.reset()
+                        val targetGame = when (currentRoute) {
+                            ROUTE_SETUP -> TvLobbyGame.BOWLING
+                            ROUTE_COURT_SETUP -> TvLobbyGame.COURT
+                            ROUTE_SOCCER_SETUP -> TvLobbyGame.SOCCER
+                            ROUTE_JUGLR_SETUP -> TvLobbyGame.JUGLR
+                            else -> nextSelected
+                        }
+                        when (targetGame) {
+                            TvLobbyGame.BOWLING -> {
+                                viewModel.startNewMatch()
+                                navController.navigate(ROUTE_ARENA)
+                            }
+                            TvLobbyGame.COURT -> {
+                                courtViewModel.startNewMatch()
+                                navController.navigate(ROUTE_COURT_ARENA)
+                            }
+                            TvLobbyGame.SOCCER -> {
+                                soccerViewModel.startNewMatch()
+                                navController.navigate(ROUTE_SOCCER_ARENA)
+                            }
+                            TvLobbyGame.JUGLR -> {
+                                juglrViewModel.startNewSession()
+                                navController.navigate(ROUTE_JUGLR_ARENA)
+                            }
+                        }
+                    }
+                },
+                modifier = Modifier
+                    .size(1.dp)
+                    .alpha(0f)
             )
         }
     }

@@ -53,9 +53,12 @@ import com.kodersoft.ui.theme.ArcadeGold
 import com.kodersoft.ui.theme.ArcadeMint
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -92,6 +95,9 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _courtState = MutableStateFlow(CourtUiState())
     val courtState: StateFlow<CourtUiState> = _courtState.asStateFlow()
+
+    private val _exitHomeEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val exitHomeEvents: SharedFlow<Unit> = _exitHomeEvents.asSharedFlow()
 
     private var loopJob: Job? = null
     private var aiServeJob: Job? = null
@@ -279,7 +285,8 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onPoseDetected(pose: PoseSnapshot?) {
         val st = _courtState.value
-        if (st.isPaused || st.phase == CourtMatchPhase.MATCH_COMPLETE) return
+        if (st.isPaused) return
+        val isMatchComplete = st.phase == CourtMatchPhase.MATCH_COMPLETE
 
         val human = st.players.firstOrNull { it.team == CourtTeam.PLAYER && it.isHuman } ?: return
         val canHit = st.phase == CourtMatchPhase.RALLY &&
@@ -294,7 +301,10 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
             isSmashWindowOpen = canHit && st.projectile.isSmashChance,
             isPreServe = isPreServe,
             isTouchFallback = isTouchMode,
-            sport = st.config.sport
+            sport = st.config.sport,
+            allowOverheadAction = isMatchComplete,
+            allowExitHomeGesture = isMatchComplete,
+            handsFreeMode = settings.value.handsFreeMode
         )
         lastBodyCenterNorm = result.bodyCenterXNorm
 
@@ -314,6 +324,15 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
+        if (isMatchComplete) {
+            if (result.exitHomeConfirmed) {
+                _exitHomeEvents.tryEmit(Unit)
+            } else if (result.overheadConfirmed) {
+                rematch()
+            }
+            return
+        }
+
         if (isPreServe && (result.overheadServeReady || result.swing != null)) {
             val serveImpulse = result.swing?.copy(shotType = ShotType.SERVE, playerSlotHint = 1)
                 ?: RacketSwingImpulse(
@@ -331,7 +350,8 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onDualPoseDetected(p1Pose: PoseSnapshot?, p2Pose: PoseSnapshot?) {
         val st = _courtState.value
-        if (st.isPaused || st.phase == CourtMatchPhase.MATCH_COMPLETE) return
+        if (st.isPaused) return
+        val isMatchComplete = st.phase == CourtMatchPhase.MATCH_COMPLETE
         val cfg = st.config
         if (!cfg.playMode.isTwoPlayer) {
             onPoseDetected(p1Pose ?: p2Pose)
@@ -367,7 +387,10 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
             isTouchFallback = isTouchMode,
             zoneCenterX = 0.25f,
             zoneScaleX = 0.50f,
-            sport = cfg.sport
+            sport = cfg.sport,
+            allowOverheadAction = isMatchComplete,
+            allowExitHomeGesture = isMatchComplete,
+            handsFreeMode = settings.value.handsFreeMode
         )
         val p2Res = p2GestureProcessor.processFrame(
             pose = p2Pose,
@@ -379,7 +402,10 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
             isTouchFallback = isTouchMode,
             zoneCenterX = 0.75f,
             zoneScaleX = 0.50f,
-            sport = cfg.sport
+            sport = cfg.sport,
+            allowOverheadAction = isMatchComplete,
+            allowExitHomeGesture = isMatchComplete,
+            handsFreeMode = settings.value.handsFreeMode
         )
 
         lastBodyCenterNorm = ((p1Res.bodyCenterXNorm / 0.5f)).coerceIn(0f, 1f)
@@ -399,6 +425,8 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
                     framingHint = combinedHint,
                     lastTimingRating = current.motion.lastTimingRating,
                     isDualZoneMode = true,
+                    overheadHoldProgress = maxOf(p1Res.motionState.overheadHoldProgress, p2Res.motionState.overheadHoldProgress),
+                    exitHomeHoldProgress = maxOf(p1Res.motionState.exitHomeHoldProgress, p2Res.motionState.exitHomeHoldProgress),
                     p2BodyFramed = p2Res.motionState.isBodyFramed,
                     p2Pose = p2Res.motionState.pose,
                     p2SwingPowerPreview = p2Res.motionState.swingPowerPreview,
@@ -408,6 +436,15 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
                     p2ReadyServeProgress = p2Res.motionState.readyServeProgress
                 )
             )
+        }
+
+        if (isMatchComplete) {
+            if (p1Res.exitHomeConfirmed || p2Res.exitHomeConfirmed) {
+                _exitHomeEvents.tryEmit(Unit)
+            } else if (p1Res.overheadConfirmed || p2Res.overheadConfirmed) {
+                rematch()
+            }
+            return
         }
 
         if (p1PreServe && (p1Res.overheadServeReady || p1Res.swing != null)) {

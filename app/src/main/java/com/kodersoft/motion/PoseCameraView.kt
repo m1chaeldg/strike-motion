@@ -370,6 +370,8 @@ private fun Pose.toZoneSnapshot(
     return PoseSnapshot(
         timestampMs = System.currentTimeMillis(),
         nose = lm(PoseLandmark.NOSE),
+        leftEar = lm(PoseLandmark.LEFT_EAR),
+        rightEar = lm(PoseLandmark.RIGHT_EAR),
         leftShoulder = lm(PoseLandmark.LEFT_SHOULDER),
         rightShoulder = lm(PoseLandmark.RIGHT_SHOULDER),
         leftElbow = lm(PoseLandmark.LEFT_ELBOW),
@@ -429,6 +431,8 @@ private fun Pose.toSnapshot(
     return PoseSnapshot(
         timestampMs = System.currentTimeMillis(),
         nose = lm(PoseLandmark.NOSE),
+        leftEar = lm(PoseLandmark.LEFT_EAR),
+        rightEar = lm(PoseLandmark.RIGHT_EAR),
         leftShoulder = ls,
         rightShoulder = rs,
         leftElbow = lm(PoseLandmark.LEFT_ELBOW),
