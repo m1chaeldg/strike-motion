@@ -92,6 +92,9 @@ import com.kodersoft.games.bladeorchard.BladeOrchardViewModel
 import com.kodersoft.games.bonkburrow.BonkBurrowArenaScreen
 import com.kodersoft.games.bonkburrow.BonkBurrowSetupScreen
 import com.kodersoft.games.bonkburrow.BonkBurrowViewModel
+import com.kodersoft.games.netguardian.NetGuardianArenaScreen
+import com.kodersoft.games.netguardian.NetGuardianSetupScreen
+import com.kodersoft.games.netguardian.NetGuardianViewModel
 import com.kodersoft.games.bowling.BowlingArenaScreen
 import com.kodersoft.games.bowling.MatchSetupScreen
 import com.kodersoft.games.bowling.StrikeMotionViewModel
@@ -129,6 +132,8 @@ private const val ROUTE_BLADE_ORCHARD_SETUP = "blade_orchard_setup"
 private const val ROUTE_BLADE_ORCHARD_ARENA = "blade_orchard_arena"
 private const val ROUTE_BONK_BURROW_SETUP = "bonk_burrow_setup"
 private const val ROUTE_BONK_BURROW_ARENA = "bonk_burrow_arena"
+private const val ROUTE_NET_GUARDIAN_SETUP = "net_guardian_setup"
+private const val ROUTE_NET_GUARDIAN_ARENA = "net_guardian_arena"
 private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_CALIBRATION = "calibration"
 private const val ROUTE_HALL_OF_FAME = "hall_of_fame"
@@ -253,6 +258,7 @@ private fun StrikeMotionSession(
         val paddleSmashViewModel: PaddleSmashViewModel = viewModel(key = "paddlesmash_$uid")
         val bladeOrchardViewModel: BladeOrchardViewModel = viewModel(key = "bladeorchard_$uid")
         val bonkBurrowViewModel: BonkBurrowViewModel = viewModel(key = "bonkburrow_$uid")
+        val netGuardianViewModel: NetGuardianViewModel = viewModel(key = "netguardian_$uid")
 
         val savedProfilesForBalloon by gameViewModel.savedBowlerProfiles.collectAsStateWithLifecycle()
         LaunchedEffect(uid, displayName, savedProfilesForBalloon) {
@@ -279,6 +285,7 @@ private fun StrikeMotionSession(
             paddleSmashViewModel = paddleSmashViewModel,
             bladeOrchardViewModel = bladeOrchardViewModel,
             bonkBurrowViewModel = bonkBurrowViewModel,
+            netGuardianViewModel = netGuardianViewModel,
             cloudViewModel = cloudViewModel,
             currentUserId = uid,
             onExitOfflineToSignIn = onExitOfflineToSignIn
@@ -298,6 +305,7 @@ fun StrikeMotionRoot(
     paddleSmashViewModel: PaddleSmashViewModel,
     bladeOrchardViewModel: BladeOrchardViewModel,
     bonkBurrowViewModel: BonkBurrowViewModel,
+    netGuardianViewModel: NetGuardianViewModel,
     cloudViewModel: CloudSyncViewModel?,
     currentUserId: String,
     onExitOfflineToSignIn: (() -> Unit)? = null
@@ -321,6 +329,7 @@ fun StrikeMotionRoot(
             paddleSmashViewModel = paddleSmashViewModel,
             bladeOrchardViewModel = bladeOrchardViewModel,
             bonkBurrowViewModel = bonkBurrowViewModel,
+            netGuardianViewModel = netGuardianViewModel,
             cloudViewModel = cloudViewModel,
             currentUserId = currentUserId,
             onExitOfflineToSignIn = onExitOfflineToSignIn
@@ -340,6 +349,7 @@ fun StrikeMotionApp(
     paddleSmashViewModel: PaddleSmashViewModel,
     bladeOrchardViewModel: BladeOrchardViewModel,
     bonkBurrowViewModel: BonkBurrowViewModel,
+    netGuardianViewModel: NetGuardianViewModel,
     cloudViewModel: CloudSyncViewModel?,
     currentUserId: String,
     onExitOfflineToSignIn: (() -> Unit)? = null
@@ -362,6 +372,7 @@ fun StrikeMotionApp(
     val isInPaddleSmashArena = currentRoute == ROUTE_PADDLE_SMASH_ARENA
     val isInBladeOrchardArena = currentRoute == ROUTE_BLADE_ORCHARD_ARENA
     val isInBonkBurrowArena = currentRoute == ROUTE_BONK_BURROW_ARENA
+    val isInNetGuardianArena = currentRoute == ROUTE_NET_GUARDIAN_ARENA
     val isInArenaFlow = remember { MutableStateFlow(false) }
     val isInCourtArenaFlow = remember { MutableStateFlow(false) }
     val isInSoccerArenaFlow = remember { MutableStateFlow(false) }
@@ -371,6 +382,7 @@ fun StrikeMotionApp(
     val isInPaddleSmashArenaFlow = remember { MutableStateFlow(false) }
     val isInBladeOrchardArenaFlow = remember { MutableStateFlow(false) }
     val isInBonkBurrowArenaFlow = remember { MutableStateFlow(false) }
+    val isInNetGuardianArenaFlow = remember { MutableStateFlow(false) }
     val tvLobbyStateFlow = remember { MutableStateFlow(TvLobbyUiState()) }
     val tvLobbyState by tvLobbyStateFlow.collectAsStateWithLifecycle()
     val lobbyGestureTracker = remember { LobbyGestureTracker() }
@@ -414,6 +426,8 @@ fun StrikeMotionApp(
     val bladeOrchardLiveArFrame by bladeOrchardViewModel.liveArFrame.collectAsStateWithLifecycle()
     val bonkBurrowState by bonkBurrowViewModel.uiState.collectAsStateWithLifecycle()
     val bonkBurrowLiveArFrame by bonkBurrowViewModel.liveArFrame.collectAsStateWithLifecycle()
+    val netGuardianState by netGuardianViewModel.uiState.collectAsStateWithLifecycle()
+    val netGuardianLiveArFrame by netGuardianViewModel.liveArFrame.collectAsStateWithLifecycle()
 
     val cloudAccount by (cloudViewModel?.accountState ?: remember(currentUserId) {
         MutableStateFlow(
@@ -434,7 +448,7 @@ fun StrikeMotionApp(
     val dashboardPrefs by viewModel.dashboardPreferences.collectAsStateWithLifecycle()
     val dashboardGames by viewModel.dashboardGames.collectAsStateWithLifecycle()
 
-    val externalTvManager = remember(activity, viewModel, courtViewModel, soccerViewModel, balloonViewModel, juglrViewModel, airSlashViewModel, paddleSmashViewModel, bladeOrchardViewModel, bonkBurrowViewModel) {
+    val externalTvManager = remember(activity, viewModel, courtViewModel, soccerViewModel, balloonViewModel, juglrViewModel, airSlashViewModel, paddleSmashViewModel, bladeOrchardViewModel, bonkBurrowViewModel, netGuardianViewModel) {
         activity?.let { act ->
             ExternalTvDisplayManager(
                 activity = act,
@@ -466,6 +480,9 @@ fun StrikeMotionApp(
                 bonkBurrowStateFlow = bonkBurrowViewModel.uiState,
                 isInBonkBurrowArenaFlow = isInBonkBurrowArenaFlow,
                 bonkBurrowLiveArFrameFlow = bonkBurrowViewModel.liveArFrame,
+                netGuardianStateFlow = netGuardianViewModel.uiState,
+                isInNetGuardianArenaFlow = isInNetGuardianArenaFlow,
+                netGuardianLiveArFrameFlow = netGuardianViewModel.liveArFrame,
                 dashboardTvStateFlow = viewModel.dashboardTvState,
                 tvLobbyStateFlow = tvLobbyStateFlow
             )
@@ -476,7 +493,7 @@ fun StrikeMotionApp(
 
     var hasAutoShownTutorial by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(isInArena, isInCourtArena, isInSoccerArena, isInBalloonArena, isInJuglrArena, isInAirSlashArena, isInPaddleSmashArena, isInBladeOrchardArena, isInBonkBurrowArena) {
+    LaunchedEffect(isInArena, isInCourtArena, isInSoccerArena, isInBalloonArena, isInJuglrArena, isInAirSlashArena, isInPaddleSmashArena, isInBladeOrchardArena, isInBonkBurrowArena, isInNetGuardianArena) {
         isInArenaFlow.value = isInArena
         isInCourtArenaFlow.value = isInCourtArena
         isInSoccerArenaFlow.value = isInSoccerArena
@@ -486,6 +503,7 @@ fun StrikeMotionApp(
         isInPaddleSmashArenaFlow.value = isInPaddleSmashArena
         isInBladeOrchardArenaFlow.value = isInBladeOrchardArena
         isInBonkBurrowArenaFlow.value = isInBonkBurrowArena
+        isInNetGuardianArenaFlow.value = isInNetGuardianArena
         viewModel.setInArena(isInArena)
     }
 
@@ -516,6 +534,12 @@ fun StrikeMotionApp(
     LaunchedEffect(bonkBurrowViewModel) {
         bonkBurrowViewModel.exitHomeEvents.collect {
             bonkBurrowViewModel.stopGameLoop()
+            navController.popBackStack(ROUTE_HOME, inclusive = false)
+        }
+    }
+    LaunchedEffect(netGuardianViewModel) {
+        netGuardianViewModel.exitHomeEvents.collect {
+            netGuardianViewModel.stopGameLoop()
             navController.popBackStack(ROUTE_HOME, inclusive = false)
         }
     }
@@ -562,7 +586,7 @@ fun StrikeMotionApp(
     }
 
     val isSetupRoute = currentRoute in setOf(
-        ROUTE_SETUP, ROUTE_COURT_SETUP, ROUTE_SOCCER_SETUP, ROUTE_JUGLR_SETUP, ROUTE_AIRSLASH_SETUP, ROUTE_PADDLE_SMASH_SETUP, ROUTE_BLADE_ORCHARD_SETUP, ROUTE_BONK_BURROW_SETUP
+        ROUTE_SETUP, ROUTE_COURT_SETUP, ROUTE_SOCCER_SETUP, ROUTE_JUGLR_SETUP, ROUTE_AIRSLASH_SETUP, ROUTE_PADDLE_SMASH_SETUP, ROUTE_BLADE_ORCHARD_SETUP, ROUTE_BONK_BURROW_SETUP, ROUTE_NET_GUARDIAN_SETUP
     )
     val isLobbyOrSetupRoute = currentRoute == ROUTE_HOME || isSetupRoute
     val hasCameraPermission = remember(currentRoute) {
@@ -580,11 +604,12 @@ fun StrikeMotionApp(
             ROUTE_PADDLE_SMASH_SETUP -> TvLobbyGame.PADDLE_SMASH
             ROUTE_BLADE_ORCHARD_SETUP -> TvLobbyGame.BLADE_ORCHARD
             ROUTE_BONK_BURROW_SETUP -> TvLobbyGame.BONK_BURROW
+            ROUTE_NET_GUARDIAN_SETUP -> TvLobbyGame.NET_GUARDIAN
             else -> null
         }
         val maxPlayers = when (setupGame) {
             TvLobbyGame.BOWLING -> 6
-            TvLobbyGame.COURT, TvLobbyGame.SOCCER, TvLobbyGame.PADDLE_SMASH, TvLobbyGame.BLADE_ORCHARD, TvLobbyGame.BONK_BURROW -> 2
+            TvLobbyGame.COURT, TvLobbyGame.SOCCER, TvLobbyGame.PADDLE_SMASH, TvLobbyGame.BLADE_ORCHARD, TvLobbyGame.BONK_BURROW, TvLobbyGame.NET_GUARDIAN -> 2
             TvLobbyGame.JUGLR, TvLobbyGame.AIRSLASH -> 1
             null -> 6
         }
@@ -635,6 +660,7 @@ fun StrikeMotionApp(
                 onPlayPaddleSmash = { navController.navigate(ROUTE_PADDLE_SMASH_SETUP) },
                 onPlayBladeOrchard = { navController.navigate(ROUTE_BLADE_ORCHARD_SETUP) },
                 onPlayBonkBurrow = { navController.navigate(ROUTE_BONK_BURROW_SETUP) },
+                onPlayNetGuardian = { navController.navigate(ROUTE_NET_GUARDIAN_SETUP) },
                 onOpenProShop = { navController.navigate(ROUTE_PRO_SHOP) },
                 onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
                 onOpenHallOfFame = { navController.navigate(ROUTE_HALL_OF_FAME) },
@@ -1116,6 +1142,40 @@ fun StrikeMotionApp(
             )
         }
 
+        composable(ROUTE_NET_GUARDIAN_SETUP) {
+            NetGuardianSetupScreen(
+                setup = netGuardianState.setup,
+                onUpdateSetup = netGuardianViewModel::updateSetup,
+                onStartMatch = {
+                    netGuardianViewModel.startNewMatch()
+                    navController.navigate(ROUTE_NET_GUARDIAN_ARENA)
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(ROUTE_NET_GUARDIAN_ARENA) {
+            NetGuardianArenaScreen(
+                state = netGuardianState,
+                liveArFrame = netGuardianLiveArFrame,
+                cameraLens = settings.cameraLens,
+                mirrorTracking = settings.mirrorTracking,
+                onPoseDetected = netGuardianViewModel::onPoseDetected,
+                onLiveArFrame = netGuardianViewModel::updateLiveArFrame,
+                onArenaSizeChanged = netGuardianViewModel::setArenaAspectRatio,
+                onTouchDive = netGuardianViewModel::onTouchDive,
+                onSkipCalibration = netGuardianViewModel::skipCalibration,
+                onTogglePause = netGuardianViewModel::togglePause,
+                onToggleSound = netGuardianViewModel::toggleSound,
+                onToggleBackdrop = netGuardianViewModel::toggleBackdrop,
+                onRematch = { netGuardianViewModel.startNewMatch(skipCalibration = true) },
+                onExitHome = {
+                    netGuardianViewModel.stopGameLoop()
+                    navController.popBackStack(ROUTE_HOME, inclusive = false)
+                }
+            )
+        }
+
         composable(ROUTE_AIRSLASH_SETUP) {
             AirSlashSetupScreen(
                 config = airSlashSetupConfig,
@@ -1358,6 +1418,7 @@ fun StrikeMotionApp(
                         ROUTE_PADDLE_SMASH_SETUP -> TvLobbyGame.PADDLE_SMASH
                         ROUTE_BLADE_ORCHARD_SETUP -> TvLobbyGame.BLADE_ORCHARD
             ROUTE_BONK_BURROW_SETUP -> TvLobbyGame.BONK_BURROW
+            ROUTE_NET_GUARDIAN_SETUP -> TvLobbyGame.NET_GUARDIAN
                         else -> nextSelected
                     }
                     val names = nextCheckedIn.map { it.name }
@@ -1402,6 +1463,11 @@ fun StrikeMotionApp(
                             bonkBurrowViewModel.startNewMatch()
                             navController.navigate(ROUTE_BONK_BURROW_ARENA)
                         }
+                        TvLobbyGame.NET_GUARDIAN -> {
+                            netGuardianViewModel.applyLobbyCheckedInPlayers(names)
+                            netGuardianViewModel.startNewMatch()
+                            navController.navigate(ROUTE_NET_GUARDIAN_ARENA)
+                        }
                     }
                 }
 
@@ -1419,6 +1485,7 @@ fun StrikeMotionApp(
                         TvLobbyGame.PADDLE_SMASH -> ROUTE_PADDLE_SMASH_SETUP
                         TvLobbyGame.BLADE_ORCHARD -> ROUTE_BLADE_ORCHARD_SETUP
                         TvLobbyGame.BONK_BURROW -> ROUTE_BONK_BURROW_SETUP
+                        TvLobbyGame.NET_GUARDIAN -> ROUTE_NET_GUARDIAN_SETUP
                     }
                     navController.navigate(setupRoute)
                 } else if (isSetupRoute && (res.launchTriggered || res.skipCheckInTriggered)) {

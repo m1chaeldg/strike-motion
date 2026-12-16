@@ -29,7 +29,8 @@ enum class GameId(val storageKey: String) {
     AIR_SLASH("airslash"),
     PADDLE_SMASH("paddlesmash"),
     BLADE_ORCHARD("bladeorchard"),
-    BONK_BURROW("bonkburrow")
+    BONK_BURROW("bonkburrow"),
+    NET_GUARDIAN("netguardian")
 }
 
 enum class DashboardLayoutMode(val label: String) {
@@ -229,6 +230,19 @@ object GameCatalog {
             contentColor = ArcadeNavy,
             icon = Icons.Filled.Celebration,
             featuredOrder = 8
+        ),
+        GameCatalogEntry(
+            id = GameId.NET_GUARDIAN,
+            title = "Net Guardian",
+            subtitle = "Full-body goalkeeper saves, curveballs & 2P shared goal",
+            category = "Starter Pack",
+            playerCapacityLabel = "1–2P Keeper",
+            controlHint = "Full-Body Dive",
+            primaryColor = ArcadeMint,
+            rimColor = Color(0xFF0A8F5E),
+            contentColor = ArcadeNavy,
+            icon = Icons.Filled.SportsSoccer,
+            featuredOrder = 9
         )
     )
 

@@ -327,6 +327,11 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
                 playCount = prefs.launchCounts[GameId.BONK_BURROW] ?: 0,
                 lastPlayedMs = prefs.lastLaunchMs[GameId.BONK_BURROW] ?: 0L,
                 highlightStat = "Starter Pack"
+            ),
+            GameId.NET_GUARDIAN to GameUsageRecord(
+                playCount = prefs.launchCounts[GameId.NET_GUARDIAN] ?: 0,
+                lastPlayedMs = prefs.lastLaunchMs[GameId.NET_GUARDIAN] ?: 0L,
+                highlightStat = "Goalkeeper"
             )
         )
         GameCatalog.buildSortedItems(usageMap, prefs.sortMode)
