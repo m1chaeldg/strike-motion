@@ -31,6 +31,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.kodersoft.core.data.CloudSyncViewModel
 import com.kodersoft.core.data.CloudUiState
+import com.kodersoft.core.data.CrashReporter
 import com.kodersoft.core.model.CloudAccountState
 import com.kodersoft.core.model.CloudSyncStatus
 import com.kodersoft.core.model.ExternalTvState
@@ -178,6 +179,9 @@ fun StrikeMotionApp(
 
     LaunchedEffect(currentRoute) {
         viewModel.setInArena(currentRoute == ROUTE_ARENA)
+        val routeLabel = currentRoute ?: "unknown"
+        CrashReporter.setCustomKey("current_route", routeLabel)
+        CrashReporter.log("Navigated to: $routeLabel")
     }
 
     LaunchedEffect(viewModel) {

@@ -25,6 +25,7 @@ import com.kodersoft.core.auth.authStateFlow
 import com.kodersoft.core.data.BowlingDatabase
 import com.kodersoft.core.data.CloudSyncRepository
 import com.kodersoft.core.data.CloudSyncViewModel
+import com.kodersoft.core.data.CrashReporter
 import com.kodersoft.core.data.ScoreRepository
 import com.kodersoft.core.data.SettingsRepository
 import com.kodersoft.core.model.ScreenOrientationOption
@@ -133,6 +134,11 @@ private fun StrikeMotionSession(
         )
 
         LaunchedEffect(uid, displayName) {
+            CrashReporter.setUserId(uid)
+            CrashReporter.setCustomKey(
+                "auth_mode",
+                if (uid == OFFLINE_LOCAL_USER_ID) "offline" else "signed_in"
+            )
             displayName?.takeIf { it.isNotBlank() }?.let { name ->
                 gameViewModel.seedDefaultPlayerName(name)
             }
