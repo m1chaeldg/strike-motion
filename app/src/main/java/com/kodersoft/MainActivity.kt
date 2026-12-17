@@ -95,6 +95,9 @@ import com.kodersoft.games.bonkburrow.BonkBurrowViewModel
 import com.kodersoft.games.barnyardblitz.BarnyardBlitzArenaScreen
 import com.kodersoft.games.barnyardblitz.BarnyardBlitzSetupScreen
 import com.kodersoft.games.barnyardblitz.BarnyardBlitzViewModel
+import com.kodersoft.games.quiverquest.QuiverQuestArenaScreen
+import com.kodersoft.games.quiverquest.QuiverQuestSetupScreen
+import com.kodersoft.games.quiverquest.QuiverQuestViewModel
 import com.kodersoft.games.reflexlab.ReflexLabArenaScreen
 import com.kodersoft.games.reflexlab.ReflexLabSetupScreen
 import com.kodersoft.games.reflexlab.ReflexLabViewModel
@@ -144,6 +147,8 @@ private const val ROUTE_BARNYARD_BLITZ_SETUP = "barnyard_blitz_setup"
 private const val ROUTE_BARNYARD_BLITZ_ARENA = "barnyard_blitz_arena"
 private const val ROUTE_REFLEX_LAB_SETUP = "reflex_lab_setup"
 private const val ROUTE_REFLEX_LAB_ARENA = "reflex_lab_arena"
+private const val ROUTE_QUIVER_QUEST_SETUP = "quiver_quest_setup"
+private const val ROUTE_QUIVER_QUEST_ARENA = "quiver_quest_arena"
 private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_CALIBRATION = "calibration"
 private const val ROUTE_HALL_OF_FAME = "hall_of_fame"
@@ -271,6 +276,7 @@ private fun StrikeMotionSession(
         val netGuardianViewModel: NetGuardianViewModel = viewModel(key = "netguardian_$uid")
         val barnyardBlitzViewModel: BarnyardBlitzViewModel = viewModel(key = "barnyardblitz_$uid")
         val reflexLabViewModel: ReflexLabViewModel = viewModel(key = "reflexlab_$uid")
+        val quiverQuestViewModel: QuiverQuestViewModel = viewModel(key = "quiverquest_$uid")
 
         val savedProfilesForBalloon by gameViewModel.savedBowlerProfiles.collectAsStateWithLifecycle()
         LaunchedEffect(uid, displayName, savedProfilesForBalloon) {
@@ -300,6 +306,7 @@ private fun StrikeMotionSession(
             netGuardianViewModel = netGuardianViewModel,
             barnyardBlitzViewModel = barnyardBlitzViewModel,
             reflexLabViewModel = reflexLabViewModel,
+            quiverQuestViewModel = quiverQuestViewModel,
             cloudViewModel = cloudViewModel,
             currentUserId = uid,
             onExitOfflineToSignIn = onExitOfflineToSignIn
@@ -322,6 +329,7 @@ fun StrikeMotionRoot(
     netGuardianViewModel: NetGuardianViewModel,
     barnyardBlitzViewModel: BarnyardBlitzViewModel,
     reflexLabViewModel: ReflexLabViewModel,
+    quiverQuestViewModel: QuiverQuestViewModel,
     cloudViewModel: CloudSyncViewModel?,
     currentUserId: String,
     onExitOfflineToSignIn: (() -> Unit)? = null
@@ -348,6 +356,7 @@ fun StrikeMotionRoot(
             netGuardianViewModel = netGuardianViewModel,
             barnyardBlitzViewModel = barnyardBlitzViewModel,
             reflexLabViewModel = reflexLabViewModel,
+            quiverQuestViewModel = quiverQuestViewModel,
             cloudViewModel = cloudViewModel,
             currentUserId = currentUserId,
             onExitOfflineToSignIn = onExitOfflineToSignIn
@@ -370,6 +379,7 @@ fun StrikeMotionApp(
     netGuardianViewModel: NetGuardianViewModel,
     barnyardBlitzViewModel: BarnyardBlitzViewModel,
     reflexLabViewModel: ReflexLabViewModel,
+    quiverQuestViewModel: QuiverQuestViewModel,
     cloudViewModel: CloudSyncViewModel?,
     currentUserId: String,
     onExitOfflineToSignIn: (() -> Unit)? = null
@@ -395,6 +405,7 @@ fun StrikeMotionApp(
     val isInNetGuardianArena = currentRoute == ROUTE_NET_GUARDIAN_ARENA
     val isInBarnyardBlitzArena = currentRoute == ROUTE_BARNYARD_BLITZ_ARENA
     val isInReflexLabArena = currentRoute == ROUTE_REFLEX_LAB_ARENA
+    val isInQuiverQuestArena = currentRoute == ROUTE_QUIVER_QUEST_ARENA
     val isInArenaFlow = remember { MutableStateFlow(false) }
     val isInCourtArenaFlow = remember { MutableStateFlow(false) }
     val isInSoccerArenaFlow = remember { MutableStateFlow(false) }
@@ -407,6 +418,7 @@ fun StrikeMotionApp(
     val isInNetGuardianArenaFlow = remember { MutableStateFlow(false) }
     val isInBarnyardBlitzArenaFlow = remember { MutableStateFlow(false) }
     val isInReflexLabArenaFlow = remember { MutableStateFlow(false) }
+    val isInQuiverQuestArenaFlow = remember { MutableStateFlow(false) }
     val tvLobbyStateFlow = remember { MutableStateFlow(TvLobbyUiState()) }
     val tvLobbyState by tvLobbyStateFlow.collectAsStateWithLifecycle()
     val lobbyGestureTracker = remember { LobbyGestureTracker() }
@@ -456,6 +468,8 @@ fun StrikeMotionApp(
     val barnyardBlitzLiveArFrame by barnyardBlitzViewModel.liveArFrame.collectAsStateWithLifecycle()
     val reflexLabState by reflexLabViewModel.uiState.collectAsStateWithLifecycle()
     val reflexLabLiveArFrame by reflexLabViewModel.liveArFrame.collectAsStateWithLifecycle()
+    val quiverQuestState by quiverQuestViewModel.uiState.collectAsStateWithLifecycle()
+    val quiverQuestLiveArFrame by quiverQuestViewModel.liveArFrame.collectAsStateWithLifecycle()
 
     val cloudAccount by (cloudViewModel?.accountState ?: remember(currentUserId) {
         MutableStateFlow(
@@ -476,7 +490,7 @@ fun StrikeMotionApp(
     val dashboardPrefs by viewModel.dashboardPreferences.collectAsStateWithLifecycle()
     val dashboardGames by viewModel.dashboardGames.collectAsStateWithLifecycle()
 
-    val externalTvManager = remember(activity, viewModel, courtViewModel, soccerViewModel, balloonViewModel, juglrViewModel, airSlashViewModel, paddleSmashViewModel, bladeOrchardViewModel, bonkBurrowViewModel, netGuardianViewModel, barnyardBlitzViewModel, reflexLabViewModel) {
+    val externalTvManager = remember(activity, viewModel, courtViewModel, soccerViewModel, balloonViewModel, juglrViewModel, airSlashViewModel, paddleSmashViewModel, bladeOrchardViewModel, bonkBurrowViewModel, netGuardianViewModel, barnyardBlitzViewModel, reflexLabViewModel, quiverQuestViewModel) {
         activity?.let { act ->
             ExternalTvDisplayManager(
                 activity = act,
@@ -517,6 +531,9 @@ fun StrikeMotionApp(
                 reflexLabStateFlow = reflexLabViewModel.uiState,
                 isInReflexLabArenaFlow = isInReflexLabArenaFlow,
                 reflexLabLiveArFrameFlow = reflexLabViewModel.liveArFrame,
+                quiverQuestStateFlow = quiverQuestViewModel.uiState,
+                isInQuiverQuestArenaFlow = isInQuiverQuestArenaFlow,
+                quiverQuestLiveArFrameFlow = quiverQuestViewModel.liveArFrame,
                 dashboardTvStateFlow = viewModel.dashboardTvState,
                 tvLobbyStateFlow = tvLobbyStateFlow
             )
@@ -527,7 +544,7 @@ fun StrikeMotionApp(
 
     var hasAutoShownTutorial by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(isInArena, isInCourtArena, isInSoccerArena, isInBalloonArena, isInJuglrArena, isInAirSlashArena, isInPaddleSmashArena, isInBladeOrchardArena, isInBonkBurrowArena, isInNetGuardianArena, isInBarnyardBlitzArena, isInReflexLabArena) {
+    LaunchedEffect(isInArena, isInCourtArena, isInSoccerArena, isInBalloonArena, isInJuglrArena, isInAirSlashArena, isInPaddleSmashArena, isInBladeOrchardArena, isInBonkBurrowArena, isInNetGuardianArena, isInBarnyardBlitzArena, isInReflexLabArena, isInQuiverQuestArena) {
         isInArenaFlow.value = isInArena
         isInCourtArenaFlow.value = isInCourtArena
         isInSoccerArenaFlow.value = isInSoccerArena
@@ -540,6 +557,7 @@ fun StrikeMotionApp(
         isInNetGuardianArenaFlow.value = isInNetGuardianArena
         isInBarnyardBlitzArenaFlow.value = isInBarnyardBlitzArena
         isInReflexLabArenaFlow.value = isInReflexLabArena
+        isInQuiverQuestArenaFlow.value = isInQuiverQuestArena
         viewModel.setInArena(isInArena)
     }
 
@@ -591,6 +609,12 @@ fun StrikeMotionApp(
             navController.popBackStack(ROUTE_HOME, inclusive = false)
         }
     }
+    LaunchedEffect(quiverQuestViewModel) {
+        quiverQuestViewModel.exitHomeEvents.collect {
+            quiverQuestViewModel.stopGameLoop()
+            navController.popBackStack(ROUTE_HOME, inclusive = false)
+        }
+    }
 
     LaunchedEffect(externalTvManager, settings.externalTvModeEnabled) {
         externalTvManager?.setExternalTvEnabled(settings.externalTvModeEnabled)
@@ -634,7 +658,7 @@ fun StrikeMotionApp(
     }
 
     val isSetupRoute = currentRoute in setOf(
-        ROUTE_SETUP, ROUTE_COURT_SETUP, ROUTE_SOCCER_SETUP, ROUTE_JUGLR_SETUP, ROUTE_AIRSLASH_SETUP, ROUTE_PADDLE_SMASH_SETUP, ROUTE_BLADE_ORCHARD_SETUP, ROUTE_BONK_BURROW_SETUP, ROUTE_NET_GUARDIAN_SETUP, ROUTE_BARNYARD_BLITZ_SETUP, ROUTE_REFLEX_LAB_SETUP
+        ROUTE_SETUP, ROUTE_COURT_SETUP, ROUTE_SOCCER_SETUP, ROUTE_JUGLR_SETUP, ROUTE_AIRSLASH_SETUP, ROUTE_PADDLE_SMASH_SETUP, ROUTE_BLADE_ORCHARD_SETUP, ROUTE_BONK_BURROW_SETUP, ROUTE_NET_GUARDIAN_SETUP, ROUTE_BARNYARD_BLITZ_SETUP, ROUTE_REFLEX_LAB_SETUP, ROUTE_QUIVER_QUEST_SETUP
     )
     val isLobbyOrSetupRoute = currentRoute == ROUTE_HOME || isSetupRoute
     val hasCameraPermission = remember(currentRoute) {
@@ -655,11 +679,12 @@ fun StrikeMotionApp(
             ROUTE_NET_GUARDIAN_SETUP -> TvLobbyGame.NET_GUARDIAN
             ROUTE_BARNYARD_BLITZ_SETUP -> TvLobbyGame.BARNYARD_BLITZ
             ROUTE_REFLEX_LAB_SETUP -> TvLobbyGame.REFLEX_LAB
+            ROUTE_QUIVER_QUEST_SETUP -> TvLobbyGame.QUIVER_QUEST
             else -> null
         }
         val maxPlayers = when (setupGame) {
             TvLobbyGame.BOWLING -> 6
-            TvLobbyGame.COURT, TvLobbyGame.SOCCER, TvLobbyGame.PADDLE_SMASH, TvLobbyGame.BLADE_ORCHARD, TvLobbyGame.BONK_BURROW, TvLobbyGame.NET_GUARDIAN, TvLobbyGame.BARNYARD_BLITZ, TvLobbyGame.REFLEX_LAB -> 2
+            TvLobbyGame.COURT, TvLobbyGame.SOCCER, TvLobbyGame.PADDLE_SMASH, TvLobbyGame.BLADE_ORCHARD, TvLobbyGame.BONK_BURROW, TvLobbyGame.NET_GUARDIAN, TvLobbyGame.BARNYARD_BLITZ, TvLobbyGame.REFLEX_LAB, TvLobbyGame.QUIVER_QUEST -> 2
             TvLobbyGame.JUGLR, TvLobbyGame.AIRSLASH -> 1
             null -> 6
         }
@@ -713,6 +738,7 @@ fun StrikeMotionApp(
                 onPlayNetGuardian = { navController.navigate(ROUTE_NET_GUARDIAN_SETUP) },
                 onPlayBarnyardBlitz = { navController.navigate(ROUTE_BARNYARD_BLITZ_SETUP) },
                 onPlayReflexLab = { navController.navigate(ROUTE_REFLEX_LAB_SETUP) },
+                onPlayQuiverQuest = { navController.navigate(ROUTE_QUIVER_QUEST_SETUP) },
                 onOpenProShop = { navController.navigate(ROUTE_PRO_SHOP) },
                 onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
                 onOpenHallOfFame = { navController.navigate(ROUTE_HALL_OF_FAME) },
@@ -1295,6 +1321,40 @@ fun StrikeMotionApp(
             )
         }
 
+        composable(ROUTE_QUIVER_QUEST_SETUP) {
+            QuiverQuestSetupScreen(
+                setup = quiverQuestState.setup,
+                onUpdateSetup = quiverQuestViewModel::updateSetup,
+                onStartMatch = {
+                    quiverQuestViewModel.startNewMatch()
+                    navController.navigate(ROUTE_QUIVER_QUEST_ARENA)
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(ROUTE_QUIVER_QUEST_ARENA) {
+            QuiverQuestArenaScreen(
+                state = quiverQuestState,
+                liveArFrame = quiverQuestLiveArFrame,
+                cameraLens = settings.cameraLens,
+                mirrorTracking = settings.mirrorTracking,
+                onPoseDetected = quiverQuestViewModel::onPoseDetected,
+                onLiveArFrame = quiverQuestViewModel::updateLiveArFrame,
+                onArenaSizeChanged = quiverQuestViewModel::setArenaAspectRatio,
+                onTouchShoot = quiverQuestViewModel::onTouchShoot,
+                onSkipCalibration = quiverQuestViewModel::skipCalibration,
+                onTogglePause = quiverQuestViewModel::togglePause,
+                onToggleSound = quiverQuestViewModel::toggleSound,
+                onToggleBackdrop = quiverQuestViewModel::toggleBackdrop,
+                onRematch = { quiverQuestViewModel.startNewMatch(skipCalibration = true) },
+                onExitHome = {
+                    quiverQuestViewModel.stopGameLoop()
+                    navController.popBackStack(ROUTE_HOME, inclusive = false)
+                }
+            )
+        }
+
         composable(ROUTE_AIRSLASH_SETUP) {
             AirSlashSetupScreen(
                 config = airSlashSetupConfig,
@@ -1540,6 +1600,7 @@ fun StrikeMotionApp(
             ROUTE_NET_GUARDIAN_SETUP -> TvLobbyGame.NET_GUARDIAN
             ROUTE_BARNYARD_BLITZ_SETUP -> TvLobbyGame.BARNYARD_BLITZ
             ROUTE_REFLEX_LAB_SETUP -> TvLobbyGame.REFLEX_LAB
+            ROUTE_QUIVER_QUEST_SETUP -> TvLobbyGame.QUIVER_QUEST
                         else -> nextSelected
                     }
                     val names = nextCheckedIn.map { it.name }
@@ -1598,6 +1659,11 @@ fun StrikeMotionApp(
                             reflexLabViewModel.startNewMatch()
                             navController.navigate(ROUTE_REFLEX_LAB_ARENA)
                         }
+                        TvLobbyGame.QUIVER_QUEST -> {
+                            quiverQuestViewModel.applyLobbyCheckedInPlayers(names)
+                            quiverQuestViewModel.startNewMatch()
+                            navController.navigate(ROUTE_QUIVER_QUEST_ARENA)
+                        }
                     }
                 }
 
@@ -1618,6 +1684,7 @@ fun StrikeMotionApp(
                         TvLobbyGame.NET_GUARDIAN -> ROUTE_NET_GUARDIAN_SETUP
                         TvLobbyGame.BARNYARD_BLITZ -> ROUTE_BARNYARD_BLITZ_SETUP
                         TvLobbyGame.REFLEX_LAB -> ROUTE_REFLEX_LAB_SETUP
+                        TvLobbyGame.QUIVER_QUEST -> ROUTE_QUIVER_QUEST_SETUP
                     }
                     navController.navigate(setupRoute)
                 } else if (isSetupRoute && (res.launchTriggered || res.skipCheckInTriggered)) {

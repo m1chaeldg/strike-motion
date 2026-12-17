@@ -32,7 +32,8 @@ enum class GameId(val storageKey: String) {
     BONK_BURROW("bonkburrow"),
     NET_GUARDIAN("netguardian"),
     BARNYARD_BLITZ("barnyardblitz"),
-    REFLEX_LAB("reflexlab")
+    REFLEX_LAB("reflexlab"),
+    QUIVER_QUEST("quiverquest")
 }
 
 enum class DashboardLayoutMode(val label: String) {
@@ -271,6 +272,19 @@ object GameCatalog {
             contentColor = Color.White,
             icon = Icons.Filled.AccessibilityNew,
             featuredOrder = 11
+        ),
+        GameCatalogEntry(
+            id = GameId.QUIVER_QUEST,
+            title = "Quiver Quest",
+            subtitle = "Two-handed bow draw & release archery with crosswinds",
+            category = "Arcade & Classic Action",
+            playerCapacityLabel = "1–2P",
+            controlHint = "Bow Draw & Release",
+            primaryColor = ArcadeMint,
+            rimColor = Color(0xFF0A8F5E),
+            contentColor = ArcadeNavy,
+            icon = Icons.Filled.SportsScore,
+            featuredOrder = 12
         )
     )
 

@@ -128,6 +128,7 @@ fun HomeScreen(
     onPlayNetGuardian: () -> Unit = {},
     onPlayBarnyardBlitz: () -> Unit = {},
     onPlayReflexLab: () -> Unit = {},
+    onPlayQuiverQuest: () -> Unit = {},
     onOpenProShop: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenHallOfFame: () -> Unit,
@@ -186,6 +187,7 @@ fun HomeScreen(
             GameId.NET_GUARDIAN -> onPlayNetGuardian()
             GameId.BARNYARD_BLITZ -> onPlayBarnyardBlitz()
             GameId.REFLEX_LAB -> onPlayReflexLab()
+            GameId.QUIVER_QUEST -> onPlayQuiverQuest()
         }
     }
 
