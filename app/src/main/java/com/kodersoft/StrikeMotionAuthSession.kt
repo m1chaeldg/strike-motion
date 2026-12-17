@@ -111,6 +111,7 @@ import com.kodersoft.games.skyglider.SkyGliderViewModel
 import com.kodersoft.games.posemimic.PoseMimicViewModel
 import com.kodersoft.games.flamehop.FlameHopViewModel
 import com.kodersoft.games.fourinarow.FourInARowViewModel
+import com.kodersoft.games.chompfrenzy.ChompFrenzyViewModel
 import com.kodersoft.games.mazechomper.MazeChomperArenaScreen
 import com.kodersoft.games.mazechomper.MazeChomperSetupScreen
 import com.kodersoft.games.mazechomper.MazeChomperViewModel
@@ -252,6 +253,7 @@ private fun StrikeMotionSession(
         val poseMimicViewModel: PoseMimicViewModel = viewModel(key = "posemimic_$uid")
         val flameHopViewModel: FlameHopViewModel = viewModel(key = "flamehop_$uid")
         val fourInARowViewModel: FourInARowViewModel = viewModel(key = "fourinarow_$uid")
+        val chompFrenzyViewModel: ChompFrenzyViewModel = viewModel(key = "chompfrenzy_$uid")
 
         val savedProfilesForBalloon by gameViewModel.savedBowlerProfiles.collectAsStateWithLifecycle()
         LaunchedEffect(uid, displayName, savedProfilesForBalloon) {
@@ -291,6 +293,7 @@ private fun StrikeMotionSession(
             poseMimicViewModel = poseMimicViewModel,
             flameHopViewModel = flameHopViewModel,
             fourInARowViewModel = fourInARowViewModel,
+            chompFrenzyViewModel = chompFrenzyViewModel,
             cloudViewModel = cloudViewModel,
             currentUserId = uid,
             onExitOfflineToSignIn = onExitOfflineToSignIn
@@ -323,6 +326,7 @@ fun StrikeMotionRoot(
     poseMimicViewModel: PoseMimicViewModel,
     flameHopViewModel: FlameHopViewModel,
     fourInARowViewModel: FourInARowViewModel,
+    chompFrenzyViewModel: ChompFrenzyViewModel,
     cloudViewModel: CloudSyncViewModel?,
     currentUserId: String,
     onExitOfflineToSignIn: (() -> Unit)? = null
@@ -359,6 +363,7 @@ fun StrikeMotionRoot(
             poseMimicViewModel = poseMimicViewModel,
             flameHopViewModel = flameHopViewModel,
             fourInARowViewModel = fourInARowViewModel,
+            chompFrenzyViewModel = chompFrenzyViewModel,
             cloudViewModel = cloudViewModel,
             currentUserId = currentUserId,
             onExitOfflineToSignIn = onExitOfflineToSignIn

@@ -138,6 +138,7 @@ fun HomeScreen(
     onPlayPoseMimic: () -> Unit = {},
     onPlayFlameHop: () -> Unit = {},
     onPlayFourInARow: () -> Unit = {},
+    onPlayChompFrenzy: () -> Unit = {},
     onOpenProShop: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenHallOfFame: () -> Unit,
@@ -206,6 +207,7 @@ fun HomeScreen(
             GameId.POSE_MIMIC -> onPlayPoseMimic()
             GameId.FLAME_HOP -> onPlayFlameHop()
             GameId.FOUR_IN_A_ROW -> onPlayFourInARow()
+            GameId.CHOMP_FRENZY -> onPlayChompFrenzy()
         }
     }
 

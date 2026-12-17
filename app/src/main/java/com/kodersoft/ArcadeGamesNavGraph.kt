@@ -119,6 +119,9 @@ import com.kodersoft.games.flamehop.FlameHopViewModel
 import com.kodersoft.games.fourinarow.FourInARowArenaScreen
 import com.kodersoft.games.fourinarow.FourInARowSetupScreen
 import com.kodersoft.games.fourinarow.FourInARowViewModel
+import com.kodersoft.games.chompfrenzy.ChompFrenzyArenaScreen
+import com.kodersoft.games.chompfrenzy.ChompFrenzySetupScreen
+import com.kodersoft.games.chompfrenzy.ChompFrenzyViewModel
 import com.kodersoft.games.mazechomper.MazeChomperArenaScreen
 import com.kodersoft.games.mazechomper.MazeChomperSetupScreen
 import com.kodersoft.games.mazechomper.MazeChomperViewModel
@@ -200,6 +203,7 @@ import com.kodersoft.games.skyglider.SkyGliderUiState
 import com.kodersoft.games.posemimic.PoseMimicUiState
 import com.kodersoft.games.flamehop.FlameHopUiState
 import com.kodersoft.games.fourinarow.FourInARowUiState
+import com.kodersoft.games.chompfrenzy.ChompFrenzyUiState
 import com.kodersoft.games.soccer.SoccerSetupConfig
 import com.kodersoft.games.soccer.SoccerUiState
 
@@ -240,6 +244,7 @@ internal data class ArcadeNavUiState(
     val poseMimicState: PoseMimicUiState,
     val flameHopState: FlameHopUiState,
     val fourInARowState: FourInARowUiState,
+    val chompFrenzyState: ChompFrenzyUiState,
     val airSlashSetupConfig: AirSlashSetupConfig,
     val airSlashState: AirSlashUiState
 )
@@ -268,6 +273,7 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
     poseMimicViewModel: PoseMimicViewModel,
     flameHopViewModel: FlameHopViewModel,
     fourInARowViewModel: FourInARowViewModel,
+    chompFrenzyViewModel: ChompFrenzyViewModel,
     ui: ArcadeNavUiState
 ) {
     val settings = ui.settings
@@ -306,6 +312,7 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
     val poseMimicState = ui.poseMimicState
     val flameHopState = ui.flameHopState
     val fourInARowState = ui.fourInARowState
+    val chompFrenzyState = ui.chompFrenzyState
     val airSlashSetupConfig = ui.airSlashSetupConfig
     val airSlashState = ui.airSlashState
 
@@ -1049,6 +1056,36 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
                 onRematch = { fourInARowViewModel.startNewMatch(skipCalibration = true) },
                 onExitHome = {
                     fourInARowViewModel.stopGameLoop()
+                    navController.popBackStack(ROUTE_HOME, inclusive = false)
+                }
+            )
+        }
+
+        composable(ROUTE_CHOMP_FRENZY_SETUP) {
+            ChompFrenzySetupScreen(
+                setup = chompFrenzyState.setup,
+                onUpdateSetup = chompFrenzyViewModel::updateSetup,
+                onStartMatch = {
+                    chompFrenzyViewModel.startNewMatch()
+                    navController.navigate(ROUTE_CHOMP_FRENZY_ARENA)
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(ROUTE_CHOMP_FRENZY_ARENA) {
+            ChompFrenzyArenaScreen(
+                state = chompFrenzyState,
+                cameraLens = settings.cameraLens,
+                mirrorTracking = settings.mirrorTracking,
+                onPoseDetected = chompFrenzyViewModel::onPoseDetected,
+                onTouchChomp = chompFrenzyViewModel::onTouchChomp,
+                onSkipCalibration = chompFrenzyViewModel::skipCalibration,
+                onTogglePause = chompFrenzyViewModel::togglePause,
+                onToggleSound = chompFrenzyViewModel::toggleSound,
+                onRematch = { chompFrenzyViewModel.startNewMatch(skipCalibration = true) },
+                onExitHome = {
+                    chompFrenzyViewModel.stopGameLoop()
                     navController.popBackStack(ROUTE_HOME, inclusive = false)
                 }
             )

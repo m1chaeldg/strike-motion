@@ -32,7 +32,8 @@ object DashboardGameBuilder {
         GameId.SKY_GLIDER to "Aerial Racing",
         GameId.POSE_MIMIC to "Pose Party",
         GameId.FLAME_HOP to "Jump Survival",
-        GameId.FOUR_IN_A_ROW to "Tabletop Toss"
+        GameId.FOUR_IN_A_ROW to "Tabletop Toss",
+        GameId.CHOMP_FRENZY to "Marble Pit"
     )
 
     fun build(

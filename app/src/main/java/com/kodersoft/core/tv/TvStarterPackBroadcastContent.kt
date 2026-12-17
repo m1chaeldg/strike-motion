@@ -57,6 +57,8 @@ import com.kodersoft.games.flamehop.FlameHopArenaCanvas
 import com.kodersoft.games.flamehop.FlameHopUiState
 import com.kodersoft.games.fourinarow.FourInARowArenaCanvas
 import com.kodersoft.games.fourinarow.FourInARowUiState
+import com.kodersoft.games.chompfrenzy.ChompFrenzyArenaCanvas
+import com.kodersoft.games.chompfrenzy.ChompFrenzyUiState
 
 @Composable
 private fun TvMiniGameBroadcastScaffold(
@@ -415,6 +417,27 @@ internal fun TvBroadcastFourInARowContent(
         displayName = displayName
     ) {
         FourInARowArenaCanvas(
+            state = state,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
+@Composable
+internal fun TvBroadcastChompFrenzyContent(
+    state: ChompFrenzyUiState,
+    displayName: String
+) {
+    val p1 = state.hippos.firstOrNull()?.score ?: 0
+    TvMiniGameBroadcastScaffold(
+        backgroundColor = Color(0xFF0F172A),
+        statusText = "CHOMP FRENZY • YOU $p1 • TIME ${state.timeRemainingSec.toInt()}s",
+        statusColor = ArcadeMint,
+        tvIconColor = ArcadeGold,
+        pillAlpha = 0.78f,
+        displayName = displayName
+    ) {
+        ChompFrenzyArenaCanvas(
             state = state,
             modifier = Modifier.fillMaxSize()
         )

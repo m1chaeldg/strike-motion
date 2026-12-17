@@ -42,7 +42,8 @@ enum class GameId(val storageKey: String) {
     SKY_GLIDER("skyglider"),
     POSE_MIMIC("posemimic"),
     FLAME_HOP("flamehop"),
-    FOUR_IN_A_ROW("fourinarow")
+    FOUR_IN_A_ROW("fourinarow"),
+    CHOMP_FRENZY("chompfrenzy")
 }
 
 enum class DashboardLayoutMode(val label: String) {
@@ -411,6 +412,19 @@ object GameCatalog {
             contentColor = Color.White,
             icon = Icons.Filled.ViewModule,
             featuredOrder = 21
+        ),
+        GameCatalogEntry(
+            id = GameId.CHOMP_FRENZY,
+            title = "Chomp Frenzy",
+            subtitle = "Frantic arm-chomp marble pit showdown for 1–4 players",
+            category = "Party & Mini-Games",
+            playerCapacityLabel = "1–4P",
+            controlHint = "Clap & Chomp",
+            primaryColor = ArcadeMint,
+            rimColor = Color(0xFF0A8F5E),
+            contentColor = ArcadeNavy,
+            icon = Icons.Filled.Celebration,
+            featuredOrder = 22
         )
     )
 

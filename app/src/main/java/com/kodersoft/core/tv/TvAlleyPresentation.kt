@@ -122,6 +122,7 @@ import com.kodersoft.games.skyglider.SkyGliderUiState
 import com.kodersoft.games.posemimic.PoseMimicUiState
 import com.kodersoft.games.flamehop.FlameHopUiState
 import com.kodersoft.games.fourinarow.FourInARowUiState
+import com.kodersoft.games.chompfrenzy.ChompFrenzyUiState
 import com.kodersoft.games.mazechomper.MazeChomperArenaCanvas
 import com.kodersoft.games.mazechomper.MazeUiState
 import com.kodersoft.games.sketchinvaders.SketchInvadersArenaCanvas
@@ -221,6 +222,8 @@ class TvAlleyPresentation(
     private val isInFlameHopArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
     private val fourInARowStateFlow: StateFlow<FourInARowUiState> = MutableStateFlow(FourInARowUiState()),
     private val isInFourInARowArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
+    private val chompFrenzyStateFlow: StateFlow<ChompFrenzyUiState> = MutableStateFlow(ChompFrenzyUiState()),
+    private val isInChompFrenzyArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
     private val dashboardTvStateFlow: StateFlow<DashboardTvState> = MutableStateFlow(DashboardTvState()),
     private val tvLobbyStateFlow: StateFlow<TvLobbyUiState> = MutableStateFlow(TvLobbyUiState())
 ) : Presentation(outerContext, display), LifecycleOwner, SavedStateRegistryOwner {
@@ -273,6 +276,7 @@ class TvAlleyPresentation(
                 val isInPoseMimicArena by isInPoseMimicArenaFlow.collectAsStateWithLifecycle()
                 val isInFlameHopArena by isInFlameHopArenaFlow.collectAsStateWithLifecycle()
                 val isInFourInARowArena by isInFourInARowArenaFlow.collectAsStateWithLifecycle()
+                val isInChompFrenzyArena by isInChompFrenzyArenaFlow.collectAsStateWithLifecycle()
                 val gameState by gameStateFlow.collectAsStateWithLifecycle()
                 val courtState by courtStateFlow.collectAsStateWithLifecycle()
                 val soccerState by soccerStateFlow.collectAsStateWithLifecycle()
@@ -305,6 +309,7 @@ class TvAlleyPresentation(
                 val poseMimicState by poseMimicStateFlow.collectAsStateWithLifecycle()
                 val flameHopState by flameHopStateFlow.collectAsStateWithLifecycle()
                 val fourInARowState by fourInARowStateFlow.collectAsStateWithLifecycle()
+                val chompFrenzyState by chompFrenzyStateFlow.collectAsStateWithLifecycle()
                 val tvLobbyState by tvLobbyStateFlow.collectAsStateWithLifecycle()
                 val kickerLoadout by kickerLoadoutFlow.collectAsStateWithLifecycle()
                 val obstaclePhase by obstacleAnimPhaseFlow.collectAsStateWithLifecycle()
@@ -320,6 +325,12 @@ class TvAlleyPresentation(
 
                 StrikeMotionTheme(darkTheme = useDarkTheme) {
                     when {
+                        isInChompFrenzyArena -> {
+                            TvBroadcastChompFrenzyContent(
+                                state = chompFrenzyState,
+                                displayName = display.name ?: "External TV"
+                            )
+                        }
                         isInFourInARowArena -> {
                             TvBroadcastFourInARowContent(
                                 state = fourInARowState,
