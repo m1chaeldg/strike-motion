@@ -147,6 +147,7 @@ fun HomeScreen(
     onPlayConstellationMatch: () -> Unit = {},
     onPlaySkyAlphabet: () -> Unit = {},
     onPlayPuddleHopper: () -> Unit = {},
+    onPlaySportsActionGame: (GameId) -> Unit = {},
     onOpenProShop: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenHallOfFame: () -> Unit,
@@ -222,6 +223,7 @@ fun HomeScreen(
             GameId.CONSTELLATION_MATCH -> onPlayConstellationMatch()
             GameId.SKY_ALPHABET -> onPlaySkyAlphabet()
             GameId.PUDDLE_HOPPER -> onPlayPuddleHopper()
+            else -> onPlaySportsActionGame(id)
         }
     }
 

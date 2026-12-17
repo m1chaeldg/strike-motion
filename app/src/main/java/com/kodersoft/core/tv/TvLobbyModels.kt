@@ -35,7 +35,17 @@ enum class TvLobbyGame(val title: String, val subtitle: String, val accent: Colo
     SWIPE_2048("Swipe 2048", "Arm-Swipe 2048 Puzzle", ArcadeAqua),
     CONSTELLATION_MATCH("Constellation Match", "Star-Linking Speed Puzzle", ArcadeAqua),
     SKY_ALPHABET("Sky Alphabet", "Flap & Pop Letter Clouds", ArcadeGold),
-    PUDDLE_HOPPER("Puddle Hopper", "Splash & Pop Kids Party", ArcadeMint)
+    PUDDLE_HOPPER("Puddle Hopper", "Splash & Pop Kids Party", ArcadeMint),
+    SLAPSHOT_BLITZ("Slapshot Blitz", "Hockey Shooting Gallery", ArcadeAqua),
+    COURT_SWING("Court Swing", "Forehand & Smash Tennis", ArcadeMint),
+    STUNT_SHOT_ARENA("Stunt Shot Arena", "Physics Trickshot Courses", ArcadeGold),
+    COURT_KINGS("Court Kings 1v1", "Streetball 1v1 Duel", ArcadeCoral),
+    GRIDIRON_RUSH("Gridiron Rush", "Arcade Flag Football", ArcadeMint),
+    NEON_GRIND("Neon Grind", "Cyber Skate & Paint Racer", ArcadeAqua),
+    WINGSUIT_DROP("Wingsuit Drop", "Skydiving Hoop Slalom", ArcadeGold),
+    KART_WHEELERS("Kart Wheelers", "Air-Wheel Kart Racer", ArcadeCoral),
+    ROOFTOP_RUNNER("Rooftop Runner", "Skyline Parkour Dash", ArcadeMint),
+    TURBO_SPRINT("Turbo Sprint", "Supersonic Ring Racer", ArcadeGold)
 }
 
 data class TvLobbyUiState(

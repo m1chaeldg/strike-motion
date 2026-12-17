@@ -100,6 +100,9 @@ internal fun NavGraphBuilder.bowlingAndCoreRoutes(
             onPlayConstellationMatch = { navController.navigate(ROUTE_CONSTELLATION_SETUP) },
             onPlaySkyAlphabet = { navController.navigate(ROUTE_SKY_ALPHABET_SETUP) },
             onPlayPuddleHopper = { navController.navigate(ROUTE_PUDDLE_HOPPER_SETUP) },
+            onPlaySportsActionGame = { gameId ->
+                sportsActionSetupRoute(gameId)?.let(navController::navigate)
+            },
             onOpenProShop = { navController.navigate(ROUTE_PRO_SHOP) },
             onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
             onOpenHallOfFame = { navController.navigate(ROUTE_HALL_OF_FAME) },

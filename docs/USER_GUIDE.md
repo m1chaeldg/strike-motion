@@ -80,6 +80,11 @@ StrikeMotion supports dual-screen **TV-Cast** presentation when your Android dev
 | **Bonk Burrow** | 1–2P | Dual-Hand Mallet | Whac-a-Mole reflex burrows, Golden 2x moles & 2P showdown. |
 | **Net Guardian** | 1–2P Keeper | Full-Body Dive | Full-body goalkeeper saves, curveballs & 2P shared goal. |
 | **Barnyard Blitz** | 2P Party | Full-Body Party | 2P rapid-fire 15s party micro-games: squats, mud wipe & balance. |
+| **Slapshot Blitz** | 1–2P | Stick Swing & Aim | Fast-paced hockey shooting gallery with corner targets & rebound one-timers. |
+| **Court Swing** | 1–2P | Footwork & Swing | 2.5D court tennis recognizing forehands, backhands & overhead smashes. |
+| **Stunt Shot Arena** | 1–2P | Arm Aim & Throw | Parabolic trickshot puzzle courses with trampolines, wind fans & ramps. |
+| **Court Kings 1v1** | 1–2P | Dribble, Cross & Jump | 1v1 streetball with dribble heat, ankle-breaker crossovers & contests. |
+| **Gridiron Rush** | 1–2P | Throw, Sprint & Lean | Flag football QB passing, high-knee sprint & juke flag-pullers. |
 
 ### Arcade, Rhythm & Action
 
@@ -94,6 +99,11 @@ StrikeMotion supports dual-screen **TV-Cast** presentation when your Android dev
 | **Maze Chomper** | 1–2P | Arm Joystick & Jump | Neon maze-chase steered by arm joystick & jump-to-hop. |
 | **Clank Brawlers** | 1–2P Brawler | Arm Angles & Lean | 1v1 robot physics brawler & bot soccer driven by arm angles. |
 | **Sky Glider** | 1–2P | Wing Bank & Pitch | Aerial ring-flying racer — spread wings to bank & pitch. |
+| **Neon Grind** | 1–2P | Lean & Jump | Skateboarding action racer — lean to steer, jump & grind cyber rails. |
+| **Wingsuit Drop** | 1–2P | Arm Span & Tilt | Vertical skydiving race — spread arms to glide, tuck to dive through hoops. |
+| **Kart Wheelers** | 1–2P | Steering Wheel & Lean | Arcade kart racer with air-wheel steering, drift boosts & item boxes. |
+| **Rooftop Runner** | 1–2P | Lean, Jump & Grapple | 3-lane skyline parkour runner with jumps, ducks & grapple swings. |
+| **Turbo Sprint** | 1–2P | Lean, Jump & Boost | High-speed 3-lane ring dash with laser barriers & turbo boost. |
 
 ### Party & Mini-Games
 

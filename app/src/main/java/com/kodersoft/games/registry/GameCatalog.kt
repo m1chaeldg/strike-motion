@@ -48,7 +48,17 @@ enum class GameId(val storageKey: String) {
     SWIPE_2048("swipe2048"),
     CONSTELLATION_MATCH("constellationmatch"),
     SKY_ALPHABET("skyalphabet"),
-    PUDDLE_HOPPER("puddlehopper")
+    PUDDLE_HOPPER("puddlehopper"),
+    SLAPSHOT_BLITZ("slapshotblitz"),
+    COURT_SWING("courtswing"),
+    STUNT_SHOT_ARENA("stuntshotarena"),
+    COURT_KINGS("courtkings"),
+    GRIDIRON_RUSH("gridironrush"),
+    NEON_GRIND("neongrind"),
+    WINGSUIT_DROP("wingsuitdrop"),
+    KART_WHEELERS("kartwheelers"),
+    ROOFTOP_RUNNER("rooftoprunner"),
+    TURBO_SPRINT("turbosprint")
 }
 
 enum class DashboardLayoutMode(val label: String) {
@@ -519,7 +529,7 @@ object GameCatalog {
             icon = Icons.Filled.Celebration,
             featuredOrder = 27
         )
-    )
+    ) + sportsActionCatalogEntries()
 
     fun buildSortedItems(
         usageByGame: Map<GameId, GameUsageRecord>,

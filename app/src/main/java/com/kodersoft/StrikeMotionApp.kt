@@ -88,7 +88,17 @@ private val SETUP_ROUTE_TO_GAME: Map<String, TvLobbyGame> = mapOf(
     ROUTE_SWIPE_2048_SETUP to TvLobbyGame.SWIPE_2048,
     ROUTE_CONSTELLATION_SETUP to TvLobbyGame.CONSTELLATION_MATCH,
     ROUTE_SKY_ALPHABET_SETUP to TvLobbyGame.SKY_ALPHABET,
-    ROUTE_PUDDLE_HOPPER_SETUP to TvLobbyGame.PUDDLE_HOPPER
+    ROUTE_PUDDLE_HOPPER_SETUP to TvLobbyGame.PUDDLE_HOPPER,
+    ROUTE_SLAPSHOT_BLITZ_SETUP to TvLobbyGame.SLAPSHOT_BLITZ,
+    ROUTE_COURT_SWING_SETUP to TvLobbyGame.COURT_SWING,
+    ROUTE_STUNT_SHOT_SETUP to TvLobbyGame.STUNT_SHOT_ARENA,
+    ROUTE_COURT_KINGS_SETUP to TvLobbyGame.COURT_KINGS,
+    ROUTE_GRIDIRON_RUSH_SETUP to TvLobbyGame.GRIDIRON_RUSH,
+    ROUTE_NEON_GRIND_SETUP to TvLobbyGame.NEON_GRIND,
+    ROUTE_WINGSUIT_DROP_SETUP to TvLobbyGame.WINGSUIT_DROP,
+    ROUTE_KART_WHEELERS_SETUP to TvLobbyGame.KART_WHEELERS,
+    ROUTE_ROOFTOP_RUNNER_SETUP to TvLobbyGame.ROOFTOP_RUNNER,
+    ROUTE_TURBO_SPRINT_SETUP to TvLobbyGame.TURBO_SPRINT
 )
 
 private val GAME_TO_SETUP_ROUTE: Map<TvLobbyGame, String> =
@@ -294,6 +304,12 @@ fun StrikeMotionApp(
                 bowlerLoadoutFlow = viewModel.bowlerLoadout,
                 savedProfilesFlow = viewModel.savedBowlerProfiles,
                 displayName = displayName,
+                tvBroadcastRegistry = tvBroadcastRegistry,
+                lobbyLaunchEvents = lobbyLaunchEvents
+            )
+            sportsActionGameRoutes(
+                navController = navController,
+                settingsFlow = viewModel.settings,
                 tvBroadcastRegistry = tvBroadcastRegistry,
                 lobbyLaunchEvents = lobbyLaunchEvents
             )
