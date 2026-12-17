@@ -14,6 +14,7 @@ import com.kodersoft.core.data.SettingsRepository
 import com.kodersoft.core.model.AppSettings
 import com.kodersoft.core.model.CameraLensOption
 import com.kodersoft.core.model.PoseSnapshot
+import com.kodersoft.core.motion.PostGameGestureTracker
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +34,7 @@ class BladeOrchardViewModel(application: Application) : AndroidViewModel(applica
     private val bowlingRepository = ScoreRepository(BowlingDatabase.getInstance(application).bowlingDao())
     private val soundEngine = ArcadeSoundEngine()
     private val gestureProcessor = BladeOrchardGestureProcessor()
+    private val postGameTracker = PostGameGestureTracker()
 
     val settings: StateFlow<AppSettings> = settingsRepository.settingsFlow.stateIn(
         scope = viewModelScope,
@@ -148,6 +150,7 @@ class BladeOrchardViewModel(application: Application) : AndroidViewModel(applica
     fun startNewMatch(skipCalibration: Boolean = false) {
         val cfg = _setupConfig.value
         gestureProcessor.resetAll()
+        postGameTracker.reset()
         handComboTrackers.clear()
         touchTrail.clear()
         p1VolleyTimerSec = 0.5f
@@ -286,8 +289,30 @@ class BladeOrchardViewModel(application: Application) : AndroidViewModel(applica
             processCursorSlices(cursors, nowMs)
         } else if (state.phase == BladeOrchardPhase.PAUSED || state.phase == BladeOrchardPhase.GAME_OVER) {
             val dwell = gestureProcessor.updateDwellSelection(cursors, dwellTargets, nowMs)
+            val post = if (state.phase == BladeOrchardPhase.GAME_OVER) {
+                postGameTracker.update(
+                    pose = p1Pose ?: p2Pose,
+                    nowMs = nowMs,
+                    allowOverhead = true,
+                    allowExitHome = true,
+                    handsFreeMode = settings.value.handsFreeMode
+                )
+            } else null
             _uiState.update {
-                it.copy(hoveredButtonId = dwell.hoveredButtonId, dwellProgress = dwell.progress)
+                it.copy(
+                    hoveredButtonId = dwell.hoveredButtonId,
+                    dwellProgress = dwell.progress,
+                    overheadHoldProgress = post?.overheadProgress ?: 0f,
+                    exitHomeHoldProgress = post?.exitHomeProgress ?: 0f
+                )
+            }
+            if (post?.overheadConfirmed == true) {
+                rematch()
+                return
+            }
+            if (post?.exitHomeConfirmed == true) {
+                onDwellExitToHome?.invoke()
+                return
             }
             when (dwell.triggeredButtonId) {
                 "resume" -> togglePause()

@@ -305,7 +305,9 @@ data class BalloonUiState(
     val motion: BalloonMotionState = BalloonMotionState(),
     val callout: CelebrationCallout? = null,
     val lastMatchReward: MatchRewardSummary? = null,
-    val statusBanner: String = "Pop balloons with your hands or tap!"
+    val statusBanner: String = "Pop balloons with your hands or tap!",
+    val overheadHoldProgress: Float = 0f,
+    val exitHomeHoldProgress: Float = 0f
 ) {
     val activeRelayPlayer: BalloonPlayerSlot
         get() = players.getOrElse(activeRelayIndex) {

@@ -102,8 +102,10 @@ import com.kodersoft.games.airslash.AirSlashMatchPhase
 import com.kodersoft.games.airslash.AirSlashUiState
 import com.kodersoft.games.balloon.BalloonArenaCanvas
 import com.kodersoft.games.balloon.BalloonUiState
+import com.kodersoft.games.balloon.BalloonMatchPhase
 import com.kodersoft.games.bladeorchard.BladeOrchardArenaCanvas
 import com.kodersoft.games.bladeorchard.BladeOrchardGameMode
+import com.kodersoft.games.bladeorchard.BladeOrchardPhase
 import com.kodersoft.games.bladeorchard.BladeOrchardUiState
 import com.kodersoft.games.bonkburrow.BonkBurrowArenaCanvas
 import com.kodersoft.games.bonkburrow.BonkBurrowGameMode
@@ -138,8 +140,10 @@ import com.kodersoft.games.court.CourtTeam
 import com.kodersoft.games.court.CourtUiState
 import com.kodersoft.games.juglr.JuglrArenaCanvas
 import com.kodersoft.games.juglr.JuglrGameMode
+import com.kodersoft.games.juglr.JuglrMatchPhase
 import com.kodersoft.games.juglr.JuglrUiState
 import com.kodersoft.games.paddlesmash.PaddleSmashArenaCanvas
+import com.kodersoft.games.paddlesmash.PaddleSmashMatchPhase
 import com.kodersoft.games.paddlesmash.PaddleSmashUiState
 import com.kodersoft.games.registry.DashboardTvState
 import com.kodersoft.games.soccer.SoccerArenaCanvas
@@ -206,6 +210,37 @@ internal fun TvBroadcastAirSlashContent(
                     )
                 }
             }
+        }
+        if (state.matchPhase == AirSlashMatchPhase.RESULTS) {
+            val p2 = state.p2
+            val headline = if (p2 != null) {
+                when {
+                    state.p1.score > p2.score -> "${state.p1.playerName} WINS!"
+                    p2.score > state.p1.score -> "${p2.playerName} WINS!"
+                    else -> "TIE GAME!"
+                }
+            } else {
+                state.activeTrack?.title ?: "TRACK COMPLETE!"
+            }
+            val totalNotes = (state.p1.perfectCount + state.p1.greatCount + state.p1.goodCount + state.p1.missCount).coerceAtLeast(1)
+            val hitPct = ((state.p1.perfectCount + state.p1.greatCount + state.p1.goodCount) * 100f / totalNotes).toInt()
+            val stats = buildList {
+                add(TvMatchStatItem(state.p1.playerName, "${state.p1.score}", ArcadeAqua))
+                if (p2 != null) {
+                    add(TvMatchStatItem(p2.playerName, "${p2.score}", ArcadeCoral))
+                } else {
+                    add(TvMatchStatItem("Max Combo", "${state.p1.maxCombo}x", ArcadeGold))
+                    add(TvMatchStatItem("Accuracy", "$hitPct%", ArcadeMint))
+                }
+            }
+            TvGameOverBroadcastOverlay(
+                gameTitle = "AIRSLASH RHYTHM",
+                headline = headline,
+                subheadline = "${state.setup.difficulty.label} • ${state.setup.playMode.label}",
+                stats = stats,
+                accentColor = ArcadeAqua,
+                displayName = displayName
+            )
         }
     }
 }
@@ -299,6 +334,36 @@ internal fun TvBroadcastBalloonContent(
             Box(modifier = Modifier.align(Alignment.Center)) {
                 CelebrationOverlay(callout = callout, bowlerLoadout = bowlerLoadout)
             }
+        }
+        if (state.phase == BalloonMatchPhase.MATCH_COMPLETE) {
+            val ranked = state.players.sortedByDescending { it.score }
+            val headline = if (state.players.size > 1 && ranked.size >= 2) {
+                if (ranked[0].score == ranked[1].score) "TIE GAME!" else "${ranked[0].name} WINS!"
+            } else {
+                "BALLOON POP COMPLETE!"
+            }
+            val stats = if (state.players.size > 1) {
+                ranked.take(4).mapIndexed { idx, p ->
+                    TvMatchStatItem(p.name, "${p.score} pts", if (idx == 0) ArcadeGold else ArcadeAqua)
+                }
+            } else {
+                val p = state.players.firstOrNull()
+                listOf(
+                    TvMatchStatItem("Score", "${p?.score ?: 0}", ArcadeGold),
+                    TvMatchStatItem("Popped", "${p?.poppedCount ?: 0}", ArcadeMint),
+                    TvMatchStatItem("Best Combo", "${p?.bestCombo ?: 0}x", ArcadeAqua)
+                )
+            }
+            TvGameOverBroadcastOverlay(
+                gameTitle = "BALLOON POP",
+                headline = headline,
+                subheadline = state.config.playMode.label,
+                stats = stats,
+                overheadProgress = state.overheadHoldProgress,
+                exitHomeProgress = state.exitHomeHoldProgress,
+                accentColor = ArcadeGold,
+                displayName = displayName
+            )
         }
     }
 }
@@ -400,6 +465,36 @@ internal fun TvBroadcastJuglrContent(
                 CelebrationOverlay(callout = callout, bowlerLoadout = bowlerLoadout)
             }
         }
+        if (state.phase == JuglrMatchPhase.MATCH_COMPLETE) {
+            val ranked = state.players.sortedByDescending { it.score }
+            val headline = if (state.players.size > 1 && ranked.size >= 2) {
+                if (ranked[0].score == ranked[1].score) "TIE GAME!" else "${ranked[0].name} WINS!"
+            } else {
+                "JUGLR COMPLETE!"
+            }
+            val p1 = state.primaryPlayer
+            val stats = if (state.players.size > 1) {
+                ranked.take(4).mapIndexed { idx, p ->
+                    TvMatchStatItem(p.name, "${p.score} pts", if (idx == 0) ArcadeGold else ArcadeAqua)
+                }
+            } else {
+                listOf(
+                    TvMatchStatItem("Score", "${p1.score}", ArcadeGold),
+                    TvMatchStatItem("Bounces", "${p1.totalBounces}", ArcadeMint),
+                    TvMatchStatItem("Best Combo", "${p1.bestCombo}x", ArcadeAqua)
+                )
+            }
+            TvGameOverBroadcastOverlay(
+                gameTitle = "JUGLR",
+                headline = headline,
+                subheadline = "${state.config.mode.label} • ${state.config.difficulty.label}",
+                stats = stats,
+                overheadProgress = state.overheadHoldProgress,
+                exitHomeProgress = state.exitHomeHoldProgress,
+                accentColor = ArcadeMint,
+                displayName = displayName
+            )
+        }
     }
 }
 
@@ -455,6 +550,23 @@ internal fun TvBroadcastPaddleSmashContent(
                     )
                 }
             }
+        }
+        if (state.matchPhase == PaddleSmashMatchPhase.GAME_OVER || state.matchPhase == PaddleSmashMatchPhase.VICTORY) {
+            val isVictory = state.matchPhase == PaddleSmashMatchPhase.VICTORY
+            TvGameOverBroadcastOverlay(
+                gameTitle = "PADDLE SMASH",
+                headline = if (isVictory) "VICTORY! ALL STAGES CLEARED!" else "GAME OVER",
+                subheadline = if (state.config.mode.isEndless) "Endless Wave ${state.waveNumber}" else state.stageName,
+                stats = listOf(
+                    TvMatchStatItem("Score", "${state.score}", ArcadeGold),
+                    TvMatchStatItem("Best Combo", "${state.bestCombo}x", ArcadeAqua),
+                    TvMatchStatItem("Bricks", "${state.bricksBroken}", ArcadeMint)
+                ),
+                overheadProgress = state.overheadHoldProgress,
+                exitHomeProgress = state.exitHomeHoldProgress,
+                accentColor = if (isVictory) ArcadeMint else ArcadeCoral,
+                displayName = displayName
+            )
         }
     }
 }
@@ -521,6 +633,41 @@ internal fun TvBroadcastBladeOrchardContent(
                     )
                 }
             }
+        }
+        if (state.phase == BladeOrchardPhase.GAME_OVER) {
+            val is2P = state.setup.playerMode.isSplitScreen
+            val headline = state.winnerLabel ?: if (is2P) {
+                when {
+                    state.p1Score > state.p2Score -> "${state.setup.player1Name} WINS!"
+                    state.p2Score > state.p1Score -> "${state.setup.player2Name} WINS!"
+                    else -> "TIE GAME!"
+                }
+            } else {
+                "ORCHARD COMPLETE!"
+            }
+            val stats = if (is2P) {
+                listOf(
+                    TvMatchStatItem(state.setup.player1Name, "${state.p1Score}", ArcadeAqua),
+                    TvMatchStatItem(state.setup.player2Name, "${state.p2Score}", ArcadeCoral),
+                    TvMatchStatItem("Best", "${state.bestScoreForMode}", ArcadeGold)
+                )
+            } else {
+                listOf(
+                    TvMatchStatItem("Score", "${state.p1Score}", ArcadeGold),
+                    TvMatchStatItem("Sliced", "${state.p1FruitsSliced}", ArcadeMint),
+                    TvMatchStatItem("Best Combo", "${state.p1BestCombo}x", ArcadeAqua)
+                )
+            }
+            TvGameOverBroadcastOverlay(
+                gameTitle = "BLADE ORCHARD",
+                headline = headline,
+                subheadline = state.gameOverReason ?: state.setup.gameMode.label,
+                stats = stats,
+                overheadProgress = state.overheadHoldProgress,
+                exitHomeProgress = state.exitHomeHoldProgress,
+                accentColor = ArcadeCoral,
+                displayName = displayName
+            )
         }
     }
 }

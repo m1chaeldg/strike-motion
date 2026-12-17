@@ -20,6 +20,7 @@ import com.kodersoft.core.model.ConfettiParticle
 import com.kodersoft.core.model.GameMode
 import com.kodersoft.core.model.PoseSnapshot
 import com.kodersoft.core.model.RewardCalculator
+import com.kodersoft.core.motion.PostGameGestureTracker
 import com.kodersoft.core.ui.theme.ArcadeAqua
 import com.kodersoft.core.ui.theme.ArcadeBerry
 import com.kodersoft.core.ui.theme.ArcadeCoral
@@ -28,9 +29,12 @@ import com.kodersoft.core.ui.theme.ArcadeMint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -47,6 +51,7 @@ class BalloonViewModel(application: Application) : AndroidViewModel(application)
     private val settingsRepository = SettingsRepository(application)
     private val scoreRepository = ScoreRepository(BowlingDatabase.getInstance(application).bowlingDao())
     private val gestureProcessor = BalloonGestureProcessor()
+    private val postGameTracker = PostGameGestureTracker()
     private val soundEngine = ArcadeSoundEngine()
     private val voiceAnnouncer = ArcadeVoiceAnnouncer(application)
 
@@ -70,6 +75,9 @@ class BalloonViewModel(application: Application) : AndroidViewModel(application)
 
     private val _liveArFrame = MutableStateFlow<ImageBitmap?>(null)
     val liveArFrame: StateFlow<ImageBitmap?> = _liveArFrame.asStateFlow()
+
+    private val _exitHomeEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val exitHomeEvents: SharedFlow<Unit> = _exitHomeEvents.asSharedFlow()
 
     private var loopJob: Job? = null
     private var calloutJob: Job? = null
@@ -212,6 +220,7 @@ class BalloonViewModel(application: Application) : AndroidViewModel(application)
     fun startNewMatch() {
         stopMatchLoop()
         gestureProcessor.reset()
+        postGameTracker.reset()
         nextEntityId = 1L
         spawnAccumulatorMs = 0L
         comboResetAtMs = 0L
@@ -329,7 +338,36 @@ class BalloonViewModel(application: Application) : AndroidViewModel(application)
             isTouchFallback = isTouchMode,
             isLiveRoomAr = st.config.theme.isLiveCameraAr
         )
-        _balloonState.update { it.copy(motion = motion) }
+        if (st.phase == BalloonMatchPhase.MATCH_COMPLETE) {
+            val post = postGameTracker.update(
+                pose = pose,
+                nowMs = System.currentTimeMillis(),
+                allowOverhead = true,
+                allowExitHome = true,
+                handsFreeMode = settings.value.handsFreeMode
+            )
+            _balloonState.update {
+                it.copy(
+                    motion = motion,
+                    overheadHoldProgress = post.overheadProgress,
+                    exitHomeHoldProgress = post.exitHomeProgress
+                )
+            }
+            if (post.overheadConfirmed) {
+                rematch()
+                return
+            }
+            if (post.exitHomeConfirmed) {
+                stopMatchLoop()
+                _exitHomeEvents.tryEmit(Unit)
+                return
+            }
+            return
+        }
+
+        _balloonState.update {
+            it.copy(motion = motion, overheadHoldProgress = 0f, exitHomeHoldProgress = 0f)
+        }
 
         if (st.phase == BalloonMatchPhase.PLAYING && motion.cursors.isNotEmpty()) {
             motion.cursors.forEach { cursor ->
@@ -354,7 +392,36 @@ class BalloonViewModel(application: Application) : AndroidViewModel(application)
             isTouchFallback = isTouchMode,
             isLiveRoomAr = st.config.theme.isLiveCameraAr
         )
-        _balloonState.update { it.copy(motion = motion) }
+        if (st.phase == BalloonMatchPhase.MATCH_COMPLETE) {
+            val post = postGameTracker.update(
+                pose = p1Pose ?: p2Pose,
+                nowMs = System.currentTimeMillis(),
+                allowOverhead = true,
+                allowExitHome = true,
+                handsFreeMode = settings.value.handsFreeMode
+            )
+            _balloonState.update {
+                it.copy(
+                    motion = motion,
+                    overheadHoldProgress = post.overheadProgress,
+                    exitHomeHoldProgress = post.exitHomeProgress
+                )
+            }
+            if (post.overheadConfirmed) {
+                rematch()
+                return
+            }
+            if (post.exitHomeConfirmed) {
+                stopMatchLoop()
+                _exitHomeEvents.tryEmit(Unit)
+                return
+            }
+            return
+        }
+
+        _balloonState.update {
+            it.copy(motion = motion, overheadHoldProgress = 0f, exitHomeHoldProgress = 0f)
+        }
 
         if (st.phase == BalloonMatchPhase.PLAYING && motion.cursors.isNotEmpty()) {
             motion.cursors.forEach { cursor ->

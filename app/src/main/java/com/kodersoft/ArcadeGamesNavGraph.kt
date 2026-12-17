@@ -297,6 +297,7 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
         val hasLiveFrameConsumer by tvBroadcastRegistry.hasLiveFrameConsumer.collectAsStateWithLifecycle()
         val settings by settingsFlow.collectAsStateWithLifecycle()
         val bowlerLoadout by bowlerLoadoutFlow.collectAsStateWithLifecycle()
+        CollectExitHome(balloonViewModel.exitHomeEvents, balloonViewModel::stopMatchLoop, navController)
         RegisterTvBroadcast(tvBroadcastRegistry, ROUTE_BALLOON_ARENA) { tvName ->
             TrackTvLiveFrameConsumer(tvBroadcastRegistry)
             val tvState by balloonViewModel.balloonState.collectAsStateWithLifecycle()
@@ -452,6 +453,7 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
         val paddleSmashState by paddleSmashViewModel.uiState.collectAsStateWithLifecycle()
         val paddleSmashLiveArFrame by paddleSmashViewModel.liveArFrame.collectAsStateWithLifecycle()
         val settings by settingsFlow.collectAsStateWithLifecycle()
+        CollectExitHome(paddleSmashViewModel.exitHomeEvents, paddleSmashViewModel::stopGameLoop, navController)
         RegisterTvBroadcast(tvBroadcastRegistry, ROUTE_PADDLE_SMASH_ARENA) { tvName ->
             val tvState by paddleSmashViewModel.uiState.collectAsStateWithLifecycle()
             val tvFrame by paddleSmashViewModel.liveArFrame.collectAsStateWithLifecycle()

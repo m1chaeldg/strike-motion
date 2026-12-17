@@ -286,6 +286,8 @@ data class BladeOrchardUiState(
     val soundEnabled: Boolean = true,
     val hoveredButtonId: String? = null,
     val dwellProgress: Float = 0f,
+    val overheadHoldProgress: Float = 0f,
+    val exitHomeHoldProgress: Float = 0f,
     val gameOverReason: String = "",
     val winnerLabel: String = ""
 ) {

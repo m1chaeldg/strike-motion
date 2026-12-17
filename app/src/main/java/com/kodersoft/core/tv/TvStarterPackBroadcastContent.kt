@@ -28,46 +28,66 @@ import com.kodersoft.core.ui.theme.ArcadeCoral
 import com.kodersoft.core.ui.theme.ArcadeGold
 import com.kodersoft.core.ui.theme.ArcadeMint
 import com.kodersoft.games.barnyardblitz.BarnyardBlitzArenaCanvas
+import com.kodersoft.games.barnyardblitz.BarnyardPhase
 import com.kodersoft.games.barnyardblitz.BarnyardUiState
 import com.kodersoft.games.bonkburrow.BonkBurrowArenaCanvas
 import com.kodersoft.games.bonkburrow.BonkBurrowGameMode
+import com.kodersoft.games.bonkburrow.BonkBurrowPhase
 import com.kodersoft.games.bonkburrow.BonkBurrowUiState
 import com.kodersoft.games.clankbrawlers.ClankBrawlersArenaCanvas
+import com.kodersoft.games.clankbrawlers.ClankPhase
 import com.kodersoft.games.clankbrawlers.ClankUiState
+import com.kodersoft.games.hoopstreak.HoopPhase
 import com.kodersoft.games.hoopstreak.HoopStreakArenaCanvas
 import com.kodersoft.games.hoopstreak.HoopUiState
 import com.kodersoft.games.mazechomper.MazeChomperArenaCanvas
+import com.kodersoft.games.mazechomper.MazePhase
 import com.kodersoft.games.mazechomper.MazeUiState
 import com.kodersoft.games.netguardian.NetGuardianArenaCanvas
 import com.kodersoft.games.netguardian.NetGuardianGameMode
+import com.kodersoft.games.netguardian.NetGuardianPhase
 import com.kodersoft.games.netguardian.NetGuardianUiState
+import com.kodersoft.games.quiverquest.QuiverPhase
 import com.kodersoft.games.quiverquest.QuiverQuestArenaCanvas
 import com.kodersoft.games.quiverquest.QuiverUiState
 import com.kodersoft.games.reflexlab.ReflexLabArenaCanvas
+import com.kodersoft.games.reflexlab.ReflexPhase
 import com.kodersoft.games.reflexlab.ReflexUiState
 import com.kodersoft.games.sketchinvaders.SketchInvadersArenaCanvas
+import com.kodersoft.games.sketchinvaders.SketchPhase
 import com.kodersoft.games.sketchinvaders.SketchUiState
 import com.kodersoft.games.sluggerderby.SluggerDerbyArenaCanvas
+import com.kodersoft.games.sluggerderby.SluggerPhase
 import com.kodersoft.games.sluggerderby.SluggerUiState
 import com.kodersoft.games.skyglider.SkyGliderArenaCanvas
+import com.kodersoft.games.skyglider.SkyGliderPhase
 import com.kodersoft.games.skyglider.SkyGliderUiState
 import com.kodersoft.games.posemimic.PoseMimicArenaCanvas
+import com.kodersoft.games.posemimic.PoseMimicPhase
 import com.kodersoft.games.posemimic.PoseMimicUiState
 import com.kodersoft.games.flamehop.FlameHopArenaCanvas
+import com.kodersoft.games.flamehop.FlameHopPhase
 import com.kodersoft.games.flamehop.FlameHopUiState
 import com.kodersoft.games.fourinarow.FourInARowArenaCanvas
+import com.kodersoft.games.fourinarow.FourInARowPhase
 import com.kodersoft.games.fourinarow.FourInARowUiState
 import com.kodersoft.games.chompfrenzy.ChompFrenzyArenaCanvas
+import com.kodersoft.games.chompfrenzy.ChompFrenzyPhase
 import com.kodersoft.games.chompfrenzy.ChompFrenzyUiState
 import com.kodersoft.games.jumptrivia.JumpTriviaArenaCanvas
+import com.kodersoft.games.jumptrivia.JumpTriviaPhase
 import com.kodersoft.games.jumptrivia.JumpTriviaUiState
 import com.kodersoft.games.swipe2048.Swipe2048ArenaCanvas
+import com.kodersoft.games.swipe2048.Swipe2048Phase
 import com.kodersoft.games.swipe2048.Swipe2048UiState
 import com.kodersoft.games.constellationmatch.ConstellationArenaCanvas
+import com.kodersoft.games.constellationmatch.ConstellationPhase
 import com.kodersoft.games.constellationmatch.ConstellationUiState
 import com.kodersoft.games.skyalphabet.SkyAlphabetArenaCanvas
+import com.kodersoft.games.skyalphabet.SkyAlphabetPhase
 import com.kodersoft.games.skyalphabet.SkyAlphabetUiState
 import com.kodersoft.games.puddlehopper.PuddleHopperArenaCanvas
+import com.kodersoft.games.puddlehopper.PuddleHopperPhase
 import com.kodersoft.games.puddlehopper.PuddleHopperUiState
 
 @Composable
@@ -78,6 +98,7 @@ private fun TvMiniGameBroadcastScaffold(
     tvIconColor: Color = statusColor,
     pillAlpha: Float = 0.72f,
     displayName: String,
+    gameOverOverlay: (@Composable () -> Unit)? = null,
     canvasContent: @Composable BoxScope.() -> Unit
 ) {
     Box(
@@ -128,6 +149,7 @@ private fun TvMiniGameBroadcastScaffold(
                 }
             }
         }
+        gameOverOverlay?.invoke()
     }
 }
 
@@ -151,7 +173,32 @@ internal fun TvBroadcastBonkBurrowContent(
         backgroundColor = Color(0xFF1A3A1E),
         statusText = "BONK BURROW • ${state.setup.gameMode.label.uppercase()} • $scoreText • $modeTail",
         statusColor = ArcadeGold,
-        displayName = displayName
+        displayName = displayName,
+        gameOverOverlay = if (state.phase == BonkBurrowPhase.GAME_OVER) {
+            {
+                val is2P = state.setup.gameMode == BonkBurrowGameMode.COMPETITIVE_2P
+                TvGameOverBroadcastOverlay(
+                    gameTitle = "BONK BURROW",
+                    headline = if (is2P) {
+                        when {
+                            state.p1Score > state.p2Score -> "${state.setup.player1Name} WINS!"
+                            state.p2Score > state.p1Score -> "${state.setup.player2Name} WINS!"
+                            else -> "TIE GAME!"
+                        }
+                    } else "MATCH COMPLETE!",
+                    subheadline = state.setup.gameMode.label,
+                    stats = if (is2P) listOf(
+                        TvMatchStatItem(state.setup.player1Name, "${state.p1Score}", ArcadeAqua),
+                        TvMatchStatItem(state.setup.player2Name, "${state.p2Score}", ArcadeCoral)
+                    ) else listOf(
+                        TvMatchStatItem("Score", "${state.p1Score}", ArcadeGold),
+                        TvMatchStatItem("Best Combo", "${state.p1BestCombo}x", ArcadeMint)
+                    ),
+                    accentColor = ArcadeGold,
+                    displayName = displayName
+                )
+            }
+        } else null
     ) {
         BonkBurrowArenaCanvas(
             state = state,
@@ -176,7 +223,23 @@ internal fun TvBroadcastNetGuardianContent(
         backgroundColor = Color(0xFF0A192F),
         statusText = "NET GUARDIAN • SCORE ${state.score} • SAVES ${state.saves} • $tail",
         statusColor = ArcadeMint,
-        displayName = displayName
+        displayName = displayName,
+        gameOverOverlay = if (state.phase == NetGuardianPhase.GAME_OVER) {
+            {
+                TvGameOverBroadcastOverlay(
+                    gameTitle = "NET GUARDIAN",
+                    headline = "FULL TIME!",
+                    subheadline = state.setup.gameMode.label,
+                    stats = listOf(
+                        TvMatchStatItem("Score", "${state.score}", ArcadeGold),
+                        TvMatchStatItem("Saves", "${state.saves}", ArcadeMint),
+                        TvMatchStatItem("Conceded", "${state.goalsConceded}", ArcadeCoral)
+                    ),
+                    accentColor = ArcadeMint,
+                    displayName = displayName
+                )
+            }
+        } else null
     ) {
         NetGuardianArenaCanvas(
             state = state,
@@ -198,7 +261,27 @@ internal fun TvBroadcastBarnyardBlitzContent(
         backgroundColor = Color(0xFF3E2723),
         statusText = "BARNYARD BLITZ • $title • $scoreLine",
         statusColor = ArcadeGold,
-        displayName = displayName
+        displayName = displayName,
+        gameOverOverlay = if (state.phase == BarnyardPhase.GAME_OVER) {
+            {
+                val headline = when {
+                    state.p1Wins > state.p2Wins -> "${state.setup.player1Name} WINS!"
+                    state.p2Wins > state.p1Wins -> "${state.setup.player2Name} WINS!"
+                    else -> "TIE MATCH!"
+                }
+                TvGameOverBroadcastOverlay(
+                    gameTitle = "BARNYARD BLITZ",
+                    headline = headline,
+                    subheadline = "Final Match Standings",
+                    stats = listOf(
+                        TvMatchStatItem(state.setup.player1Name, "${state.p1Wins} wins", ArcadeAqua),
+                        TvMatchStatItem(state.setup.player2Name, "${state.p2Wins} wins", ArcadeCoral)
+                    ),
+                    accentColor = ArcadeGold,
+                    displayName = displayName
+                )
+            }
+        } else null
     ) {
         BarnyardBlitzArenaCanvas(
             state = state,
@@ -219,7 +302,23 @@ internal fun TvBroadcastReflexLabContent(
         backgroundColor = Color(0xFF0A0F1E),
         statusText = "REFLEX LAB • $drill • SCORE ${state.score} • ${state.timeRemainingSec.toInt()}s",
         statusColor = ArcadeAqua,
-        displayName = displayName
+        displayName = displayName,
+        gameOverOverlay = if (state.phase == ReflexPhase.GAME_OVER) {
+            {
+                TvGameOverBroadcastOverlay(
+                    gameTitle = "REFLEX LAB",
+                    headline = "DRILL COMPLETE!",
+                    subheadline = state.activeDrill.label,
+                    stats = listOf(
+                        TvMatchStatItem("Score", "${state.score}", ArcadeGold),
+                        TvMatchStatItem("Combo", "${state.combo}x", ArcadeMint),
+                        TvMatchStatItem("Best", "${state.bestScore}", ArcadeAqua)
+                    ),
+                    accentColor = ArcadeAqua,
+                    displayName = displayName
+                )
+            }
+        } else null
     ) {
         ReflexLabArenaCanvas(
             state = state,
@@ -239,7 +338,23 @@ internal fun TvBroadcastQuiverQuestContent(
         backgroundColor = Color(0xFF1B3A24),
         statusText = "QUIVER QUEST • SCORE ${state.p1Score} • HITS ${state.p1Hits} • ${state.timeRemainingSec.toInt()}s",
         statusColor = ArcadeMint,
-        displayName = displayName
+        displayName = displayName,
+        gameOverOverlay = if (state.phase == QuiverPhase.GAME_OVER) {
+            {
+                TvGameOverBroadcastOverlay(
+                    gameTitle = "QUIVER QUEST",
+                    headline = "ARCHERY COMPLETE!",
+                    subheadline = state.setup.gameMode.label,
+                    stats = listOf(
+                        TvMatchStatItem("Score", "${state.p1Score}", ArcadeGold),
+                        TvMatchStatItem("Hits", "${state.p1Hits}", ArcadeMint),
+                        TvMatchStatItem("Best", "${state.bestScore}", ArcadeCoral)
+                    ),
+                    accentColor = ArcadeMint,
+                    displayName = displayName
+                )
+            }
+        } else null
     ) {
         QuiverQuestArenaCanvas(
             state = state,
@@ -261,7 +376,22 @@ internal fun TvBroadcastSketchInvadersContent(
         statusColor = ArcadeGold,
         tvIconColor = ArcadeCoral,
         pillAlpha = 0.78f,
-        displayName = displayName
+        displayName = displayName,
+        gameOverOverlay = if (state.phase == SketchPhase.GAME_OVER) {
+            {
+                TvGameOverBroadcastOverlay(
+                    gameTitle = "SKETCH INVADERS",
+                    headline = "INVASION ENDED!",
+                    subheadline = "Wave ${state.wave} Reached",
+                    stats = listOf(
+                        TvMatchStatItem("Score", "${state.score}", ArcadeGold),
+                        TvMatchStatItem("Wave", "${state.wave}", ArcadeAqua)
+                    ),
+                    accentColor = ArcadeGold,
+                    displayName = displayName
+                )
+            }
+        } else null
     ) {
         SketchInvadersArenaCanvas(
             state = state,
@@ -282,7 +412,22 @@ internal fun TvBroadcastMazeChomperContent(
         statusText = "MAZE CHOMPER • LV ${state.level} • SCORE $score • ♥ ${state.lives}",
         statusColor = ArcadeGold,
         pillAlpha = 0.78f,
-        displayName = displayName
+        displayName = displayName,
+        gameOverOverlay = if (state.phase == MazePhase.GAME_OVER) {
+            {
+                TvGameOverBroadcastOverlay(
+                    gameTitle = "MAZE CHOMPER",
+                    headline = "MAZE COMPLETE!",
+                    subheadline = "Level ${state.level}",
+                    stats = listOf(
+                        TvMatchStatItem("Score", "$score", ArcadeGold),
+                        TvMatchStatItem("Level", "${state.level}", ArcadeAqua)
+                    ),
+                    accentColor = ArcadeGold,
+                    displayName = displayName
+                )
+            }
+        } else null
     ) {
         MazeChomperArenaCanvas(
             state = state,
@@ -303,7 +448,27 @@ internal fun TvBroadcastClankBrawlersContent(
         statusText = "CLANK BRAWLERS • $p1 – $p2",
         statusColor = ArcadeAqua,
         pillAlpha = 0.78f,
-        displayName = displayName
+        displayName = displayName,
+        gameOverOverlay = if (state.phase == ClankPhase.GAME_OVER) {
+            {
+                val headline = when {
+                    state.p1Wins > state.p2Wins -> "${state.setup.player1Name} WINS!"
+                    state.p2Wins > state.p1Wins -> "${state.setup.player2Name} WINS!"
+                    else -> "MATCH OVER!"
+                }
+                TvGameOverBroadcastOverlay(
+                    gameTitle = "CLANK BRAWLERS",
+                    headline = headline,
+                    subheadline = "Arena Knockout",
+                    stats = listOf(
+                        TvMatchStatItem(state.setup.player1Name, "${state.p1Wins} wins", ArcadeAqua),
+                        TvMatchStatItem(state.setup.player2Name, "${state.p2Wins} wins", ArcadeCoral)
+                    ),
+                    accentColor = ArcadeAqua,
+                    displayName = displayName
+                )
+            }
+        } else null
     ) {
         ClankBrawlersArenaCanvas(
             state = state,
@@ -324,7 +489,22 @@ internal fun TvBroadcastHoopStreakContent(
         statusColor = ArcadeGold,
         tvIconColor = ArcadeCoral,
         pillAlpha = 0.78f,
-        displayName = displayName
+        displayName = displayName,
+        gameOverOverlay = if (state.phase == HoopPhase.GAME_OVER) {
+            {
+                TvGameOverBroadcastOverlay(
+                    gameTitle = "HOOP STREAK",
+                    headline = "BUZZER BEATER!",
+                    subheadline = "Final Box Score",
+                    stats = listOf(
+                        TvMatchStatItem("Score", "${state.p1Score}", ArcadeGold),
+                        TvMatchStatItem("Best Score", "${state.bestScore}", ArcadeCoral)
+                    ),
+                    accentColor = ArcadeGold,
+                    displayName = displayName
+                )
+            }
+        } else null
     ) {
         HoopStreakArenaCanvas(
             state = state,
@@ -344,7 +524,22 @@ internal fun TvBroadcastSluggerDerbyContent(
         statusColor = ArcadeGold,
         tvIconColor = ArcadeMint,
         pillAlpha = 0.78f,
-        displayName = displayName
+        displayName = displayName,
+        gameOverOverlay = if (state.phase == SluggerPhase.GAME_OVER) {
+            {
+                TvGameOverBroadcastOverlay(
+                    gameTitle = "SLUGGER DERBY",
+                    headline = "DERBY COMPLETE!",
+                    subheadline = "Final Scorecard",
+                    stats = listOf(
+                        TvMatchStatItem("Score", "${state.score}", ArcadeGold),
+                        TvMatchStatItem("Home Runs", "${state.homeRuns}", ArcadeMint)
+                    ),
+                    accentColor = ArcadeMint,
+                    displayName = displayName
+                )
+            }
+        } else null
     ) {
         SluggerDerbyArenaCanvas(
             state = state,
@@ -364,7 +559,22 @@ internal fun TvBroadcastSkyGliderContent(
         statusColor = ArcadeAqua,
         tvIconColor = ArcadeGold,
         pillAlpha = 0.78f,
-        displayName = displayName
+        displayName = displayName,
+        gameOverOverlay = if (state.phase == SkyGliderPhase.GAME_OVER) {
+            {
+                TvGameOverBroadcastOverlay(
+                    gameTitle = "SKY GLIDER",
+                    headline = "FLIGHT COMPLETE!",
+                    subheadline = "Airspace Summary",
+                    stats = listOf(
+                        TvMatchStatItem("Score", "${state.p1.score}", ArcadeGold),
+                        TvMatchStatItem("Rings", "${state.p1.ringsCleared}", ArcadeAqua)
+                    ),
+                    accentColor = ArcadeAqua,
+                    displayName = displayName
+                )
+            }
+        } else null
     ) {
         SkyGliderArenaCanvas(
             state = state,
@@ -384,7 +594,22 @@ internal fun TvBroadcastPoseMimicContent(
         statusColor = ArcadeMint,
         tvIconColor = ArcadeGold,
         pillAlpha = 0.78f,
-        displayName = displayName
+        displayName = displayName,
+        gameOverOverlay = if (state.phase == PoseMimicPhase.GAME_OVER) {
+            {
+                TvGameOverBroadcastOverlay(
+                    gameTitle = "POSE MIMIC",
+                    headline = "SHOWTIME COMPLETE!",
+                    subheadline = "Final Pose Score",
+                    stats = listOf(
+                        TvMatchStatItem("Score", "${state.score}", ArcadeGold),
+                        TvMatchStatItem("Last Match", "${(state.matchRatio * 100).toInt()}%", ArcadeMint)
+                    ),
+                    accentColor = ArcadeMint,
+                    displayName = displayName
+                )
+            }
+        } else null
     ) {
         PoseMimicArenaCanvas(
             state = state,
@@ -404,7 +629,22 @@ internal fun TvBroadcastFlameHopContent(
         statusColor = ArcadeGold,
         tvIconColor = ArcadeCoral,
         pillAlpha = 0.78f,
-        displayName = displayName
+        displayName = displayName,
+        gameOverOverlay = if (state.phase == FlameHopPhase.GAME_OVER) {
+            {
+                TvGameOverBroadcastOverlay(
+                    gameTitle = "FLAME HOP",
+                    headline = "RUN COMPLETE!",
+                    subheadline = "Lava Jump Results",
+                    stats = listOf(
+                        TvMatchStatItem("Score", "${state.score}", ArcadeGold),
+                        TvMatchStatItem("Jump Streak", "${state.jumpStreak}", ArcadeCoral)
+                    ),
+                    accentColor = ArcadeCoral,
+                    displayName = displayName
+                )
+            }
+        } else null
     ) {
         FlameHopArenaCanvas(
             state = state,
@@ -424,7 +664,27 @@ internal fun TvBroadcastFourInARowContent(
         statusColor = ArcadeGold,
         tvIconColor = ArcadeCoral,
         pillAlpha = 0.78f,
-        displayName = displayName
+        displayName = displayName,
+        gameOverOverlay = if (state.phase == FourInARowPhase.GAME_OVER) {
+            {
+                val headline = when {
+                    state.p1Wins > state.p2Wins -> "PLAYER 1 WINS!"
+                    state.p2Wins > state.p1Wins -> "PLAYER 2 WINS!"
+                    else -> "DRAW!"
+                }
+                TvGameOverBroadcastOverlay(
+                    gameTitle = "FOUR-IN-A-ROW TOSS",
+                    headline = headline,
+                    subheadline = "Match Score",
+                    stats = listOf(
+                        TvMatchStatItem("Player 1", "${state.p1Wins}", ArcadeAqua),
+                        TvMatchStatItem("Player 2", "${state.p2Wins}", ArcadeCoral)
+                    ),
+                    accentColor = ArcadeGold,
+                    displayName = displayName
+                )
+            }
+        } else null
     ) {
         FourInARowArenaCanvas(
             state = state,
@@ -445,7 +705,21 @@ internal fun TvBroadcastChompFrenzyContent(
         statusColor = ArcadeMint,
         tvIconColor = ArcadeGold,
         pillAlpha = 0.78f,
-        displayName = displayName
+        displayName = displayName,
+        gameOverOverlay = if (state.phase == ChompFrenzyPhase.GAME_OVER) {
+            {
+                TvGameOverBroadcastOverlay(
+                    gameTitle = "CHOMP FRENZY",
+                    headline = "FEEDING FRENZY OVER!",
+                    subheadline = "Final Standings",
+                    stats = state.hippos.take(4).mapIndexed { idx, h ->
+                        TvMatchStatItem(if (idx == 0) "You" else "P${idx + 1}", "${h.score}", if (idx == 0) ArcadeMint else ArcadeAqua)
+                    },
+                    accentColor = ArcadeMint,
+                    displayName = displayName
+                )
+            }
+        } else null
     ) {
         ChompFrenzyArenaCanvas(
             state = state,
@@ -465,7 +739,22 @@ internal fun TvBroadcastJumpTriviaContent(
         statusColor = ArcadeGold,
         tvIconColor = ArcadeAqua,
         pillAlpha = 0.78f,
-        displayName = displayName
+        displayName = displayName,
+        gameOverOverlay = if (state.phase == JumpTriviaPhase.GAME_OVER) {
+            {
+                TvGameOverBroadcastOverlay(
+                    gameTitle = "JUMP TRIVIA",
+                    headline = "QUIZ COMPLETE!",
+                    subheadline = "${state.totalQuestions} Questions",
+                    stats = listOf(
+                        TvMatchStatItem("Score", "${state.score}", ArcadeGold),
+                        TvMatchStatItem("Questions", "${state.totalQuestions}", ArcadeAqua)
+                    ),
+                    accentColor = ArcadeGold,
+                    displayName = displayName
+                )
+            }
+        } else null
     ) {
         JumpTriviaArenaCanvas(
             state = state,
@@ -485,7 +774,22 @@ internal fun TvBroadcastSwipe2048Content(
         statusColor = ArcadeGold,
         tvIconColor = ArcadeAqua,
         pillAlpha = 0.78f,
-        displayName = displayName
+        displayName = displayName,
+        gameOverOverlay = if (state.phase == Swipe2048Phase.GAME_OVER) {
+            {
+                TvGameOverBroadcastOverlay(
+                    gameTitle = "SWIPE 2048",
+                    headline = if (state.maxTile >= 2048) "2048 REACHED!" else "GAME OVER!",
+                    subheadline = "Puzzle Summary",
+                    stats = listOf(
+                        TvMatchStatItem("Score", "${state.score}", ArcadeGold),
+                        TvMatchStatItem("Max Tile", "${state.maxTile}", ArcadeAqua)
+                    ),
+                    accentColor = ArcadeGold,
+                    displayName = displayName
+                )
+            }
+        } else null
     ) {
         Swipe2048ArenaCanvas(
             state = state,
@@ -505,7 +809,21 @@ internal fun TvBroadcastConstellationContent(
         statusColor = ArcadeAqua,
         tvIconColor = ArcadeGold,
         pillAlpha = 0.78f,
-        displayName = displayName
+        displayName = displayName,
+        gameOverOverlay = if (state.phase == ConstellationPhase.GAME_OVER) {
+            {
+                TvGameOverBroadcastOverlay(
+                    gameTitle = "CONSTELLATION MATCH",
+                    headline = "STARGAZE COMPLETE!",
+                    subheadline = state.pattern.name,
+                    stats = listOf(
+                        TvMatchStatItem("Score", "${state.score}", ArcadeGold)
+                    ),
+                    accentColor = ArcadeAqua,
+                    displayName = displayName
+                )
+            }
+        } else null
     ) {
         ConstellationArenaCanvas(
             state = state,
@@ -526,7 +844,21 @@ internal fun TvBroadcastSkyAlphabetContent(
         statusColor = ArcadeGold,
         tvIconColor = ArcadeAqua,
         pillAlpha = 0.78f,
-        displayName = displayName
+        displayName = displayName,
+        gameOverOverlay = if (state.phase == SkyAlphabetPhase.GAME_OVER) {
+            {
+                TvGameOverBroadcastOverlay(
+                    gameTitle = "SKY ALPHABET",
+                    headline = "WORD FLIGHT COMPLETE!",
+                    subheadline = "Target: ${state.targetWord}",
+                    stats = listOf(
+                        TvMatchStatItem("Score", "${state.score}", ArcadeGold)
+                    ),
+                    accentColor = ArcadeGold,
+                    displayName = displayName
+                )
+            }
+        } else null
     ) {
         SkyAlphabetArenaCanvas(
             state = state,
@@ -546,7 +878,22 @@ internal fun TvBroadcastPuddleHopperContent(
         statusColor = ArcadeGold,
         tvIconColor = ArcadeMint,
         pillAlpha = 0.78f,
-        displayName = displayName
+        displayName = displayName,
+        gameOverOverlay = if (state.phase == PuddleHopperPhase.GAME_OVER) {
+            {
+                TvGameOverBroadcastOverlay(
+                    gameTitle = "PUDDLE HOPPER",
+                    headline = "SPLASH RUN COMPLETE!",
+                    subheadline = "Final Score",
+                    stats = listOf(
+                        TvMatchStatItem("Score", "${state.score}", ArcadeGold),
+                        TvMatchStatItem("Splashes", "${state.splashCount}", ArcadeMint)
+                    ),
+                    accentColor = ArcadeMint,
+                    displayName = displayName
+                )
+            }
+        } else null
     ) {
         PuddleHopperArenaCanvas(
             state = state,

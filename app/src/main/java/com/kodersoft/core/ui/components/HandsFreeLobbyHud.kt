@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -59,20 +61,30 @@ fun HandsFreeLobbyHud(
     cameraLens: CameraLensOption,
     mirrorTracking: Boolean,
     onPoseDetected: (PoseSnapshot?) -> Unit,
+    compactTopCorner: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    var collapsed by rememberSaveable { mutableStateOf(false) }
+    var collapsed by rememberSaveable(compactTopCorner) { mutableStateOf(false) }
     val frameColor = if (lobbyState.isFramed) ArcadeMint else ArcadeCoral
+
+    val containerModifier = if (compactTopCorner) {
+        modifier
+            .statusBarsPadding()
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .widthIn(max = 264.dp)
+    } else {
+        modifier
+            .navigationBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .fillMaxWidth()
+    }
 
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = ArcadeNavy.copy(alpha = 0.94f),
         border = BorderStroke(1.5.dp, frameColor.copy(alpha = 0.78f)),
         shadowElevation = 10.dp,
-        modifier = modifier
-            .navigationBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 10.dp)
-            .fillMaxWidth()
+        modifier = containerModifier
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

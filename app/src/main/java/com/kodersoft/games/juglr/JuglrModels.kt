@@ -416,7 +416,9 @@ data class JuglrUiState(
     val motion: JuglrMotionState = JuglrMotionState(),
     val callout: CelebrationCallout? = null,
     val lastMatchReward: MatchRewardSummary? = null,
-    val statusBanner: String = "Keep balls aloft with hands, head & knees!"
+    val statusBanner: String = "Keep balls aloft with hands, head & knees!",
+    val overheadHoldProgress: Float = 0f,
+    val exitHomeHoldProgress: Float = 0f
 ) {
     val primaryPlayer: JuglrPlayerState
         get() = players.firstOrNull() ?: JuglrPlayerState(1, "Player 1")

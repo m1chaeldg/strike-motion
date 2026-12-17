@@ -21,6 +21,7 @@ import com.kodersoft.core.model.GameMode
 import com.kodersoft.core.model.MatchRewardSummary
 import com.kodersoft.core.model.PoseSnapshot
 import com.kodersoft.core.model.RewardCalculator
+import com.kodersoft.core.motion.PostGameGestureTracker
 import com.kodersoft.core.ui.theme.ArcadeAqua
 import com.kodersoft.core.ui.theme.ArcadeCoral
 import com.kodersoft.core.ui.theme.ArcadeGold
@@ -48,6 +49,7 @@ class PaddleSmashViewModel(application: Application) : AndroidViewModel(applicat
     private val settingsRepository = SettingsRepository(application)
     private val scoreRepository = ScoreRepository(BowlingDatabase.getInstance(application).bowlingDao())
     private val poseProcessor = PaddleSmashPoseProcessor()
+    private val postGameTracker = PostGameGestureTracker()
     private val soundEngine = ArcadeSoundEngine()
     private val voiceAnnouncer = ArcadeVoiceAnnouncer(application)
 
@@ -167,6 +169,7 @@ class PaddleSmashViewModel(application: Application) : AndroidViewModel(applicat
     fun startNewMatch() {
         loopJob?.cancel()
         poseProcessor.reset()
+        postGameTracker.reset()
         nextEntityId = 1000L
         endlessWaveAccumMs = 0L
         lastCountdownBeep = 0
@@ -307,11 +310,37 @@ class PaddleSmashViewModel(application: Application) : AndroidViewModel(applicat
 
     fun onPoseDetected(pose: PoseSnapshot?) {
         val state = _uiState.value
+        val now = System.currentTimeMillis()
+        if (state.matchPhase == PaddleSmashMatchPhase.GAME_OVER || state.matchPhase == PaddleSmashMatchPhase.VICTORY) {
+            val post = postGameTracker.update(
+                pose = pose,
+                nowMs = now,
+                allowOverhead = true,
+                allowExitHome = true,
+                handsFreeMode = settings.value.handsFreeMode
+            )
+            _uiState.update {
+                it.copy(
+                    latestPose = pose,
+                    overheadHoldProgress = post.overheadProgress,
+                    exitHomeHoldProgress = post.exitHomeProgress
+                )
+            }
+            if (post.overheadConfirmed) {
+                rematch()
+                return
+            }
+            if (post.exitHomeConfirmed) {
+                stopMatchLoop()
+                _exitHomeEvents.tryEmit(Unit)
+                return
+            }
+            return
+        }
         if (state.config.mode.isTwoPlayer || state.isTouchFallback) {
             _uiState.update { it.copy(latestPose = pose) }
             return
         }
-        val now = System.currentTimeMillis()
         val result = poseProcessor.processSingle(
             pose = pose,
             controlMode = state.config.controlMode,
@@ -333,11 +362,38 @@ class PaddleSmashViewModel(application: Application) : AndroidViewModel(applicat
 
     fun onDualPoseDetected(pose1: PoseSnapshot?, pose2: PoseSnapshot?) {
         val state = _uiState.value
+        val now = System.currentTimeMillis()
+        if (state.matchPhase == PaddleSmashMatchPhase.GAME_OVER || state.matchPhase == PaddleSmashMatchPhase.VICTORY) {
+            val post = postGameTracker.update(
+                pose = pose1 ?: pose2,
+                nowMs = now,
+                allowOverhead = true,
+                allowExitHome = true,
+                handsFreeMode = settings.value.handsFreeMode
+            )
+            _uiState.update {
+                it.copy(
+                    latestPose = pose1,
+                    latestSecondPose = pose2,
+                    overheadHoldProgress = post.overheadProgress,
+                    exitHomeHoldProgress = post.exitHomeProgress
+                )
+            }
+            if (post.overheadConfirmed) {
+                rematch()
+                return
+            }
+            if (post.exitHomeConfirmed) {
+                stopMatchLoop()
+                _exitHomeEvents.tryEmit(Unit)
+                return
+            }
+            return
+        }
         if (!state.config.mode.isTwoPlayer || state.isTouchFallback) {
             _uiState.update { it.copy(latestPose = pose1, latestSecondPose = pose2) }
             return
         }
-        val now = System.currentTimeMillis()
         val (r1, r2) = poseProcessor.processDual(
             pose1 = pose1,
             pose2 = pose2,

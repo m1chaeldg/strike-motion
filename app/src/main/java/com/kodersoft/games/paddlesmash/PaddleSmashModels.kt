@@ -250,5 +250,7 @@ data class PaddleSmashUiState(
     val soundEnabled: Boolean = true,
     val trackingStatus: String = "Step into camera view",
     val rewardSummary: MatchRewardSummary? = null,
-    val stageClearCountdownMs: Long = 0L
+    val stageClearCountdownMs: Long = 0L,
+    val overheadHoldProgress: Float = 0f,
+    val exitHomeHoldProgress: Float = 0f
 )

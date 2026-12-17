@@ -406,7 +406,8 @@ fun StrikeMotionApp(
                     cameraLens = settings.cameraLens,
                     mirrorTracking = settings.mirrorTracking,
                     onPoseDetected = onLobbyPoseDetected,
-                    modifier = Modifier.align(Alignment.BottomCenter)
+                    compactTopCorner = isSetupRoute,
+                    modifier = Modifier.align(if (isSetupRoute) Alignment.TopEnd else Alignment.BottomCenter)
                 )
             }
         }

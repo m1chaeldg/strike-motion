@@ -21,6 +21,7 @@ import com.kodersoft.core.model.ConfettiParticle
 import com.kodersoft.core.model.GameMode
 import com.kodersoft.core.model.PoseSnapshot
 import com.kodersoft.core.model.RewardCalculator
+import com.kodersoft.core.motion.PostGameGestureTracker
 import com.kodersoft.core.ui.theme.ArcadeAqua
 import com.kodersoft.core.ui.theme.ArcadeBerry
 import com.kodersoft.core.ui.theme.ArcadeCoral
@@ -51,6 +52,7 @@ class JuglrViewModel(application: Application) : AndroidViewModel(application) {
     private val settingsRepository = SettingsRepository(application)
     private val scoreRepository = ScoreRepository(BowlingDatabase.getInstance(application).bowlingDao())
     private val poseProcessor = JuglrPoseProcessor()
+    private val postGameTracker = PostGameGestureTracker()
     private val soundEngine = ArcadeSoundEngine()
     private val voiceAnnouncer = ArcadeVoiceAnnouncer(application)
 
@@ -236,6 +238,7 @@ class JuglrViewModel(application: Application) : AndroidViewModel(application) {
     fun startNewMatch() {
         stopMatchLoop()
         poseProcessor.reset()
+        postGameTracker.reset()
         nextEntityId = 1L
         objectSpawnAccumMs = 0L
         powerUpSpawnAccumMs = 0L
@@ -323,7 +326,33 @@ class JuglrViewModel(application: Application) : AndroidViewModel(application) {
             giantHandsActive = st.giantHandsRemainingSec > 0f,
             colliderForgiveness = st.config.difficulty.colliderForgiveness
         )
-        _juglrState.update { it.copy(motion = motion) }
+        if (st.phase == JuglrMatchPhase.MATCH_COMPLETE) {
+            val post = postGameTracker.update(
+                pose = pose,
+                nowMs = System.currentTimeMillis(),
+                allowOverhead = true,
+                allowExitHome = true,
+                handsFreeMode = settings.value.handsFreeMode
+            )
+            _juglrState.update {
+                it.copy(
+                    motion = motion,
+                    overheadHoldProgress = post.overheadProgress,
+                    exitHomeHoldProgress = post.exitHomeProgress
+                )
+            }
+            if (post.overheadConfirmed) {
+                rematch()
+                return
+            }
+            if (post.exitHomeConfirmed) {
+                stopMatchLoop()
+                _exitHomeEvents.tryEmit(Unit)
+                return
+            }
+            return
+        }
+        _juglrState.update { it.copy(motion = motion, overheadHoldProgress = 0f, exitHomeHoldProgress = 0f) }
         if (st.phase == JuglrMatchPhase.PLAYING && motion.colliders.isNotEmpty()) {
             evaluateColliderInteractions(motion.colliders)
         }
@@ -342,7 +371,33 @@ class JuglrViewModel(application: Application) : AndroidViewModel(application) {
             giantHandsActive = st.giantHandsRemainingSec > 0f,
             colliderForgiveness = st.config.difficulty.colliderForgiveness
         )
-        _juglrState.update { it.copy(motion = motion) }
+        if (st.phase == JuglrMatchPhase.MATCH_COMPLETE) {
+            val post = postGameTracker.update(
+                pose = p1Pose ?: p2Pose,
+                nowMs = System.currentTimeMillis(),
+                allowOverhead = true,
+                allowExitHome = true,
+                handsFreeMode = settings.value.handsFreeMode
+            )
+            _juglrState.update {
+                it.copy(
+                    motion = motion,
+                    overheadHoldProgress = post.overheadProgress,
+                    exitHomeHoldProgress = post.exitHomeProgress
+                )
+            }
+            if (post.overheadConfirmed) {
+                rematch()
+                return
+            }
+            if (post.exitHomeConfirmed) {
+                stopMatchLoop()
+                _exitHomeEvents.tryEmit(Unit)
+                return
+            }
+            return
+        }
+        _juglrState.update { it.copy(motion = motion, overheadHoldProgress = 0f, exitHomeHoldProgress = 0f) }
         if (st.phase == JuglrMatchPhase.PLAYING && motion.colliders.isNotEmpty()) {
             evaluateColliderInteractions(motion.colliders)
         }
