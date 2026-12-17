@@ -112,6 +112,8 @@ import com.kodersoft.games.barnyardblitz.BarnyardBlitzArenaCanvas
 import com.kodersoft.games.barnyardblitz.BarnyardUiState
 import com.kodersoft.games.quiverquest.QuiverQuestArenaCanvas
 import com.kodersoft.games.quiverquest.QuiverUiState
+import com.kodersoft.games.sketchinvaders.SketchInvadersArenaCanvas
+import com.kodersoft.games.sketchinvaders.SketchUiState
 import com.kodersoft.games.reflexlab.ReflexLabArenaCanvas
 import com.kodersoft.games.reflexlab.ReflexUiState
 import com.kodersoft.games.netguardian.NetGuardianArenaCanvas
@@ -151,7 +153,8 @@ enum class TvLobbyGame(val title: String, val subtitle: String, val accent: Colo
     NET_GUARDIAN("Net Guardian", "Full-Body Goalkeeper Saves", ArcadeMint),
     BARNYARD_BLITZ("Barnyard Blitz", "2P Party Micro-Games", ArcadeGold),
     REFLEX_LAB("Reflex Lab", "Box Touch, Laser Dodge & Cone Sprint", ArcadeAqua),
-    QUIVER_QUEST("Quiver Quest", "Two-Handed Bow Archery", ArcadeMint)
+    QUIVER_QUEST("Quiver Quest", "Two-Handed Bow Archery", ArcadeMint),
+    SKETCH_INVADERS("Sketch Invaders", "Notebook Doodle Arcade Shooter", ArcadeCoral)
 }
 
 data class TvLobbyUiState(
@@ -220,6 +223,9 @@ class TvAlleyPresentation(
     private val quiverQuestStateFlow: StateFlow<QuiverUiState> = MutableStateFlow(QuiverUiState()),
     private val isInQuiverQuestArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
     private val quiverQuestLiveArFrameFlow: StateFlow<ImageBitmap?> = MutableStateFlow(null),
+    private val sketchInvadersStateFlow: StateFlow<SketchUiState> = MutableStateFlow(SketchUiState()),
+    private val isInSketchInvadersArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
+    private val sketchInvadersLiveArFrameFlow: StateFlow<ImageBitmap?> = MutableStateFlow(null),
     private val dashboardTvStateFlow: StateFlow<DashboardTvState> = MutableStateFlow(DashboardTvState()),
     private val tvLobbyStateFlow: StateFlow<TvLobbyUiState> = MutableStateFlow(TvLobbyUiState())
 ) : Presentation(outerContext, display), LifecycleOwner, SavedStateRegistryOwner {
@@ -263,6 +269,7 @@ class TvAlleyPresentation(
                 val isInBarnyardBlitzArena by isInBarnyardBlitzArenaFlow.collectAsStateWithLifecycle()
                 val isInReflexLabArena by isInReflexLabArenaFlow.collectAsStateWithLifecycle()
                 val isInQuiverQuestArena by isInQuiverQuestArenaFlow.collectAsStateWithLifecycle()
+                val isInSketchInvadersArena by isInSketchInvadersArenaFlow.collectAsStateWithLifecycle()
                 val gameState by gameStateFlow.collectAsStateWithLifecycle()
                 val courtState by courtStateFlow.collectAsStateWithLifecycle()
                 val soccerState by soccerStateFlow.collectAsStateWithLifecycle()
@@ -285,6 +292,8 @@ class TvAlleyPresentation(
                 val reflexLabLiveArFrame by reflexLabLiveArFrameFlow.collectAsStateWithLifecycle()
                 val quiverQuestState by quiverQuestStateFlow.collectAsStateWithLifecycle()
                 val quiverQuestLiveArFrame by quiverQuestLiveArFrameFlow.collectAsStateWithLifecycle()
+                val sketchInvadersState by sketchInvadersStateFlow.collectAsStateWithLifecycle()
+                val sketchInvadersLiveArFrame by sketchInvadersLiveArFrameFlow.collectAsStateWithLifecycle()
                 val tvLobbyState by tvLobbyStateFlow.collectAsStateWithLifecycle()
                 val kickerLoadout by kickerLoadoutFlow.collectAsStateWithLifecycle()
                 val obstaclePhase by obstacleAnimPhaseFlow.collectAsStateWithLifecycle()
@@ -300,6 +309,13 @@ class TvAlleyPresentation(
 
                 StrikeMotionTheme(darkTheme = useDarkTheme) {
                     when {
+                        isInSketchInvadersArena -> {
+                            TvBroadcastSketchInvadersContent(
+                                state = sketchInvadersState,
+                                liveArFrame = sketchInvadersLiveArFrame,
+                                displayName = display.name ?: "External TV"
+                            )
+                        }
                         isInQuiverQuestArena -> {
                             TvBroadcastQuiverQuestContent(
                                 state = quiverQuestState,
@@ -2418,6 +2434,42 @@ private fun TvBroadcastQuiverQuestContent(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     Icon(Icons.Filled.Tv, contentDescription = null, tint = ArcadeMint, modifier = Modifier.size(18.dp))
+                    Text(text = displayName, style = MaterialTheme.typography.labelMedium, color = Color.White)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvBroadcastSketchInvadersContent(
+    state: SketchUiState,
+    liveArFrame: ImageBitmap?,
+    displayName: String
+) {
+    Box(modifier = Modifier.fillMaxSize().background(Color(0xFFFDF8E7))) {
+        SketchInvadersArenaCanvas(state = state, liveArFrame = liveArFrame, modifier = Modifier.fillMaxSize())
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(shape = RoundedCornerShape(14.dp), color = Color.Black.copy(alpha = 0.78f)) {
+                Text(
+                    text = "SKETCH INVADERS • WAVE ${state.wave} • SCORE ${state.score} • ♥ ${state.lives}",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = ArcadeGold,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            }
+            Surface(shape = RoundedCornerShape(14.dp), color = Color.Black.copy(alpha = 0.72f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Icon(Icons.Filled.Tv, contentDescription = null, tint = ArcadeCoral, modifier = Modifier.size(18.dp))
                     Text(text = displayName, style = MaterialTheme.typography.labelMedium, color = Color.White)
                 }
             }

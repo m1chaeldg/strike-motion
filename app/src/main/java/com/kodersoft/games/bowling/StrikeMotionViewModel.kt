@@ -347,6 +347,11 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
                 playCount = prefs.launchCounts[GameId.QUIVER_QUEST] ?: 0,
                 lastPlayedMs = prefs.lastLaunchMs[GameId.QUIVER_QUEST] ?: 0L,
                 highlightStat = "Archery"
+            ),
+            GameId.SKETCH_INVADERS to GameUsageRecord(
+                playCount = prefs.launchCounts[GameId.SKETCH_INVADERS] ?: 0,
+                lastPlayedMs = prefs.lastLaunchMs[GameId.SKETCH_INVADERS] ?: 0L,
+                highlightStat = "Doodle Shooter"
             )
         )
         GameCatalog.buildSortedItems(usageMap, prefs.sortMode)

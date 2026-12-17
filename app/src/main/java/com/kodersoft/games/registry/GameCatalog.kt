@@ -33,7 +33,8 @@ enum class GameId(val storageKey: String) {
     NET_GUARDIAN("netguardian"),
     BARNYARD_BLITZ("barnyardblitz"),
     REFLEX_LAB("reflexlab"),
-    QUIVER_QUEST("quiverquest")
+    QUIVER_QUEST("quiverquest"),
+    SKETCH_INVADERS("sketchinvaders")
 }
 
 enum class DashboardLayoutMode(val label: String) {
@@ -285,6 +286,19 @@ object GameCatalog {
             contentColor = ArcadeNavy,
             icon = Icons.Filled.SportsScore,
             featuredOrder = 12
+        ),
+        GameCatalogEntry(
+            id = GameId.SKETCH_INVADERS,
+            title = "Sketch Invaders",
+            subtitle = "Notebook doodle arcade shooter — dodge & raise hands to blast",
+            category = "Arcade & Classic Action",
+            playerCapacityLabel = "1–2P",
+            controlHint = "Head Dodge & Hands Up",
+            primaryColor = ArcadeCoral,
+            rimColor = ArcadeCoralDark,
+            contentColor = Color.White,
+            icon = Icons.Filled.Celebration,
+            featuredOrder = 13
         )
     )
 

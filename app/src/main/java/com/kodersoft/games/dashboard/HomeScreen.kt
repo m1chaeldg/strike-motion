@@ -129,6 +129,7 @@ fun HomeScreen(
     onPlayBarnyardBlitz: () -> Unit = {},
     onPlayReflexLab: () -> Unit = {},
     onPlayQuiverQuest: () -> Unit = {},
+    onPlaySketchInvaders: () -> Unit = {},
     onOpenProShop: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenHallOfFame: () -> Unit,
@@ -188,6 +189,7 @@ fun HomeScreen(
             GameId.BARNYARD_BLITZ -> onPlayBarnyardBlitz()
             GameId.REFLEX_LAB -> onPlayReflexLab()
             GameId.QUIVER_QUEST -> onPlayQuiverQuest()
+            GameId.SKETCH_INVADERS -> onPlaySketchInvaders()
         }
     }
 
