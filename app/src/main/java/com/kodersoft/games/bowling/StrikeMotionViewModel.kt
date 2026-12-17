@@ -103,16 +103,21 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.random.Random
 
-class StrikeMotionViewModel(application: Application) : AndroidViewModel(application) {
+class StrikeMotionViewModel(
+    application: Application,
+    private val settingsRepository: SettingsRepository = SettingsRepository(application),
+    private val scoreRepository: ScoreRepository =
+        ScoreRepository(BowlingDatabase.getInstance(application).bowlingDao())
+) : AndroidViewModel(application) {
 
-    private val settingsRepository = SettingsRepository(application)
-    private val scoreRepository = ScoreRepository(BowlingDatabase.getInstance(application).bowlingDao())
     private val gestureProcessor = BowlingGestureProcessor()
     private val soundEngine = ArcadeSoundEngine()
     private val audioDirector = ArcadeAudioDirector()
     private val voiceAnnouncer = ArcadeVoiceAnnouncer(application) { speaking ->
         audioDirector.setVoiceDucking(speaking)
     }
+    private val achievementEvaluator = BowlingAchievementEvaluator(scoreRepository)
+    private val economyDelegate = BowlingEconomyDelegate(scoreRepository, soundEngine)
 
     private val _exitHomeEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val exitHomeEvents: SharedFlow<Unit> = _exitHomeEvents.asSharedFlow()
@@ -284,97 +289,16 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
         val stats = values[6] as CareerStatsSummary
         @Suppress("UNCHECKED_CAST")
         val bladeOrchardList = values[7] as List<BladeOrchardMatchRecordEntity>
-
-        val bowlingPlays = maxOf(bowlingList.size, prefs.launchCounts[GameId.BOWLING] ?: 0)
-        val courtPlays = maxOf(courtList.size, prefs.launchCounts[GameId.COURT] ?: 0)
-        val soccerPlays = maxOf(soccerList.size, prefs.launchCounts[GameId.SOCCER] ?: 0)
-        val balloonPlays = maxOf(balloonList.size, prefs.launchCounts[GameId.BALLOON] ?: 0)
-        val juglrPlays = maxOf(juglrList.size, prefs.launchCounts[GameId.JUGLR] ?: 0)
-        val bladeOrchardPlays = maxOf(bladeOrchardList.size, prefs.launchCounts[GameId.BLADE_ORCHARD] ?: 0)
-
-        val usageMap = mapOf(
-            GameId.BOWLING to GameUsageRecord(
-                playCount = bowlingPlays,
-                lastPlayedMs = maxOf(bowlingList.firstOrNull()?.timestampMs ?: 0L, prefs.lastLaunchMs[GameId.BOWLING] ?: 0L),
-                highlightStat = if (stats.highScore > 0) "Best ${stats.highScore}" else "10-Frame Classic"
-            ),
-            GameId.COURT to GameUsageRecord(
-                playCount = courtPlays,
-                lastPlayedMs = maxOf(courtList.firstOrNull()?.timestampMs ?: 0L, prefs.lastLaunchMs[GameId.COURT] ?: 0L),
-                highlightStat = courtList.maxOfOrNull { it.bestRally }?.takeIf { it > 0 }?.let { "Best Rally $it" } ?: "Tennis & Badminton"
-            ),
-            GameId.SOCCER to GameUsageRecord(
-                playCount = soccerPlays,
-                lastPlayedMs = maxOf(soccerList.firstOrNull()?.timestampMs ?: 0L, prefs.lastLaunchMs[GameId.SOCCER] ?: 0L),
-                highlightStat = soccerList.sumOf { it.goalsScored }.takeIf { it > 0 }?.let { "$it Goals" } ?: "Penalty Shootout"
-            ),
-            GameId.BALLOON to GameUsageRecord(
-                playCount = balloonPlays,
-                lastPlayedMs = maxOf(balloonList.firstOrNull()?.timestampMs ?: 0L, prefs.lastLaunchMs[GameId.BALLOON] ?: 0L),
-                highlightStat = balloonList.maxOfOrNull { it.topScore }?.takeIf { it > 0 }?.let { "High $it pts" } ?: "Party Reflex"
-            ),
-            GameId.JUGLR to GameUsageRecord(
-                playCount = juglrPlays,
-                lastPlayedMs = maxOf(juglrList.firstOrNull()?.timestampMs ?: 0L, prefs.lastLaunchMs[GameId.JUGLR] ?: 0L),
-                highlightStat = juglrList.maxOfOrNull { it.topScore }?.takeIf { it > 0 }?.let { "High $it pts" } ?: "Body Physics"
-            ),
-            GameId.BLADE_ORCHARD to GameUsageRecord(
-                playCount = bladeOrchardPlays,
-                lastPlayedMs = maxOf(bladeOrchardList.firstOrNull()?.timestampMs ?: 0L, prefs.lastLaunchMs[GameId.BLADE_ORCHARD] ?: 0L),
-                highlightStat = bladeOrchardList.maxOfOrNull { maxOf(it.p1Score, it.p2Score) }?.takeIf { it > 0 }?.let { "Best $it pts" } ?: "Action Slicer"
-            ),
-            GameId.BONK_BURROW to GameUsageRecord(
-                playCount = prefs.launchCounts[GameId.BONK_BURROW] ?: 0,
-                lastPlayedMs = prefs.lastLaunchMs[GameId.BONK_BURROW] ?: 0L,
-                highlightStat = "Starter Pack"
-            ),
-            GameId.NET_GUARDIAN to GameUsageRecord(
-                playCount = prefs.launchCounts[GameId.NET_GUARDIAN] ?: 0,
-                lastPlayedMs = prefs.lastLaunchMs[GameId.NET_GUARDIAN] ?: 0L,
-                highlightStat = "Goalkeeper"
-            ),
-            GameId.BARNYARD_BLITZ to GameUsageRecord(
-                playCount = prefs.launchCounts[GameId.BARNYARD_BLITZ] ?: 0,
-                lastPlayedMs = prefs.lastLaunchMs[GameId.BARNYARD_BLITZ] ?: 0L,
-                highlightStat = "2P Party"
-            ),
-            GameId.REFLEX_LAB to GameUsageRecord(
-                playCount = prefs.launchCounts[GameId.REFLEX_LAB] ?: 0,
-                lastPlayedMs = prefs.lastLaunchMs[GameId.REFLEX_LAB] ?: 0L,
-                highlightStat = "Reaction Drills"
-            ),
-            GameId.QUIVER_QUEST to GameUsageRecord(
-                playCount = prefs.launchCounts[GameId.QUIVER_QUEST] ?: 0,
-                lastPlayedMs = prefs.lastLaunchMs[GameId.QUIVER_QUEST] ?: 0L,
-                highlightStat = "Archery"
-            ),
-            GameId.SKETCH_INVADERS to GameUsageRecord(
-                playCount = prefs.launchCounts[GameId.SKETCH_INVADERS] ?: 0,
-                lastPlayedMs = prefs.lastLaunchMs[GameId.SKETCH_INVADERS] ?: 0L,
-                highlightStat = "Doodle Shooter"
-            ),
-            GameId.MAZE_CHOMPER to GameUsageRecord(
-                playCount = prefs.launchCounts[GameId.MAZE_CHOMPER] ?: 0,
-                lastPlayedMs = prefs.lastLaunchMs[GameId.MAZE_CHOMPER] ?: 0L,
-                highlightStat = "Neon Maze"
-            ),
-            GameId.CLANK_BRAWLERS to GameUsageRecord(
-                playCount = prefs.launchCounts[GameId.CLANK_BRAWLERS] ?: 0,
-                lastPlayedMs = prefs.lastLaunchMs[GameId.CLANK_BRAWLERS] ?: 0L,
-                highlightStat = "Bot Brawler"
-            ),
-            GameId.HOOP_STREAK to GameUsageRecord(
-                playCount = prefs.launchCounts[GameId.HOOP_STREAK] ?: 0,
-                lastPlayedMs = prefs.lastLaunchMs[GameId.HOOP_STREAK] ?: 0L,
-                highlightStat = "Basketball"
-            ),
-            GameId.SLUGGER_DERBY to GameUsageRecord(
-                playCount = prefs.launchCounts[GameId.SLUGGER_DERBY] ?: 0,
-                lastPlayedMs = prefs.lastLaunchMs[GameId.SLUGGER_DERBY] ?: 0L,
-                highlightStat = "Home Run Derby"
-            )
+        DashboardGameBuilder.build(
+            prefs = prefs,
+            bowlingList = bowlingList,
+            courtList = courtList,
+            soccerList = soccerList,
+            balloonList = balloonList,
+            juglrList = juglrList,
+            stats = stats,
+            bladeOrchardList = bladeOrchardList
         )
-        GameCatalog.buildSortedItems(usageMap, prefs.sortMode)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -720,15 +644,7 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
         }
         if (currentWallet.strikeCoins < item.coinPrice) return
         viewModelScope.launch {
-            var purchased = false
-            scoreRepository.updateWallet { w ->
-                if (w.strikeCoins >= item.coinPrice) {
-                    purchased = true
-                    w.copy(strikeCoins = w.strikeCoins - item.coinPrice)
-                } else w
-            }
-            if (purchased) {
-                scoreRepository.grantCosmetic(itemId)
+            if (economyDelegate.trySpendCoinsForUnlock(itemId, item.coinPrice)) {
                 equipCosmetic(itemId)
                 if (settings.value.soundEnabled) soundEngine.playCoinEarned()
                 if (settings.value.hapticsEnabled) triggerHaptic(35L)
@@ -741,15 +657,7 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
         val price = CosmeticCatalog.ballCoinPrice(theme)
         if (isBallUnlocked(theme) || wallet.value.strikeCoins < price) return
         viewModelScope.launch {
-            var purchased = false
-            scoreRepository.updateWallet { w ->
-                if (w.strikeCoins >= price) {
-                    purchased = true
-                    w.copy(strikeCoins = w.strikeCoins - price)
-                } else w
-            }
-            if (purchased) {
-                scoreRepository.grantCosmetic(key)
+            if (economyDelegate.trySpendCoinsForUnlock(key, price)) {
                 updatePlayerBallTheme(1, theme)
                 if (settings.value.soundEnabled) soundEngine.playCoinEarned()
             }
@@ -761,15 +669,7 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
         val price = CosmeticCatalog.laneCoinPrice(theme)
         if (isLaneUnlocked(theme) || wallet.value.strikeCoins < price) return
         viewModelScope.launch {
-            var purchased = false
-            scoreRepository.updateWallet { w ->
-                if (w.strikeCoins >= price) {
-                    purchased = true
-                    w.copy(strikeCoins = w.strikeCoins - price)
-                } else w
-            }
-            if (purchased) {
-                scoreRepository.grantCosmetic(key)
+            if (economyDelegate.trySpendCoinsForUnlock(key, price)) {
                 settingsRepository.setSelectedLaneTheme(theme)
                 _matchConfig.update { it.copy(laneTheme = theme) }
                 if (settings.value.soundEnabled) soundEngine.playCoinEarned()
@@ -782,15 +682,7 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
         val price = CosmeticCatalog.pinCoinPrice(theme)
         if (isPinUnlocked(theme) || wallet.value.strikeCoins < price) return
         viewModelScope.launch {
-            var purchased = false
-            scoreRepository.updateWallet { w ->
-                if (w.strikeCoins >= price) {
-                    purchased = true
-                    w.copy(strikeCoins = w.strikeCoins - price)
-                } else w
-            }
-            if (purchased) {
-                scoreRepository.grantCosmetic(key)
+            if (economyDelegate.trySpendCoinsForUnlock(key, price)) {
                 settingsRepository.setSelectedPinSetTheme(theme)
                 _matchConfig.update { it.copy(pinSetTheme = theme) }
                 if (settings.value.soundEnabled) soundEngine.playCoinEarned()
@@ -799,46 +691,13 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun openMysteryGift(boardId: String, useCoinsFallback: Boolean = false) {
-        val board = CosmeticCatalog.boardById(boardId) ?: return
         val currentWallet = wallet.value
-        val alreadyOnBoard = currentWallet.boardUnlockedItems[boardId].orEmpty()
-        val hasTokens = currentWallet.giftTokens >= board.tokenCost
-        val canPayCoins = useCoinsFallback && currentWallet.strikeCoins >= board.coinFallbackCost
-        if (!hasTokens && !canPayCoins) return
-
-        val reveal = RewardCalculator.pickNextBoardGift(board, alreadyOnBoard) ?: return
-        val wasAlreadyOwnedInShop = currentWallet.owns(reveal.item.id)
-        val duplicateBonus = if (wasAlreadyOwnedInShop) (reveal.item.coinPrice / 2).coerceAtLeast(35) else 0
-
         viewModelScope.launch {
-            var paid = false
-            scoreRepository.updateWallet { w ->
-                when {
-                    !useCoinsFallback && w.giftTokens >= board.tokenCost -> {
-                        paid = true
-                        w.copy(
-                            giftTokens = w.giftTokens - board.tokenCost,
-                            strikeCoins = w.strikeCoins + duplicateBonus
-                        )
-                    }
-                    useCoinsFallback && w.strikeCoins >= board.coinFallbackCost -> {
-                        paid = true
-                        w.copy(
-                            strikeCoins = w.strikeCoins - board.coinFallbackCost + duplicateBonus
-                        )
-                    }
-                    else -> w
-                }
-            }
-            if (paid) {
-                scoreRepository.recordGiftBoardUnlock(boardId, reveal.item.id)
-                reveal.grandPrizeUnlocked?.let { gp ->
-                    scoreRepository.grantCosmetic(gp.id)
-                }
-                _lastGiftReveal.value = reveal.copy(bonusDuplicateCoins = duplicateBonus)
-                if (settings.value.soundEnabled) soundEngine.playGiftReveal()
-                if (settings.value.hapticsEnabled) triggerHaptic(65L)
-            }
+            val reveal = economyDelegate.openMysteryGift(boardId, useCoinsFallback, currentWallet)
+                ?: return@launch
+            _lastGiftReveal.value = reveal
+            if (settings.value.soundEnabled) soundEngine.playGiftReveal()
+            if (settings.value.hapticsEnabled) triggerHaptic(65L)
         }
     }
 
@@ -2548,34 +2407,14 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
-    private fun isChallengeGoalMet(challenge: ChallengeDef, player: PlayerMatchState): Boolean {
-        if (!challenge.allowBumpers && player.usedBumpersInMatch) return false
-        return when (challenge.goalType) {
-            ChallengeGoalType.TURKEY_STREAK -> player.consecutiveStrikes >= challenge.targetValue
-            ChallengeGoalType.SPARES_IN_FIVE -> player.spares >= challenge.targetValue
-            ChallengeGoalType.SCORE_NO_BUMPERS -> !player.usedBumpersInMatch && player.totalScore >= challenge.targetValue
-            ChallengeGoalType.SPECIAL_LANE_SCORE -> player.totalScore >= challenge.targetValue
-            ChallengeGoalType.FIVE_STRIKES_MATCH -> player.strikes >= challenge.targetValue
-        }
-    }
+    private fun isChallengeGoalMet(challenge: ChallengeDef, player: PlayerMatchState): Boolean =
+        achievementEvaluator.isChallengeGoalMet(challenge, player)
 
-    private fun buildChallengeStatusText(challenge: ChallengeDef, player: PlayerMatchState): String {
-        return when (challenge.goalType) {
-            ChallengeGoalType.TURKEY_STREAK -> "Goal: ${player.consecutiveStrikes}/${challenge.targetValue} Strikes in a row"
-            ChallengeGoalType.SPARES_IN_FIVE -> "Goal: ${player.spares}/${challenge.targetValue} Spares"
-            ChallengeGoalType.SCORE_NO_BUMPERS -> "Goal: ${player.totalScore}/${challenge.targetValue} pts (No Bumpers)"
-            ChallengeGoalType.SPECIAL_LANE_SCORE -> "Goal: ${player.totalScore}/${challenge.targetValue} pts on ${challenge.specialLaneId}"
-            ChallengeGoalType.FIVE_STRIKES_MATCH -> "Goal: ${player.strikes}/${challenge.targetValue} Total Strikes"
-        }
-    }
+    private fun buildChallengeStatusText(challenge: ChallengeDef, player: PlayerMatchState): String =
+        achievementEvaluator.buildChallengeStatusText(challenge, player)
 
-    private fun challengeToAchievement(challenge: ChallengeDef): AchievementId = when (challenge) {
-        ChallengeDef.TURKEY_TIME -> AchievementId.CHALLENGE_TURKEY
-        ChallengeDef.SPARE_SHARK -> AchievementId.CHALLENGE_SPARES
-        ChallengeDef.CLEAN_140 -> AchievementId.CHALLENGE_CLEAN_140
-        ChallengeDef.SLIDER_ACE -> AchievementId.CHALLENGE_SLIDER
-        ChallengeDef.STRIKE_STORM -> AchievementId.CHALLENGE_STORM
-    }
+    private fun challengeToAchievement(challenge: ChallengeDef): AchievementId =
+        achievementEvaluator.challengeToAchievement(challenge)
 
     private fun buildCallout(
         playerName: String,
@@ -2585,67 +2424,22 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
         isSpare: Boolean,
         wasGutter: Boolean,
         streak: Int
-    ): CelebrationCallout {
-        return when {
-            isStrike -> {
-                if (settings.value.soundEnabled) soundEngine.playStrikeFanfare()
-                if (canSpeak()) voiceAnnouncer.announceStrike(streak, playerName)
-                if (settings.value.hapticsEnabled) triggerHaptic(85L)
-                val streakLabel = when {
-                    streak >= 4 -> "${streak}x STRIKE STREAK!"
-                    streak == 3 -> "TURKEY!!"
-                    streak == 2 -> "DOUBLE STRIKE!"
-                    else -> "STRIKE!"
-                }
-                CelebrationCallout(
-                    title = streakLabel,
-                    subtitle = "$playerName crushed all 10 pins!",
-                    accentColor = ArcadeCoral,
-                    showConfetti = true
-                )
-            }
-            isSpare -> {
-                if (settings.value.soundEnabled) soundEngine.playSpareChime()
-                if (canSpeak()) voiceAnnouncer.announceSpare(playerName)
-                if (settings.value.hapticsEnabled) triggerHaptic(60L)
-                CelebrationCallout(
-                    title = "SPARE!",
-                    subtitle = "Clean pickup by $playerName!",
-                    accentColor = ArcadeAqua,
-                    showConfetti = true
-                )
-            }
-            knockedThisRoll == 0 -> {
-                if (wasGutter && canSpeak()) voiceAnnouncer.announceGutter()
-                CelebrationCallout(
-                    title = if (wasGutter) "GUTTER BALL" else "MISS!",
-                    subtitle = "Shake it off and dial in your aim!",
-                    accentColor = ArcadeBerry,
-                    showConfetti = false
-                )
-            }
-            else -> {
-                val pinsNow = _gameState.value.pins
-                val isSplit = standingBeforeRoll == 10 && ArcadeVoiceAnnouncer.isSplitLeave(pinsNow)
-                if (isSplit) {
-                    if (canSpeak()) voiceAnnouncer.announceSplit(pinsNow.filter { it.isStanding }.map { it.number })
-                    CelebrationCallout(
-                        title = "SPLIT!",
-                        subtitle = "$knockedThisRoll down • Tricky spare ahead!",
-                        accentColor = ArcadeCoral,
-                        showConfetti = false
-                    )
-                } else {
-                    CelebrationCallout(
-                        title = "$knockedThisRoll ${if (knockedThisRoll == 1) "PIN" else "PINS"}!",
-                        subtitle = "${(standingBeforeRoll - knockedThisRoll).coerceAtLeast(0)} left standing",
-                        accentColor = ArcadeGold,
-                        showConfetti = false
-                    )
-                }
-            }
-        }
-    }
+    ): CelebrationCallout = BowlingCelebrationHelper.buildCallout(
+        playerName = playerName,
+        knockedThisRoll = knockedThisRoll,
+        standingBeforeRoll = standingBeforeRoll,
+        pinsNow = _gameState.value.pins,
+        isStrike = isStrike,
+        isSpare = isSpare,
+        wasGutter = wasGutter,
+        streak = streak,
+        soundEnabled = settings.value.soundEnabled,
+        canSpeak = canSpeak(),
+        hapticsEnabled = settings.value.hapticsEnabled,
+        soundEngine = soundEngine,
+        voiceAnnouncer = voiceAnnouncer,
+        onHaptic = ::triggerHaptic
+    )
 
     private suspend fun animateCelebration(durationMs: Long) {
         val framesCount = (durationMs / 16L).toInt()
@@ -2662,78 +2456,19 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
         players: List<PlayerMatchState>,
         mode: GameMode,
         challengeWon: Boolean
-    ): com.kodersoft.core.model.MatchRewardSummary {
-        val humans = players.filter { !it.isAi }.ifEmpty { players }
-        val bestHuman = humans.maxByOrNull { it.totalScore } ?: players.first()
-        val currentEpochDay = System.currentTimeMillis() / 86_400_000L
-        val currentWallet = scoreRepository.ensureWalletInitialized()
-
-        val summary = RewardCalculator.calculateMatchReward(
-            mode = mode,
-            bestHumanScore = bestHuman.totalScore,
-            strikes = bestHuman.strikes,
-            spares = bestHuman.spares,
-            challengeCompleted = challengeWon,
-            previousRewardPoints = currentWallet.rewardMeterPoints,
-            previousDailyStreak = currentWallet.dailyStreak,
-            lastPlayEpochDay = currentWallet.lastPlayEpochDay,
-            currentEpochDay = currentEpochDay
-        )
-
-        scoreRepository.updateWallet { w ->
-            w.copy(
-                strikeCoins = w.strikeCoins + summary.totalCoinsEarned,
-                giftTokens = w.giftTokens + summary.giftTokensEarned,
-                rewardMeterPoints = summary.rewardPointsAfter,
-                dailyStreak = summary.newDailyStreak,
-                lastPlayEpochDay = maxOf(w.lastPlayEpochDay, currentEpochDay)
-            )
-        }
-
-        if (settings.value.soundEnabled && summary.totalCoinsEarned > 0) {
-            soundEngine.playCoinEarned()
-        }
-        return summary
-    }
+    ): com.kodersoft.core.model.MatchRewardSummary = economyDelegate.awardPostMatchRewards(
+        players = players,
+        mode = mode,
+        challengeWon = challengeWon,
+        soundEnabled = settings.value.soundEnabled
+    )
 
     private suspend fun evaluateRollAchievements(streak: Int, hadSlideBoost: Boolean) {
-        val newlyUnlocked = mutableListOf<AchievementId>()
-        if (scoreRepository.unlockAchievementIfNew(AchievementId.FIRST_STRIKE)) newlyUnlocked.add(AchievementId.FIRST_STRIKE)
-        if (streak >= 2 && scoreRepository.unlockAchievementIfNew(AchievementId.DOUBLE_STRIKE)) newlyUnlocked.add(AchievementId.DOUBLE_STRIKE)
-        if (streak >= 3 && scoreRepository.unlockAchievementIfNew(AchievementId.TURKEY)) newlyUnlocked.add(AchievementId.TURKEY)
-        if (hadSlideBoost && scoreRepository.unlockAchievementIfNew(AchievementId.SLIDE_STRIKE)) newlyUnlocked.add(AchievementId.SLIDE_STRIKE)
-        showAchievementToastIfAny(newlyUnlocked)
+        showAchievementToastIfAny(achievementEvaluator.evaluateRollAchievements(streak, hadSlideBoost))
     }
 
     private suspend fun evaluateMatchCompleteAchievements(players: List<PlayerMatchState>, config: MatchConfig) {
-        val humans = players.filter { !it.isAi }
-        val bots = players.filter { it.isAi }
-        val bestHuman = humans.maxByOrNull { it.totalScore } ?: return
-        val newlyUnlocked = mutableListOf<AchievementId>()
-
-        if (bestHuman.spares >= 3 && scoreRepository.unlockAchievementIfNew(AchievementId.SPARE_PICKUP)) {
-            newlyUnlocked.add(AchievementId.SPARE_PICKUP)
-        }
-        if (config.mode == GameMode.SPECIAL && scoreRepository.unlockAchievementIfNew(AchievementId.OBSTACLE_CLEAR)) {
-            newlyUnlocked.add(AchievementId.OBSTACLE_CLEAR)
-        }
-        if (config.mode == GameMode.KNOCKOUT && players.firstOrNull { !it.isEliminated }?.isAi == false) {
-            if (scoreRepository.unlockAchievementIfNew(AchievementId.KNOCKOUT_CHAMP)) {
-                newlyUnlocked.add(AchievementId.KNOCKOUT_CHAMP)
-            }
-        }
-        if (bots.isNotEmpty() && bestHuman.totalScore > (bots.maxOfOrNull { it.totalScore } ?: 0)) {
-            if (scoreRepository.unlockAchievementIfNew(AchievementId.BOT_VICTORY)) {
-                newlyUnlocked.add(AchievementId.BOT_VICTORY)
-            }
-        }
-        if (bestHuman.totalScore >= 150 && scoreRepository.unlockAchievementIfNew(AchievementId.CLUB_150)) {
-            newlyUnlocked.add(AchievementId.CLUB_150)
-        }
-        if (bestHuman.totalScore >= 200 && scoreRepository.unlockAchievementIfNew(AchievementId.CLUB_200)) {
-            newlyUnlocked.add(AchievementId.CLUB_200)
-        }
-        showAchievementToastIfAny(newlyUnlocked)
+        showAchievementToastIfAny(achievementEvaluator.evaluateMatchCompleteAchievements(players, config))
     }
 
     private fun showAchievementToastIfAny(list: List<AchievementId>) {
@@ -2749,51 +2484,14 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
-    private fun spawnConfettiBurst(count: Int): List<ConfettiParticle> {
-        val colors = listOf(ArcadeCoral, ArcadeAqua, ArcadeGold, ArcadeMint, ArcadeBerry)
-        return List(count) {
-            ConfettiParticle(
-                x = 0.5f + (Random.nextFloat() - 0.5f) * 0.25f,
-                y = 0.28f + (Random.nextFloat() - 0.5f) * 0.12f,
-                vx = (Random.nextFloat() - 0.5f) * 1.15f,
-                vy = -0.35f - Random.nextFloat() * 0.55f,
-                size = 6f + Random.nextFloat() * 8f,
-                color = colors[it % colors.size],
-                rotation = Random.nextFloat() * 360f
-            )
-        }
-    }
+    private fun spawnConfettiBurst(count: Int): List<ConfettiParticle> =
+        BowlingCelebrationHelper.spawnConfettiBurst(count)
 
-    private fun stepConfetti(particles: List<ConfettiParticle>, dt: Float): List<ConfettiParticle> {
-        return particles.mapNotNull { p ->
-            val ny = p.y + p.vy * dt
-            if (ny > 1.15f) null
-            else p.copy(
-                x = p.x + p.vx * dt,
-                y = ny,
-                vy = p.vy + 1.15f * dt,
-                rotation = (p.rotation + 180f * dt) % 360f
-            )
-        }
-    }
+    private fun stepConfetti(particles: List<ConfettiParticle>, dt: Float): List<ConfettiParticle> =
+        BowlingCelebrationHelper.stepConfetti(particles, dt)
 
-    @Suppress("DEPRECATION")
     private fun triggerHaptic(durationMs: Long) {
-        try {
-            val ctx = getApplication<Application>()
-            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val mgr = ctx.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
-                mgr?.defaultVibrator
-            } else {
-                ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                vibrator?.vibrate(VibrationEffect.createOneShot(durationMs, VibrationEffect.DEFAULT_AMPLITUDE))
-            } else {
-                vibrator?.vibrate(durationMs)
-            }
-        } catch (_: Throwable) {
-        }
+        BowlingCelebrationHelper.triggerHaptic(getApplication(), durationMs)
     }
 
     fun setDashboardLayoutMode(mode: DashboardLayoutMode) {

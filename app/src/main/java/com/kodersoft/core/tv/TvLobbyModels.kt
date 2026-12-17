@@ -1,0 +1,46 @@
+package com.kodersoft.core.tv
+
+import androidx.compose.ui.graphics.Color
+import com.kodersoft.core.model.PoseSnapshot
+import com.kodersoft.core.motion.LobbyCheckedInPlayer
+import com.kodersoft.core.ui.theme.ArcadeAqua
+import com.kodersoft.core.ui.theme.ArcadeCoral
+import com.kodersoft.core.ui.theme.ArcadeGold
+import com.kodersoft.core.ui.theme.ArcadeMint
+
+enum class TvLobbyGame(val title: String, val subtitle: String, val accent: Color) {
+    BOWLING("Motion Bowling", "10-Frame, Spare & Knockout", ArcadeCoral),
+    COURT("Court Rally", "Tennis, Badminton & Pickleball", ArcadeAqua),
+    SOCCER("Penalty Kick", "Shootout & Golden Ball", ArcadeMint),
+    JUGLR("AR Juglr", "Full-Body Reflex Juggling", ArcadeGold),
+    AIRSLASH("AirSlash", "3D Slash & 2D Catch Rhythm", ArcadeCoral),
+    PADDLE_SMASH("Paddle Smash", "Neon Motion Brick Buster", ArcadeAqua),
+    BLADE_ORCHARD("Blade Orchard", "Katana Fruit Slicer & Combo Blitz", ArcadeCoral),
+    BONK_BURROW("Bonk Burrow", "Whac-a-Mole Reflex Burrows", ArcadeGold),
+    NET_GUARDIAN("Net Guardian", "Full-Body Goalkeeper Saves", ArcadeMint),
+    BARNYARD_BLITZ("Barnyard Blitz", "2P Party Micro-Games", ArcadeGold),
+    REFLEX_LAB("Reflex Lab", "Box Touch, Laser Dodge & Cone Sprint", ArcadeAqua),
+    QUIVER_QUEST("Quiver Quest", "Two-Handed Bow Archery", ArcadeMint),
+    SKETCH_INVADERS("Sketch Invaders", "Notebook Doodle Arcade Shooter", ArcadeCoral),
+    MAZE_CHOMPER("Maze Chomper", "Neon Maze Arm-Joystick Chase", ArcadeGold),
+    CLANK_BRAWLERS("Clank Brawlers", "1v1 Robot Physics Brawler", ArcadeAqua),
+    HOOP_STREAK("Hoop Streak", "Arc Basketball Shootout", ArcadeCoral),
+    SLUGGER_DERBY("Slugger Derby", "Baseball Home Run Derby", ArcadeMint)
+}
+
+data class TvLobbyUiState(
+    val selectedGame: TvLobbyGame = TvLobbyGame.BOWLING,
+    val isOnSetupScreen: Boolean = false,
+    val setupGameTitle: String = "",
+    val pose: PoseSnapshot? = null,
+    val isFramed: Boolean = false,
+    val launchProgress: Float = 0f,
+    val prevGameProgress: Float = 0f,
+    val nextGameProgress: Float = 0f,
+    val checkInProgress: Float = 0f,
+    val skipOrUndoProgress: Float = 0f,
+    val backHomeProgress: Float = 0f,
+    val checkedInPlayers: List<LobbyCheckedInPlayer> = emptyList(),
+    val maxPlayers: Int = 6,
+    val checkInBanner: String? = null
+)
