@@ -130,6 +130,7 @@ fun HomeScreen(
     onPlayReflexLab: () -> Unit = {},
     onPlayQuiverQuest: () -> Unit = {},
     onPlaySketchInvaders: () -> Unit = {},
+    onPlayMazeChomper: () -> Unit = {},
     onOpenProShop: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenHallOfFame: () -> Unit,
@@ -190,6 +191,7 @@ fun HomeScreen(
             GameId.REFLEX_LAB -> onPlayReflexLab()
             GameId.QUIVER_QUEST -> onPlayQuiverQuest()
             GameId.SKETCH_INVADERS -> onPlaySketchInvaders()
+            GameId.MAZE_CHOMPER -> onPlayMazeChomper()
         }
     }
 

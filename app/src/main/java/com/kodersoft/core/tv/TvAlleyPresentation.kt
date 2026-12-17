@@ -112,6 +112,8 @@ import com.kodersoft.games.barnyardblitz.BarnyardBlitzArenaCanvas
 import com.kodersoft.games.barnyardblitz.BarnyardUiState
 import com.kodersoft.games.quiverquest.QuiverQuestArenaCanvas
 import com.kodersoft.games.quiverquest.QuiverUiState
+import com.kodersoft.games.mazechomper.MazeChomperArenaCanvas
+import com.kodersoft.games.mazechomper.MazeUiState
 import com.kodersoft.games.sketchinvaders.SketchInvadersArenaCanvas
 import com.kodersoft.games.sketchinvaders.SketchUiState
 import com.kodersoft.games.reflexlab.ReflexLabArenaCanvas
@@ -154,7 +156,8 @@ enum class TvLobbyGame(val title: String, val subtitle: String, val accent: Colo
     BARNYARD_BLITZ("Barnyard Blitz", "2P Party Micro-Games", ArcadeGold),
     REFLEX_LAB("Reflex Lab", "Box Touch, Laser Dodge & Cone Sprint", ArcadeAqua),
     QUIVER_QUEST("Quiver Quest", "Two-Handed Bow Archery", ArcadeMint),
-    SKETCH_INVADERS("Sketch Invaders", "Notebook Doodle Arcade Shooter", ArcadeCoral)
+    SKETCH_INVADERS("Sketch Invaders", "Notebook Doodle Arcade Shooter", ArcadeCoral),
+    MAZE_CHOMPER("Maze Chomper", "Neon Maze Arm-Joystick Chase", ArcadeGold)
 }
 
 data class TvLobbyUiState(
@@ -226,6 +229,8 @@ class TvAlleyPresentation(
     private val sketchInvadersStateFlow: StateFlow<SketchUiState> = MutableStateFlow(SketchUiState()),
     private val isInSketchInvadersArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
     private val sketchInvadersLiveArFrameFlow: StateFlow<ImageBitmap?> = MutableStateFlow(null),
+    private val mazeChomperStateFlow: StateFlow<MazeUiState> = MutableStateFlow(MazeUiState()),
+    private val isInMazeChomperArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
     private val dashboardTvStateFlow: StateFlow<DashboardTvState> = MutableStateFlow(DashboardTvState()),
     private val tvLobbyStateFlow: StateFlow<TvLobbyUiState> = MutableStateFlow(TvLobbyUiState())
 ) : Presentation(outerContext, display), LifecycleOwner, SavedStateRegistryOwner {
@@ -270,6 +275,7 @@ class TvAlleyPresentation(
                 val isInReflexLabArena by isInReflexLabArenaFlow.collectAsStateWithLifecycle()
                 val isInQuiverQuestArena by isInQuiverQuestArenaFlow.collectAsStateWithLifecycle()
                 val isInSketchInvadersArena by isInSketchInvadersArenaFlow.collectAsStateWithLifecycle()
+                val isInMazeChomperArena by isInMazeChomperArenaFlow.collectAsStateWithLifecycle()
                 val gameState by gameStateFlow.collectAsStateWithLifecycle()
                 val courtState by courtStateFlow.collectAsStateWithLifecycle()
                 val soccerState by soccerStateFlow.collectAsStateWithLifecycle()
@@ -294,6 +300,7 @@ class TvAlleyPresentation(
                 val quiverQuestLiveArFrame by quiverQuestLiveArFrameFlow.collectAsStateWithLifecycle()
                 val sketchInvadersState by sketchInvadersStateFlow.collectAsStateWithLifecycle()
                 val sketchInvadersLiveArFrame by sketchInvadersLiveArFrameFlow.collectAsStateWithLifecycle()
+                val mazeChomperState by mazeChomperStateFlow.collectAsStateWithLifecycle()
                 val tvLobbyState by tvLobbyStateFlow.collectAsStateWithLifecycle()
                 val kickerLoadout by kickerLoadoutFlow.collectAsStateWithLifecycle()
                 val obstaclePhase by obstacleAnimPhaseFlow.collectAsStateWithLifecycle()
@@ -309,6 +316,12 @@ class TvAlleyPresentation(
 
                 StrikeMotionTheme(darkTheme = useDarkTheme) {
                     when {
+                        isInMazeChomperArena -> {
+                            TvBroadcastMazeChomperContent(
+                                state = mazeChomperState,
+                                displayName = display.name ?: "External TV"
+                            )
+                        }
                         isInSketchInvadersArena -> {
                             TvBroadcastSketchInvadersContent(
                                 state = sketchInvadersState,
@@ -2470,6 +2483,42 @@ private fun TvBroadcastSketchInvadersContent(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     Icon(Icons.Filled.Tv, contentDescription = null, tint = ArcadeCoral, modifier = Modifier.size(18.dp))
+                    Text(text = displayName, style = MaterialTheme.typography.labelMedium, color = Color.White)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvBroadcastMazeChomperContent(
+    state: MazeUiState,
+    displayName: String
+) {
+    Box(modifier = Modifier.fillMaxSize().background(Color(0xFF06091A))) {
+        MazeChomperArenaCanvas(state = state, modifier = Modifier.fillMaxSize())
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(shape = RoundedCornerShape(14.dp), color = Color.Black.copy(alpha = 0.78f)) {
+                val score = state.players.firstOrNull()?.score ?: 0
+                Text(
+                    text = "MAZE CHOMPER • LV ${state.level} • SCORE $score • ♥ ${state.lives}",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = ArcadeGold,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            }
+            Surface(shape = RoundedCornerShape(14.dp), color = Color.Black.copy(alpha = 0.72f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Icon(Icons.Filled.Tv, contentDescription = null, tint = ArcadeGold, modifier = Modifier.size(18.dp))
                     Text(text = displayName, style = MaterialTheme.typography.labelMedium, color = Color.White)
                 }
             }

@@ -108,6 +108,7 @@ fun GameId.legacyHomeTestTag(): String = when (this) {
     GameId.REFLEX_LAB -> "home_play_reflex_lab_button"
     GameId.QUIVER_QUEST -> "home_play_quiver_quest_button"
     GameId.SKETCH_INVADERS -> "home_play_sketch_invaders_button"
+    GameId.MAZE_CHOMPER -> "home_play_maze_chomper_button"
 }
 
 @Composable

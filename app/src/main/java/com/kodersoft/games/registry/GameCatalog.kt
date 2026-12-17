@@ -34,7 +34,8 @@ enum class GameId(val storageKey: String) {
     BARNYARD_BLITZ("barnyardblitz"),
     REFLEX_LAB("reflexlab"),
     QUIVER_QUEST("quiverquest"),
-    SKETCH_INVADERS("sketchinvaders")
+    SKETCH_INVADERS("sketchinvaders"),
+    MAZE_CHOMPER("mazechomper")
 }
 
 enum class DashboardLayoutMode(val label: String) {
@@ -299,6 +300,19 @@ object GameCatalog {
             contentColor = Color.White,
             icon = Icons.Filled.Celebration,
             featuredOrder = 13
+        ),
+        GameCatalogEntry(
+            id = GameId.MAZE_CHOMPER,
+            title = "Maze Chomper",
+            subtitle = "Neon maze-chase steered by arm joystick & jump-to-hop",
+            category = "Arcade & Classic Action",
+            playerCapacityLabel = "1–2P",
+            controlHint = "Arm Joystick & Jump",
+            primaryColor = ArcadeGold,
+            rimColor = ArcadeGoldDark,
+            contentColor = ArcadeNavy,
+            icon = Icons.Filled.SportsScore,
+            featuredOrder = 14
         )
     )
 
