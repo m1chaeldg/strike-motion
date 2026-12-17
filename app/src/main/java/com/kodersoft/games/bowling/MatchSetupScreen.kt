@@ -1,4 +1,4 @@
-package com.kodersoft.games.bowling
+﻿package com.kodersoft.games.bowling
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -174,9 +174,9 @@ fun MatchSetupScreen(
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     val detailText = when (matchConfig.mode) {
-                        GameMode.SPECIAL -> "${matchConfig.mode.label} • ${selectedLane?.id ?: "B1"} ${selectedLane?.name ?: ""}"
-                        GameMode.CHALLENGE -> "${matchConfig.mode.label} • ${matchConfig.selectedChallenge.title}"
-                        else -> "${matchConfig.mode.label} • ${matchConfig.difficulty.label} • ${matchConfig.difficulty.trajectoryPreview.label}"
+                        GameMode.SPECIAL -> "${matchConfig.mode.label} â€¢ ${selectedLane?.id ?: "B1"} ${selectedLane?.name ?: ""}"
+                        GameMode.CHALLENGE -> "${matchConfig.mode.label} â€¢ ${matchConfig.selectedChallenge.title}"
+                        else -> "${matchConfig.mode.label} â€¢ ${matchConfig.difficulty.label} â€¢ ${matchConfig.difficulty.trajectoryPreview.label}"
                     }
                     Text(
                         text = detailText,
@@ -299,7 +299,7 @@ fun MatchSetupScreen(
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = "Magnet ${String.format("%.1f°", assist.effectiveAimMagnetDeg)} • Release ±${assist.effectiveReleaseWindowMs}ms • Grace ${assist.effectiveTrackingGraceMs}ms • Spin ${(assist.effectiveSpinScale * 100).toInt()}%",
+                                        text = "Magnet ${String.format("%.1fÂ°", assist.effectiveAimMagnetDeg)} â€¢ Release Â±${assist.effectiveReleaseWindowMs}ms â€¢ Grace ${assist.effectiveTrackingGraceMs}ms â€¢ Spin ${(assist.effectiveSpinScale * 100).toInt()}%",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
@@ -320,14 +320,14 @@ fun MatchSetupScreen(
                                 modifier = Modifier.padding(top = 10.dp)
                             ) {
                                 AssistToggleRow(
-                                    title = "Aim Magnet (max ${String.format("%.1f°", assist.aimMagnetMaxDeg)})",
+                                    title = "Aim Magnet (max ${String.format("%.1fÂ°", assist.aimMagnetMaxDeg)})",
                                     subtitle = "Gently nudges shots passing within 6 cm of the strike pocket",
                                     checked = assist.aimMagnetEnabled,
                                     onCheckedChange = onToggleAimMagnet,
                                     tag = "setup_assist_aim_magnet"
                                 )
                                 AssistToggleRow(
-                                    title = "Release Forgiveness (±${assist.releaseWindowMs} ms)",
+                                    title = "Release Forgiveness (Â±${assist.releaseWindowMs} ms)",
                                     subtitle = "Accepts wrist release smoothly around peak swing speed",
                                     checked = assist.releaseForgivenessEnabled,
                                     onCheckedChange = onToggleReleaseForgiveness,
@@ -357,7 +357,7 @@ fun MatchSetupScreen(
                     GameMode.SPECIAL -> {
                         SetupSectionHeader(
                             title = "Choose a Special Lane",
-                            subtitle = "10★ unlocks Intermediate • 25★ unlocks Advanced • 3 s preview before play"
+                            subtitle = "10â˜… unlocks Intermediate â€¢ 25â˜… unlocks Advanced â€¢ 3 s preview before play"
                         )
                         val tiers = listOf(ObstacleTier.BEGINNER, ObstacleTier.INTERMEDIATE, ObstacleTier.ADVANCED)
                         tiers.forEach { tier ->
@@ -391,7 +391,7 @@ fun MatchSetupScreen(
                                                     modifier = Modifier.size(12.dp)
                                                 )
                                                 Text(
-                                                    text = "Unlock at ★${tier.requiredStars}",
+                                                    text = "Unlock at â˜…${tier.requiredStars}",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = ArcadeCoral,
                                                     fontWeight = FontWeight.Bold
@@ -485,7 +485,7 @@ fun MatchSetupScreen(
                                             color = ArcadeGold
                                         ) {
                                             Text(
-                                                text = "+${ch.starsReward}★",
+                                                text = "+${ch.starsReward}â˜…",
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = ArcadeNavy,
                                                 fontWeight = FontWeight.ExtraBold,
@@ -507,7 +507,7 @@ fun MatchSetupScreen(
                         ) {
                             Column(modifier = Modifier.padding(14.dp)) {
                                 Text(
-                                    text = "Party Knockout Rules (2–6 Players)",
+                                    text = "Party Knockout Rules (2â€“6 Players)",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = ArcadeGold,
                                     fontWeight = FontWeight.Bold
@@ -553,7 +553,7 @@ fun MatchSetupScreen(
                             )
                             Column {
                                 Text(
-                                    text = "${settings.selectedLaneTheme.displayName} • ${settings.selectedPinSetTheme.displayName}",
+                                    text = "${settings.selectedLaneTheme.displayName} â€¢ ${settings.selectedPinSetTheme.displayName}",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     fontWeight = FontWeight.Bold,
@@ -589,7 +589,7 @@ fun MatchSetupScreen(
                 if (!isSingleBowlerMode) {
                     val countRange = if (matchConfig.mode == GameMode.KNOCKOUT) 2..6 else 1..6
                     SetupSectionHeader(
-                        title = if (matchConfig.mode == GameMode.KNOCKOUT) "Players (2–6 Knockout)" else "Players (1–6 Pass & Play)",
+                        title = if (matchConfig.mode == GameMode.KNOCKOUT) "Players (2â€“6 Knockout)" else "Players (1â€“6 Pass & Play)",
                         subtitle = "Mix kids (bumpers ON), adults (bumpers OFF), and AI bots"
                     )
                     Row(
@@ -791,528 +791,3 @@ fun MatchSetupScreen(
     }
 }
 
-@Composable
-private fun AssistToggleRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    tag: String
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = ArcadeAqua
-            ),
-            modifier = Modifier.testTag(tag)
-        )
-    }
-}
-
-@Composable
-private fun SpecialLaneCard(
-    lane: SpecialLaneDef,
-    selected: Boolean,
-    unlocked: Boolean,
-    onClick: () -> Unit
-) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = if (selected) ArcadeNavy else MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            width = if (selected) 2.5.dp else 1.5.dp,
-            color = if (selected) ArcadeGold else MaterialTheme.colorScheme.outline
-        ),
-        modifier = Modifier
-            .width(172.dp)
-            .alpha(if (unlocked) 1f else 0.58f)
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(enabled = unlocked, onClick = onClick)
-            .testTag("setup_special_lane_${lane.id}")
-    ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = Modifier.padding(12.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (selected) ArcadeGold else MaterialTheme.colorScheme.surfaceVariant
-                ) {
-                    Text(
-                        text = lane.id,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (selected) ArcadeNavy else MaterialTheme.colorScheme.onSurface,
-                        fontWeight = FontWeight.ExtraBold,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
-                if (!unlocked) {
-                    Icon(
-                        imageVector = Icons.Filled.Lock,
-                        contentDescription = "Locked lane",
-                        tint = ArcadeCoral,
-                        modifier = Modifier.size(15.dp)
-                    )
-                } else {
-                    Text(
-                        text = "${lane.obstacles.size} obs",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (selected) ArcadeAqua else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            Text(
-                text = lane.name,
-                style = MaterialTheme.typography.titleSmall,
-                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = lane.description,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (selected) Color.White.copy(alpha = 0.78f) else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-@Composable
-private fun SetupSectionHeader(title: String, subtitle: String) {
-    Column {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-@Composable
-private fun SetupPillChip(
-    label: String,
-    selected: Boolean,
-    accentColor: Color,
-    onClick: () -> Unit,
-    tag: String,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = if (selected) ArcadeNavy else MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            width = if (selected) 2.dp else 1.5.dp,
-            color = if (selected) accentColor else MaterialTheme.colorScheme.outline
-        ),
-        modifier = modifier
-            .height(48.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
-            .testTag(tag)
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 14.dp)
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1
-            )
-        }
-    }
-}
-
-@Composable
-private fun PlayerSetupCard(
-    draft: PlayerSetupDraft,
-    cardLoadout: BowlerLoadout,
-    isPrimaryBowler: Boolean,
-    totalStars: Int,
-    ownedCosmeticIds: Set<String>,
-    allowAiToggle: Boolean,
-    onEditProfile: () -> Unit,
-    onNameChange: (String) -> Unit,
-    onBallThemeChange: (BallTheme) -> Unit,
-    onAvatarChange: (PlayerAvatar) -> Unit,
-    onHandednessChange: (Handedness) -> Unit,
-    onBumpersChange: (Boolean) -> Unit,
-    onAiToggle: (Boolean, AiSkillLevel) -> Unit,
-    onScanPlayer: () -> Unit = {},
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(2.dp, draft.ballTheme.primaryColor.copy(alpha = 0.55f)),
-        shadowElevation = 3.dp,
-        modifier = modifier
-    ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                StylizedBowlerAvatar(
-                    loadout = cardLoadout,
-                    mood = if (draft.isAi) AvatarMood.COOL else AvatarMood.NEUTRAL,
-                    size = 50.dp,
-                    ringColor = draft.ballTheme.primaryColor,
-                    modifier = if (!draft.isAi) {
-                        Modifier
-                            .clip(CircleShape)
-                            .clickable(onClick = onEditProfile)
-                            .testTag("player_${draft.id}_edit_avatar")
-                    } else Modifier
-                )
-                OutlinedTextField(
-                    value = draft.name,
-                    onValueChange = onNameChange,
-                    singleLine = true,
-                    label = { Text(if (draft.isAi) "AI Bot ${draft.id}" else "Bowler ${draft.id}") },
-                    shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = draft.ballTheme.primaryColor,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outline
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("player_name_input_${draft.id}")
-                )
-                if (allowAiToggle) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (draft.isAi) ArcadeNavy else MaterialTheme.colorScheme.surfaceVariant,
-                        border = BorderStroke(1.5.dp, if (draft.isAi) ArcadeMint else MaterialTheme.colorScheme.outline),
-                        modifier = Modifier
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onAiToggle(!draft.isAi, draft.aiSkill) }
-                            .testTag("player_${draft.id}_ai_toggle")
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.padding(horizontal = 10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.SmartToy,
-                                contentDescription = "Toggle AI Bot",
-                                tint = if (draft.isAi) ArcadeMint else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = if (draft.isAi) "AI" else "Human",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (draft.isAi) Color.White else MaterialTheme.colorScheme.onSurface,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (draft.isAi) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                ) {
-                    Text(
-                        text = "AI Skill",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontWeight = FontWeight.Bold
-                    )
-                    AiSkillLevel.entries.forEach { skill ->
-                        val active = draft.aiSkill == skill
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (active) ArcadeNavy else MaterialTheme.colorScheme.surfaceVariant,
-                            border = BorderStroke(1.dp, if (active) ArcadeMint else MaterialTheme.colorScheme.outline),
-                            modifier = Modifier
-                                .height(48.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { onAiToggle(true, skill) }
-                                .testTag("player_${draft.id}_ai_skill_${skill.name}")
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(horizontal = 12.dp)
-                            ) {
-                                Text(
-                                    text = "${skill.shortLabel} (~${skill.targetAverage})",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (active) Color.White else MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                    }
-                }
-            } else {
-                Spacer(modifier = Modifier.height(10.dp))
-                val stats = draft.profileStats
-                val isMemorized = draft.calibration.hasBiometricSignature ||
-                    (isPrimaryBowler && draft.calibration.isCalibrated)
-                val statsLabel = if (stats.matchesPlayed > 0) {
-                    "Best ${stats.highScore} • Avg ${stats.averageScore} • ${stats.wins}W"
-                } else {
-                    "Slot #${draft.id} Profile"
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = statsLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (stats.matchesPlayed > 0) ArcadeAqua else MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (isMemorized) ArcadeMint.copy(alpha = 0.16f) else ArcadeNavy,
-                        border = BorderStroke(
-                            1.dp,
-                            if (isMemorized) ArcadeMint else ArcadeAqua.copy(alpha = 0.7f)
-                        ),
-                        modifier = Modifier
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(onClick = onScanPlayer)
-                            .testTag("player_${draft.id}_scan_profile_button")
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.padding(horizontal = 10.dp)
-                        ) {
-                            Text(
-                                text = if (isMemorized) "ID Saved ✓" else "Scan ID",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isMemorized) ArcadeMint else ArcadeAqua,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = ArcadeCoral.copy(alpha = 0.14f),
-                        border = BorderStroke(1.dp, ArcadeCoral.copy(alpha = 0.5f)),
-                        modifier = Modifier
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(onClick = onEditProfile)
-                            .testTag("player_${draft.id}_customize_profile_button")
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.padding(horizontal = 10.dp)
-                        ) {
-                            Text(
-                                text = "Outfit & Stats",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = ArcadeCoral,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                        }
-                    }
-                }
-                if (!isPrimaryBowler) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                    ) {
-                        Text(
-                            text = "Preset",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.Bold
-                        )
-                        PlayerAvatar.entries.filter { it != PlayerAvatar.ROBO }.forEach { avatar ->
-                            PlayerAvatarBadge(
-                                avatar = avatar,
-                                size = 28.dp,
-                                selected = draft.avatar == avatar,
-                                onClick = { onAvatarChange(avatar) },
-                                modifier = Modifier.testTag("player_${draft.id}_avatar_${avatar.name}")
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-            ) {
-                Text(
-                    text = "Ball",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.Bold
-                )
-                BallTheme.entries.forEach { theme ->
-                    val unlocked = totalStars >= theme.requiredStars ||
-                        ownedCosmeticIds.contains(CosmeticCatalog.ballCoinKey(theme))
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.alpha(if (unlocked) 1f else 0.45f)
-                    ) {
-                        BowlingBallBadge(
-                            theme = theme,
-                            size = 28.dp,
-                            selected = draft.ballTheme == theme,
-                            onClick = { if (unlocked) onBallThemeChange(theme) },
-                            modifier = Modifier.testTag("player_${draft.id}_ball_${theme.name}")
-                        )
-                        if (!unlocked) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = ArcadeNavy.copy(alpha = 0.88f),
-                                modifier = Modifier.align(Alignment.BottomCenter)
-                            ) {
-                                Text(
-                                    text = "★${theme.requiredStars}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = ArcadeGold,
-                                    modifier = Modifier.padding(horizontal = 3.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                if (!draft.isAi) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Handedness.entries.forEach { hand ->
-                            val active = draft.handedness == hand
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (active) ArcadeNavy else MaterialTheme.colorScheme.surfaceVariant,
-                                border = BorderStroke(
-                                    1.5.dp,
-                                    if (active) ArcadeAqua else MaterialTheme.colorScheme.outline
-                                ),
-                                modifier = Modifier
-                                    .height(48.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable { onHandednessChange(hand) }
-                                    .testTag("player_${draft.id}_hand_${hand.name}")
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 12.dp)
-                                ) {
-                                    Text(
-                                        text = if (hand == Handedness.RIGHT) "Right" else "Left",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = if (active) Color.White else MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    Text(
-                        text = "Physics-aware AI • obstacle timing",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Shield,
-                        contentDescription = null,
-                        tint = if (draft.bumpersEnabled) ArcadeAqua else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = "Bumpers",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Switch(
-                        checked = draft.bumpersEnabled,
-                        onCheckedChange = onBumpersChange,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = ArcadeAqua
-                        ),
-                        modifier = Modifier.testTag("player_${draft.id}_bumpers_switch")
-                    )
-                }
-            }
-        }
-    }
-}
