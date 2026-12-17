@@ -72,6 +72,7 @@ import com.kodersoft.games.soccer.SoccerArenaScreen
 import com.kodersoft.games.soccer.SoccerSetupScreen
 import com.kodersoft.games.soccer.SoccerViewModel
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 
 @Composable
 internal inline fun <reified VM : ViewModel> NavBackStackEntry.sharedGameViewModel(
@@ -115,9 +116,9 @@ internal fun CollectLobbyLaunch(
 
 internal fun NavGraphBuilder.arcadeGameRoutes(
     navController: NavHostController,
-    settings: AppSettings,
-    bowlerLoadout: BowlerLoadout,
-    savedProfiles: List<BowlerProfileEntity>,
+    settingsFlow: StateFlow<AppSettings>,
+    bowlerLoadoutFlow: StateFlow<BowlerLoadout>,
+    savedProfilesFlow: StateFlow<List<BowlerProfileEntity>>,
     displayName: String?,
     tvBroadcastRegistry: TvBroadcastRegistry,
     lobbyLaunchEvents: SharedFlow<LobbyLaunchRequest>
@@ -125,6 +126,7 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
     composable(ROUTE_COURT_SETUP) { entry ->
         val courtViewModel: CourtViewModel = viewModel(entry)
         val courtSetupConfig by courtViewModel.setupConfig.collectAsStateWithLifecycle()
+        val bowlerLoadout by bowlerLoadoutFlow.collectAsStateWithLifecycle()
         LaunchedEffect(courtViewModel, displayName) {
             displayName?.takeIf { it.isNotBlank() }?.let(courtViewModel::seedDefaultPlayerName)
         }
@@ -158,10 +160,12 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
     composable(ROUTE_COURT_ARENA) { entry ->
         val courtViewModel: CourtViewModel = entry.sharedGameViewModel(navController, ROUTE_COURT_SETUP)
         val courtState by courtViewModel.courtState.collectAsStateWithLifecycle()
+        val settings by settingsFlow.collectAsStateWithLifecycle()
         CollectExitHome(courtViewModel.exitHomeEvents, courtViewModel::stopMatchLoop, navController)
         RegisterTvBroadcast(tvBroadcastRegistry, ROUTE_COURT_ARENA) { tvName ->
             val tvState by courtViewModel.courtState.collectAsStateWithLifecycle()
-            TvBroadcastCourtContent(state = tvState, settings = settings, displayName = tvName)
+            val tvSettings by settingsFlow.collectAsStateWithLifecycle()
+            TvBroadcastCourtContent(state = tvState, settings = tvSettings, displayName = tvName)
         }
         CourtArenaScreen(
             state = courtState,
@@ -192,6 +196,7 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
     composable(ROUTE_SOCCER_SETUP) { entry ->
         val soccerViewModel: SoccerViewModel = viewModel(entry)
         val soccerSetupConfig by soccerViewModel.setupConfig.collectAsStateWithLifecycle()
+        val bowlerLoadout by bowlerLoadoutFlow.collectAsStateWithLifecycle()
         LaunchedEffect(soccerViewModel, displayName) {
             displayName?.takeIf { it.isNotBlank() }?.let(soccerViewModel::seedDefaultPlayerName)
         }
@@ -221,13 +226,17 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
     composable(ROUTE_SOCCER_ARENA) { entry ->
         val soccerViewModel: SoccerViewModel = entry.sharedGameViewModel(navController, ROUTE_SOCCER_SETUP)
         val soccerState by soccerViewModel.soccerState.collectAsStateWithLifecycle()
+        val settings by settingsFlow.collectAsStateWithLifecycle()
+        val bowlerLoadout by bowlerLoadoutFlow.collectAsStateWithLifecycle()
         CollectExitHome(soccerViewModel.exitHomeEvents, soccerViewModel::stopMatchLoop, navController)
         RegisterTvBroadcast(tvBroadcastRegistry, ROUTE_SOCCER_ARENA) { tvName ->
             val tvState by soccerViewModel.soccerState.collectAsStateWithLifecycle()
+            val tvSettings by settingsFlow.collectAsStateWithLifecycle()
+            val tvLoadout by bowlerLoadoutFlow.collectAsStateWithLifecycle()
             TvBroadcastSoccerContent(
                 state = tvState,
-                settings = settings,
-                kickerLoadout = bowlerLoadout,
+                settings = tvSettings,
+                kickerLoadout = tvLoadout,
                 displayName = tvName
             )
         }
@@ -261,6 +270,8 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
     composable(ROUTE_BALLOON_SETUP) { entry ->
         val balloonViewModel: BalloonViewModel = viewModel(entry)
         val balloonSetupConfig by balloonViewModel.setupConfig.collectAsStateWithLifecycle()
+        val savedProfiles by savedProfilesFlow.collectAsStateWithLifecycle()
+        val bowlerLoadout by bowlerLoadoutFlow.collectAsStateWithLifecycle()
         LaunchedEffect(balloonViewModel, savedProfiles, displayName) {
             balloonViewModel.seedFromSavedProfiles(savedProfiles, displayName)
         }
@@ -284,14 +295,17 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
         val balloonViewModel: BalloonViewModel = entry.sharedGameViewModel(navController, ROUTE_BALLOON_SETUP)
         val balloonState by balloonViewModel.balloonState.collectAsStateWithLifecycle()
         val hasLiveFrameConsumer by tvBroadcastRegistry.hasLiveFrameConsumer.collectAsStateWithLifecycle()
+        val settings by settingsFlow.collectAsStateWithLifecycle()
+        val bowlerLoadout by bowlerLoadoutFlow.collectAsStateWithLifecycle()
         RegisterTvBroadcast(tvBroadcastRegistry, ROUTE_BALLOON_ARENA) { tvName ->
             TrackTvLiveFrameConsumer(tvBroadcastRegistry)
             val tvState by balloonViewModel.balloonState.collectAsStateWithLifecycle()
             val tvFrame by balloonViewModel.liveArFrame.collectAsStateWithLifecycle()
+            val tvLoadout by bowlerLoadoutFlow.collectAsStateWithLifecycle()
             TvBroadcastBalloonContent(
                 state = tvState,
                 liveArFrame = tvFrame,
-                bowlerLoadout = bowlerLoadout,
+                bowlerLoadout = tvLoadout,
                 displayName = tvName
             )
         }
@@ -330,6 +344,8 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
     composable(ROUTE_JUGLR_SETUP) { entry ->
         val juglrViewModel: JuglrViewModel = viewModel(entry)
         val juglrSetupConfig by juglrViewModel.setupConfig.collectAsStateWithLifecycle()
+        val savedProfiles by savedProfilesFlow.collectAsStateWithLifecycle()
+        val bowlerLoadout by bowlerLoadoutFlow.collectAsStateWithLifecycle()
         LaunchedEffect(juglrViewModel, savedProfiles, displayName) {
             juglrViewModel.seedFromSavedProfiles(savedProfiles, displayName)
         }
@@ -358,15 +374,18 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
         val juglrViewModel: JuglrViewModel = entry.sharedGameViewModel(navController, ROUTE_JUGLR_SETUP)
         val juglrState by juglrViewModel.juglrState.collectAsStateWithLifecycle()
         val hasLiveFrameConsumer by tvBroadcastRegistry.hasLiveFrameConsumer.collectAsStateWithLifecycle()
+        val settings by settingsFlow.collectAsStateWithLifecycle()
+        val bowlerLoadout by bowlerLoadoutFlow.collectAsStateWithLifecycle()
         CollectExitHome(juglrViewModel.exitHomeEvents, juglrViewModel::stopGameLoop, navController)
         RegisterTvBroadcast(tvBroadcastRegistry, ROUTE_JUGLR_ARENA) { tvName ->
             TrackTvLiveFrameConsumer(tvBroadcastRegistry)
             val tvState by juglrViewModel.juglrState.collectAsStateWithLifecycle()
             val tvFrame by juglrViewModel.liveArFrame.collectAsStateWithLifecycle()
+            val tvLoadout by bowlerLoadoutFlow.collectAsStateWithLifecycle()
             TvBroadcastJuglrContent(
                 state = tvState,
                 liveArFrame = tvFrame,
-                bowlerLoadout = bowlerLoadout,
+                bowlerLoadout = tvLoadout,
                 displayName = tvName
             )
         }
@@ -403,6 +422,7 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
     composable(ROUTE_PADDLE_SMASH_SETUP) { entry ->
         val paddleSmashViewModel: PaddleSmashViewModel = viewModel(entry)
         val paddleSmashSetupConfig by paddleSmashViewModel.setupConfig.collectAsStateWithLifecycle()
+        val savedProfiles by savedProfilesFlow.collectAsStateWithLifecycle()
         LaunchedEffect(paddleSmashViewModel, savedProfiles, displayName) {
             paddleSmashViewModel.seedFromSavedProfiles(savedProfiles, displayName)
         }
@@ -431,6 +451,7 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
         val paddleSmashViewModel: PaddleSmashViewModel = entry.sharedGameViewModel(navController, ROUTE_PADDLE_SMASH_SETUP)
         val paddleSmashState by paddleSmashViewModel.uiState.collectAsStateWithLifecycle()
         val paddleSmashLiveArFrame by paddleSmashViewModel.liveArFrame.collectAsStateWithLifecycle()
+        val settings by settingsFlow.collectAsStateWithLifecycle()
         RegisterTvBroadcast(tvBroadcastRegistry, ROUTE_PADDLE_SMASH_ARENA) { tvName ->
             val tvState by paddleSmashViewModel.uiState.collectAsStateWithLifecycle()
             val tvFrame by paddleSmashViewModel.liveArFrame.collectAsStateWithLifecycle()
@@ -465,6 +486,7 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
     composable(ROUTE_BLADE_ORCHARD_SETUP) { entry ->
         val bladeOrchardViewModel: BladeOrchardViewModel = viewModel(entry)
         val bladeOrchardSetupConfig by bladeOrchardViewModel.setupConfig.collectAsStateWithLifecycle()
+        val savedProfiles by savedProfilesFlow.collectAsStateWithLifecycle()
         LaunchedEffect(bladeOrchardViewModel, savedProfiles, displayName) {
             bladeOrchardViewModel.seedFromSavedProfiles(savedProfiles, displayName)
         }
@@ -491,6 +513,7 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
         val bladeOrchardViewModel: BladeOrchardViewModel = entry.sharedGameViewModel(navController, ROUTE_BLADE_ORCHARD_SETUP)
         val bladeOrchardState by bladeOrchardViewModel.uiState.collectAsStateWithLifecycle()
         val bladeOrchardLiveArFrame by bladeOrchardViewModel.liveArFrame.collectAsStateWithLifecycle()
+        val settings by settingsFlow.collectAsStateWithLifecycle()
         LaunchedEffect(bladeOrchardViewModel) {
             bladeOrchardViewModel.onDwellExitToHome = {
                 bladeOrchardViewModel.stopMatchLoop()
@@ -504,6 +527,7 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
         }
         BladeOrchardArenaScreen(
             state = bladeOrchardState,
+            settings = settings,
             liveArFrame = bladeOrchardLiveArFrame,
             onPoseDetected = bladeOrchardViewModel::onPoseDetected,
             onDualPoseDetected = bladeOrchardViewModel::onDualPoseDetected,
@@ -550,6 +574,7 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
         val bonkBurrowViewModel: BonkBurrowViewModel = entry.sharedGameViewModel(navController, ROUTE_BONK_BURROW_SETUP)
         val bonkBurrowState by bonkBurrowViewModel.uiState.collectAsStateWithLifecycle()
         val bonkBurrowLiveArFrame by bonkBurrowViewModel.liveArFrame.collectAsStateWithLifecycle()
+        val settings by settingsFlow.collectAsStateWithLifecycle()
         CollectExitHome(bonkBurrowViewModel.exitHomeEvents, bonkBurrowViewModel::stopGameLoop, navController)
         RegisterTvBroadcast(tvBroadcastRegistry, ROUTE_BONK_BURROW_ARENA) { tvName ->
             val tvState by bonkBurrowViewModel.uiState.collectAsStateWithLifecycle()
@@ -600,6 +625,7 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
         val netGuardianViewModel: NetGuardianViewModel = entry.sharedGameViewModel(navController, ROUTE_NET_GUARDIAN_SETUP)
         val netGuardianState by netGuardianViewModel.uiState.collectAsStateWithLifecycle()
         val netGuardianLiveArFrame by netGuardianViewModel.liveArFrame.collectAsStateWithLifecycle()
+        val settings by settingsFlow.collectAsStateWithLifecycle()
         CollectExitHome(netGuardianViewModel.exitHomeEvents, netGuardianViewModel::stopGameLoop, navController)
         RegisterTvBroadcast(tvBroadcastRegistry, ROUTE_NET_GUARDIAN_ARENA) { tvName ->
             val tvState by netGuardianViewModel.uiState.collectAsStateWithLifecycle()
@@ -650,6 +676,7 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
         val barnyardBlitzViewModel: BarnyardBlitzViewModel = entry.sharedGameViewModel(navController, ROUTE_BARNYARD_BLITZ_SETUP)
         val barnyardBlitzState by barnyardBlitzViewModel.uiState.collectAsStateWithLifecycle()
         val barnyardBlitzLiveArFrame by barnyardBlitzViewModel.liveArFrame.collectAsStateWithLifecycle()
+        val settings by settingsFlow.collectAsStateWithLifecycle()
         CollectExitHome(barnyardBlitzViewModel.exitHomeEvents, barnyardBlitzViewModel::stopGameLoop, navController)
         RegisterTvBroadcast(tvBroadcastRegistry, ROUTE_BARNYARD_BLITZ_ARENA) { tvName ->
             val tvState by barnyardBlitzViewModel.uiState.collectAsStateWithLifecycle()
@@ -698,6 +725,7 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
         val reflexLabViewModel: ReflexLabViewModel = entry.sharedGameViewModel(navController, ROUTE_REFLEX_LAB_SETUP)
         val reflexLabState by reflexLabViewModel.uiState.collectAsStateWithLifecycle()
         val reflexLabLiveArFrame by reflexLabViewModel.liveArFrame.collectAsStateWithLifecycle()
+        val settings by settingsFlow.collectAsStateWithLifecycle()
         CollectExitHome(reflexLabViewModel.exitHomeEvents, reflexLabViewModel::stopGameLoop, navController)
         RegisterTvBroadcast(tvBroadcastRegistry, ROUTE_REFLEX_LAB_ARENA) { tvName ->
             val tvState by reflexLabViewModel.uiState.collectAsStateWithLifecycle()
@@ -748,6 +776,7 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
         val quiverQuestViewModel: QuiverQuestViewModel = entry.sharedGameViewModel(navController, ROUTE_QUIVER_QUEST_SETUP)
         val quiverQuestState by quiverQuestViewModel.uiState.collectAsStateWithLifecycle()
         val quiverQuestLiveArFrame by quiverQuestViewModel.liveArFrame.collectAsStateWithLifecycle()
+        val settings by settingsFlow.collectAsStateWithLifecycle()
         CollectExitHome(quiverQuestViewModel.exitHomeEvents, quiverQuestViewModel::stopGameLoop, navController)
         RegisterTvBroadcast(tvBroadcastRegistry, ROUTE_QUIVER_QUEST_ARENA) { tvName ->
             val tvState by quiverQuestViewModel.uiState.collectAsStateWithLifecycle()
@@ -797,6 +826,7 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
         val sketchInvadersViewModel: SketchInvadersViewModel = entry.sharedGameViewModel(navController, ROUTE_SKETCH_INVADERS_SETUP)
         val sketchInvadersState by sketchInvadersViewModel.uiState.collectAsStateWithLifecycle()
         val sketchInvadersLiveArFrame by sketchInvadersViewModel.liveArFrame.collectAsStateWithLifecycle()
+        val settings by settingsFlow.collectAsStateWithLifecycle()
         CollectExitHome(sketchInvadersViewModel.exitHomeEvents, sketchInvadersViewModel::stopGameLoop, navController)
         RegisterTvBroadcast(tvBroadcastRegistry, ROUTE_SKETCH_INVADERS_ARENA) { tvName ->
             val tvState by sketchInvadersViewModel.uiState.collectAsStateWithLifecycle()
@@ -863,12 +893,14 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
     composable(ROUTE_AIRSLASH_ARENA) { entry ->
         val airSlashViewModel: AirSlashViewModel = entry.sharedGameViewModel(navController, ROUTE_AIRSLASH_SETUP)
         val airSlashState by airSlashViewModel.uiState.collectAsStateWithLifecycle()
+        val settings by settingsFlow.collectAsStateWithLifecycle()
         RegisterTvBroadcast(tvBroadcastRegistry, ROUTE_AIRSLASH_ARENA) { tvName ->
             val tvState by airSlashViewModel.uiState.collectAsStateWithLifecycle()
             TvBroadcastAirSlashContent(state = tvState, displayName = tvName)
         }
         AirSlashArenaScreen(
             state = airSlashState,
+            settings = settings,
             onSinglePoseDetected = airSlashViewModel::onSinglePoseDetected,
             onDualPoseDetected = airSlashViewModel::onDualPoseDetected,
             onCameraError = airSlashViewModel::onCameraError,
@@ -888,7 +920,7 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
 
     arcadeStarterPackRoutes(
         navController = navController,
-        settings = settings,
+        settingsFlow = settingsFlow,
         tvBroadcastRegistry = tvBroadcastRegistry,
         lobbyLaunchEvents = lobbyLaunchEvents
     )

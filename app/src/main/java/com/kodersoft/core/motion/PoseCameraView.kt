@@ -243,6 +243,7 @@ fun PoseCameraView(
     Box(modifier = modifier) {
         AndroidView(
             factory = { previewView },
+            update = { it.scaleX = desiredPreviewScaleX },
             modifier = Modifier.fillMaxSize()
         )
 

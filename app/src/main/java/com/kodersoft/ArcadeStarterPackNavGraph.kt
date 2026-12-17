@@ -67,10 +67,11 @@ import com.kodersoft.games.swipe2048.Swipe2048ArenaScreen
 import com.kodersoft.games.swipe2048.Swipe2048SetupScreen
 import com.kodersoft.games.swipe2048.Swipe2048ViewModel
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 
 internal fun NavGraphBuilder.arcadeStarterPackRoutes(
     navController: NavHostController,
-    settings: AppSettings,
+    settingsFlow: StateFlow<AppSettings>,
     tvBroadcastRegistry: TvBroadcastRegistry,
     lobbyLaunchEvents: SharedFlow<LobbyLaunchRequest>
 ) {
@@ -95,6 +96,7 @@ internal fun NavGraphBuilder.arcadeStarterPackRoutes(
     composable(ROUTE_MAZE_CHOMPER_ARENA) { entry ->
         val vm: MazeChomperViewModel = entry.sharedGameViewModel(navController, ROUTE_MAZE_CHOMPER_SETUP)
         val state by vm.uiState.collectAsStateWithLifecycle()
+        val settings by settingsFlow.collectAsStateWithLifecycle()
         CollectExitHome(vm.exitHomeEvents, vm::stopGameLoop, navController)
         RegisterTvBroadcast(tvBroadcastRegistry, ROUTE_MAZE_CHOMPER_ARENA) { tvName ->
             val tvState by vm.uiState.collectAsStateWithLifecycle()
@@ -139,6 +141,7 @@ internal fun NavGraphBuilder.arcadeStarterPackRoutes(
     composable(ROUTE_CLANK_BRAWLERS_ARENA) { entry ->
         val vm: ClankBrawlersViewModel = entry.sharedGameViewModel(navController, ROUTE_CLANK_BRAWLERS_SETUP)
         val state by vm.uiState.collectAsStateWithLifecycle()
+        val settings by settingsFlow.collectAsStateWithLifecycle()
         CollectExitHome(vm.exitHomeEvents, vm::stopGameLoop, navController)
         RegisterTvBroadcast(tvBroadcastRegistry, ROUTE_CLANK_BRAWLERS_ARENA) { tvName ->
             val tvState by vm.uiState.collectAsStateWithLifecycle()
@@ -183,6 +186,7 @@ internal fun NavGraphBuilder.arcadeStarterPackRoutes(
     composable(ROUTE_HOOP_STREAK_ARENA) { entry ->
         val vm: HoopStreakViewModel = entry.sharedGameViewModel(navController, ROUTE_HOOP_STREAK_SETUP)
         val state by vm.uiState.collectAsStateWithLifecycle()
+        val settings by settingsFlow.collectAsStateWithLifecycle()
         CollectExitHome(vm.exitHomeEvents, vm::stopGameLoop, navController)
         RegisterTvBroadcast(tvBroadcastRegistry, ROUTE_HOOP_STREAK_ARENA) { tvName ->
             val tvState by vm.uiState.collectAsStateWithLifecycle()
@@ -226,6 +230,7 @@ internal fun NavGraphBuilder.arcadeStarterPackRoutes(
     composable(ROUTE_SLUGGER_DERBY_ARENA) { entry ->
         val vm: SluggerDerbyViewModel = entry.sharedGameViewModel(navController, ROUTE_SLUGGER_DERBY_SETUP)
         val state by vm.uiState.collectAsStateWithLifecycle()
+        val settings by settingsFlow.collectAsStateWithLifecycle()
         CollectExitHome(vm.exitHomeEvents, vm::stopGameLoop, navController)
         RegisterTvBroadcast(tvBroadcastRegistry, ROUTE_SLUGGER_DERBY_ARENA) { tvName ->
             val tvState by vm.uiState.collectAsStateWithLifecycle()
@@ -269,6 +274,7 @@ internal fun NavGraphBuilder.arcadeStarterPackRoutes(
     composable(ROUTE_SKY_GLIDER_ARENA) { entry ->
         val vm: SkyGliderViewModel = entry.sharedGameViewModel(navController, ROUTE_SKY_GLIDER_SETUP)
         val state by vm.uiState.collectAsStateWithLifecycle()
+        val settings by settingsFlow.collectAsStateWithLifecycle()
         CollectExitHome(vm.exitHomeEvents, vm::stopGameLoop, navController)
         RegisterTvBroadcast(tvBroadcastRegistry, ROUTE_SKY_GLIDER_ARENA) { tvName ->
             val tvState by vm.uiState.collectAsStateWithLifecycle()
@@ -312,6 +318,7 @@ internal fun NavGraphBuilder.arcadeStarterPackRoutes(
     composable(ROUTE_POSE_MIMIC_ARENA) { entry ->
         val vm: PoseMimicViewModel = entry.sharedGameViewModel(navController, ROUTE_POSE_MIMIC_SETUP)
         val state by vm.uiState.collectAsStateWithLifecycle()
+        val settings by settingsFlow.collectAsStateWithLifecycle()
         CollectExitHome(vm.exitHomeEvents, vm::stopGameLoop, navController)
         RegisterTvBroadcast(tvBroadcastRegistry, ROUTE_POSE_MIMIC_ARENA) { tvName ->
             val tvState by vm.uiState.collectAsStateWithLifecycle()
@@ -355,6 +362,7 @@ internal fun NavGraphBuilder.arcadeStarterPackRoutes(
     composable(ROUTE_FLAME_HOP_ARENA) { entry ->
         val vm: FlameHopViewModel = entry.sharedGameViewModel(navController, ROUTE_FLAME_HOP_SETUP)
         val state by vm.uiState.collectAsStateWithLifecycle()
+        val settings by settingsFlow.collectAsStateWithLifecycle()
         CollectExitHome(vm.exitHomeEvents, vm::stopGameLoop, navController)
         RegisterTvBroadcast(tvBroadcastRegistry, ROUTE_FLAME_HOP_ARENA) { tvName ->
             val tvState by vm.uiState.collectAsStateWithLifecycle()
@@ -398,6 +406,7 @@ internal fun NavGraphBuilder.arcadeStarterPackRoutes(
     composable(ROUTE_FOUR_IN_A_ROW_ARENA) { entry ->
         val vm: FourInARowViewModel = entry.sharedGameViewModel(navController, ROUTE_FOUR_IN_A_ROW_SETUP)
         val state by vm.uiState.collectAsStateWithLifecycle()
+        val settings by settingsFlow.collectAsStateWithLifecycle()
         CollectExitHome(vm.exitHomeEvents, vm::stopGameLoop, navController)
         RegisterTvBroadcast(tvBroadcastRegistry, ROUTE_FOUR_IN_A_ROW_ARENA) { tvName ->
             val tvState by vm.uiState.collectAsStateWithLifecycle()
@@ -441,6 +450,7 @@ internal fun NavGraphBuilder.arcadeStarterPackRoutes(
     composable(ROUTE_CHOMP_FRENZY_ARENA) { entry ->
         val vm: ChompFrenzyViewModel = entry.sharedGameViewModel(navController, ROUTE_CHOMP_FRENZY_SETUP)
         val state by vm.uiState.collectAsStateWithLifecycle()
+        val settings by settingsFlow.collectAsStateWithLifecycle()
         CollectExitHome(vm.exitHomeEvents, vm::stopGameLoop, navController)
         RegisterTvBroadcast(tvBroadcastRegistry, ROUTE_CHOMP_FRENZY_ARENA) { tvName ->
             val tvState by vm.uiState.collectAsStateWithLifecycle()
@@ -484,6 +494,7 @@ internal fun NavGraphBuilder.arcadeStarterPackRoutes(
     composable(ROUTE_JUMP_TRIVIA_ARENA) { entry ->
         val vm: JumpTriviaViewModel = entry.sharedGameViewModel(navController, ROUTE_JUMP_TRIVIA_SETUP)
         val state by vm.uiState.collectAsStateWithLifecycle()
+        val settings by settingsFlow.collectAsStateWithLifecycle()
         CollectExitHome(vm.exitHomeEvents, vm::stopGameLoop, navController)
         RegisterTvBroadcast(tvBroadcastRegistry, ROUTE_JUMP_TRIVIA_ARENA) { tvName ->
             val tvState by vm.uiState.collectAsStateWithLifecycle()
@@ -527,6 +538,7 @@ internal fun NavGraphBuilder.arcadeStarterPackRoutes(
     composable(ROUTE_SWIPE_2048_ARENA) { entry ->
         val vm: Swipe2048ViewModel = entry.sharedGameViewModel(navController, ROUTE_SWIPE_2048_SETUP)
         val state by vm.uiState.collectAsStateWithLifecycle()
+        val settings by settingsFlow.collectAsStateWithLifecycle()
         CollectExitHome(vm.exitHomeEvents, vm::stopGameLoop, navController)
         RegisterTvBroadcast(tvBroadcastRegistry, ROUTE_SWIPE_2048_ARENA) { tvName ->
             val tvState by vm.uiState.collectAsStateWithLifecycle()
@@ -571,6 +583,7 @@ internal fun NavGraphBuilder.arcadeStarterPackRoutes(
     composable(ROUTE_CONSTELLATION_ARENA) { entry ->
         val vm: ConstellationViewModel = entry.sharedGameViewModel(navController, ROUTE_CONSTELLATION_SETUP)
         val state by vm.uiState.collectAsStateWithLifecycle()
+        val settings by settingsFlow.collectAsStateWithLifecycle()
         CollectExitHome(vm.exitHomeEvents, vm::stopGameLoop, navController)
         RegisterTvBroadcast(tvBroadcastRegistry, ROUTE_CONSTELLATION_ARENA) { tvName ->
             val tvState by vm.uiState.collectAsStateWithLifecycle()
@@ -614,6 +627,7 @@ internal fun NavGraphBuilder.arcadeStarterPackRoutes(
     composable(ROUTE_SKY_ALPHABET_ARENA) { entry ->
         val vm: SkyAlphabetViewModel = entry.sharedGameViewModel(navController, ROUTE_SKY_ALPHABET_SETUP)
         val state by vm.uiState.collectAsStateWithLifecycle()
+        val settings by settingsFlow.collectAsStateWithLifecycle()
         CollectExitHome(vm.exitHomeEvents, vm::stopGameLoop, navController)
         RegisterTvBroadcast(tvBroadcastRegistry, ROUTE_SKY_ALPHABET_ARENA) { tvName ->
             val tvState by vm.uiState.collectAsStateWithLifecycle()
@@ -657,6 +671,7 @@ internal fun NavGraphBuilder.arcadeStarterPackRoutes(
     composable(ROUTE_PUDDLE_HOPPER_ARENA) { entry ->
         val vm: PuddleHopperViewModel = entry.sharedGameViewModel(navController, ROUTE_PUDDLE_HOPPER_SETUP)
         val state by vm.uiState.collectAsStateWithLifecycle()
+        val settings by settingsFlow.collectAsStateWithLifecycle()
         CollectExitHome(vm.exitHomeEvents, vm::stopGameLoop, navController)
         RegisterTvBroadcast(tvBroadcastRegistry, ROUTE_PUDDLE_HOPPER_ARENA) { tvName ->
             val tvState by vm.uiState.collectAsStateWithLifecycle()

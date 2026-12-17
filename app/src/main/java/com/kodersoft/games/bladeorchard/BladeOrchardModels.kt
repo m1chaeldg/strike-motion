@@ -1,6 +1,7 @@
 package com.kodersoft.games.bladeorchard
 
 import androidx.compose.ui.graphics.Color
+import com.kodersoft.core.model.CameraLensOption
 import com.kodersoft.core.model.PoseSnapshot
 
 enum class BladeOrchardGameMode(
@@ -278,7 +279,9 @@ data class BladeOrchardUiState(
     val p2Pose: PoseSnapshot? = null,
     val calibrationProgress: Float = 0f,
     val calibrationHint: String = "Step back so your shoulders & hands are visible (3s check)",
-    val isFrontCamera: Boolean = true,
+    val isFrontCamera: Boolean = false,
+    val cameraLens: CameraLensOption = CameraLensOption.BACK,
+    val mirrorTracking: Boolean = true,
     val touchFallbackEnabled: Boolean = false,
     val soundEnabled: Boolean = true,
     val hoveredButtonId: String? = null,

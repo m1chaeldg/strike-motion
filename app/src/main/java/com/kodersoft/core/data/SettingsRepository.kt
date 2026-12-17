@@ -204,6 +204,22 @@ class SettingsRepository(private val context: Context) {
         context.settingsDataStore.edit { it[Keys.CAMERA_LENS] = lens.name }
     }
 
+    suspend fun flipCameraLens(): CameraLensOption {
+        var nextLens = CameraLensOption.BACK
+        context.settingsDataStore.edit { prefs ->
+            val current = prefs[Keys.CAMERA_LENS]?.let { name ->
+                CameraLensOption.entries.firstOrNull { it.name == name }
+            } ?: CameraLensOption.BACK
+            nextLens = if (current == CameraLensOption.BACK) {
+                CameraLensOption.FRONT
+            } else {
+                CameraLensOption.BACK
+            }
+            prefs[Keys.CAMERA_LENS] = nextLens.name
+        }
+        return nextLens
+    }
+
     suspend fun setMirrorTracking(enabled: Boolean) {
         context.settingsDataStore.edit { it[Keys.MIRROR_TRACKING] = enabled }
     }

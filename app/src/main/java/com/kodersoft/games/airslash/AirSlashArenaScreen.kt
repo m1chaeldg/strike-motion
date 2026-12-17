@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import com.kodersoft.games.airslash.AirSlashMatchPhase
 import com.kodersoft.games.airslash.AirSlashPlayerState
 import com.kodersoft.games.airslash.AirSlashUiState
+import com.kodersoft.core.model.AppSettings
 import com.kodersoft.core.model.Handedness
 import com.kodersoft.core.model.PoseSnapshot
 import com.kodersoft.core.model.TrackingPhase
@@ -65,6 +66,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun AirSlashArenaScreen(
     state: AirSlashUiState,
+    settings: AppSettings = AppSettings(),
     onSinglePoseDetected: (PoseSnapshot?) -> Unit,
     onDualPoseDetected: (PoseSnapshot?, PoseSnapshot?) -> Unit,
     onCameraError: (String) -> Unit,
@@ -110,8 +112,8 @@ fun AirSlashArenaScreen(
         // Live camera background (subtle) + ML Kit pose detection
         if (cameraPermission.hasPermission) {
             PoseCameraView(
-                cameraLens = state.cameraLens,
-                mirrorTracking = state.mirrorTracking,
+                cameraLens = settings.cameraLens,
+                mirrorTracking = settings.mirrorTracking,
                 activeHandedness = Handedness.RIGHT,
                 trackingPhase = TrackingPhase.READY_POSE,
                 poseSnapshot = state.p1Pose,

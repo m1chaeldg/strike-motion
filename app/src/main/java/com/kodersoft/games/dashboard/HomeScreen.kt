@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -161,16 +162,16 @@ fun HomeScreen(
                 PackageManager.PERMISSION_GRANTED
         )
     }
-    var pendingEnableAfterPermission by remember { mutableStateOf(false) }
+    var pendingMotionNavAfterPermission by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         hasCameraPermission = granted
-        if (granted && pendingEnableAfterPermission) {
+        if (granted && pendingMotionNavAfterPermission) {
             onToggleMotionNav(true)
         }
-        pendingEnableAfterPermission = false
+        pendingMotionNavAfterPermission = false
     }
 
     val motionProcessor = remember { DashboardMotionProcessor() }
@@ -230,7 +231,7 @@ fun HomeScreen(
         } else if (hasCameraPermission) {
             onToggleMotionNav(true)
         } else {
-            pendingEnableAfterPermission = true
+            pendingMotionNavAfterPermission = true
             permissionLauncher.launch(Manifest.permission.CAMERA)
         }
     }
@@ -239,7 +240,7 @@ fun HomeScreen(
         val themes = DashboardBackgroundTheme.entries
         val next = themes[(themes.indexOf(dashboardPrefs.backgroundTheme) + 1) % themes.size]
         if (next == DashboardBackgroundTheme.LIVE_CAMERA && !hasCameraPermission) {
-            pendingEnableAfterPermission = true
+            pendingMotionNavAfterPermission = false
             permissionLauncher.launch(Manifest.permission.CAMERA)
         }
         onSelectBackgroundTheme(next)
@@ -459,6 +460,7 @@ fun HomeScreen(
                                 hoveredGameId = hoveredGameId,
                                 dwellProgress = dwellProgress,
                                 targets = hitTargets,
+                                onSelectCategoryFilter = onSelectCategoryFilter,
                                 onLaunchGame = launchById
                             )
                         }
@@ -508,6 +510,7 @@ fun HomeScreen(
                         hoveredGameId = hoveredGameId,
                         dwellProgress = dwellProgress,
                         targets = hitTargets,
+                        onSelectCategoryFilter = onSelectCategoryFilter,
                         onLaunchGame = launchById
                     )
 
@@ -583,6 +586,7 @@ private fun DashboardGamesCollection(
     hoveredGameId: GameId?,
     dwellProgress: Float,
     targets: MutableMap<String, MotionHitTarget>,
+    onSelectCategoryFilter: (String?) -> Unit,
     onLaunchGame: (GameId) -> Unit
 ) {
     if (groupByCategory) {
@@ -596,9 +600,14 @@ private fun DashboardGamesCollection(
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             groups.forEachIndexed { groupIndex, group ->
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val isFilteredToThis = selectedCategory == group.category
                     DashboardCategoryHeader(
                         category = group.category,
-                        gameCount = group.items.size
+                        gameCount = group.items.size,
+                        isSelected = isFilteredToThis,
+                        onClick = {
+                            onSelectCategoryFilter(if (isFilteredToThis) null else group.category)
+                        }
                     )
                     DashboardFlatGamesBlock(
                         items = group.items,
@@ -633,7 +642,9 @@ private fun DashboardGamesCollection(
 @Composable
 private fun DashboardCategoryHeader(
     category: String,
-    gameCount: Int
+    gameCount: Int,
+    isSelected: Boolean,
+    onClick: () -> Unit
 ) {
     val slug = category.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
     val accent = when (category) {
@@ -648,7 +659,10 @@ private fun DashboardCategoryHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 2.dp)
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp)
             .testTag("dashboard_category_header_$slug")
     ) {
         Row(
@@ -671,13 +685,19 @@ private fun DashboardCategoryHeader(
         }
         Surface(
             shape = RoundedCornerShape(10.dp),
-            color = accent.copy(alpha = 0.16f),
-            border = BorderStroke(1.dp, accent.copy(alpha = 0.45f))
+            color = if (isSelected) accent else accent.copy(alpha = 0.16f),
+            border = BorderStroke(1.dp, accent.copy(alpha = if (isSelected) 1f else 0.45f))
         ) {
             Text(
-                text = if (gameCount == 1) "1 game" else "$gameCount games",
+                text = if (isSelected) {
+                    "$gameCount games \u2022 Clear"
+                } else if (gameCount == 1) {
+                    "1 game"
+                } else {
+                    "$gameCount games"
+                },
                 style = MaterialTheme.typography.labelSmall,
-                color = accent,
+                color = if (isSelected) ArcadeNavy else accent,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
             )

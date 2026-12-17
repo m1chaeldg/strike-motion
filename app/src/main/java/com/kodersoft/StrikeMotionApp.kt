@@ -129,28 +129,10 @@ fun StrikeMotionApp(
 
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val shouldShowFirstRunTutorial by viewModel.shouldShowFirstRunTutorial.collectAsStateWithLifecycle()
-    val careerStats by viewModel.careerStats.collectAsStateWithLifecycle()
-    val progression by viewModel.progression.collectAsStateWithLifecycle()
-    val wallet by viewModel.wallet.collectAsStateWithLifecycle()
-    val bowlerLoadout by viewModel.bowlerLoadout.collectAsStateWithLifecycle()
     val savedProfiles by viewModel.savedBowlerProfiles.collectAsStateWithLifecycle()
-    val selectedScorecard by viewModel.selectedScorecard.collectAsStateWithLifecycle()
-    val lastGiftReveal by viewModel.lastGiftReveal.collectAsStateWithLifecycle()
-    val matchConfig by viewModel.matchConfig.collectAsStateWithLifecycle()
-    val topScores by viewModel.topScores.collectAsStateWithLifecycle()
-    val recentMatches by viewModel.recentMatches.collectAsStateWithLifecycle()
-    val allPlayerScores by viewModel.allPlayerScores.collectAsStateWithLifecycle()
-    val courtMatches by viewModel.courtMatches.collectAsStateWithLifecycle()
-    val soccerMatches by viewModel.soccerMatches.collectAsStateWithLifecycle()
-    val balloonMatches by viewModel.balloonMatches.collectAsStateWithLifecycle()
-    val juglrMatches by viewModel.juglrMatches.collectAsStateWithLifecycle()
-    val setupDrafts by viewModel.setupDrafts.collectAsStateWithLifecycle()
-    val calibrationTargetSlot by viewModel.calibrationTargetSlot.collectAsStateWithLifecycle()
-    val gameState by viewModel.gameState.collectAsStateWithLifecycle()
-    val obstacleAnimPhase by viewModel.obstacleAnimPhase.collectAsStateWithLifecycle()
 
-    val cloudAccount by (cloudViewModel?.accountState ?: remember(currentUserId) {
-        MutableStateFlow(
+    val cloudAccountFlow = remember(cloudViewModel, currentUserId) {
+        cloudViewModel?.accountState ?: MutableStateFlow(
             CloudAccountState(
                 userId = currentUserId,
                 displayName = "Local Player",
@@ -159,14 +141,13 @@ fun StrikeMotionApp(
                 lastError = "Offline local play"
             )
         )
-    }).collectAsStateWithLifecycle()
-    val globalLeaderboardState by (cloudViewModel?.globalLeaderboard ?: remember {
-        MutableStateFlow<CloudUiState<List<LeaderboardEntry>>>(
+    }
+    val globalLeaderboardFlow = remember(cloudViewModel) {
+        cloudViewModel?.globalLeaderboard ?: MutableStateFlow<CloudUiState<List<LeaderboardEntry>>>(
             CloudUiState.Error("Offline local play: global leaderboard unavailable")
         )
-    }).collectAsStateWithLifecycle()
+    }
     val dashboardPrefs by viewModel.dashboardPreferences.collectAsStateWithLifecycle()
-    val dashboardGames by viewModel.dashboardGames.collectAsStateWithLifecycle()
 
     val tvBroadcastRegistry = remember(viewModel, tvLobbyStateFlow) {
         TvBroadcastRegistry(
@@ -188,8 +169,10 @@ fun StrikeMotionApp(
             )
         }
     }
-    val externalTvState by (externalTvManager?.tvState ?: remember { MutableStateFlow(ExternalTvState()) })
-        .collectAsStateWithLifecycle()
+    val externalTvStateFlow = remember(externalTvManager) {
+        externalTvManager?.tvState ?: MutableStateFlow(ExternalTvState())
+    }
+    val externalTvState by externalTvStateFlow.collectAsStateWithLifecycle()
 
     var hasAutoShownTutorial by rememberSaveable { mutableStateOf(false) }
 
@@ -260,7 +243,7 @@ fun StrikeMotionApp(
     val isHomeDashboardCameraActive = currentRoute == ROUTE_HOME &&
         (dashboardPrefs.motionNavEnabled ||
             dashboardPrefs.backgroundTheme == com.kodersoft.games.registry.DashboardBackgroundTheme.LIVE_CAMERA)
-    val hasCameraPermission = remember(currentRoute) {
+    val hasCameraPermission = remember(currentRoute, dashboardPrefs.motionNavEnabled, dashboardPrefs.backgroundTheme) {
         ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
     }
 
@@ -295,41 +278,17 @@ fun StrikeMotionApp(
                 credentialManager = credentialManager,
                 scope = scope,
                 context = context,
-                ui = CoreNavUiState(
-                    settings = settings,
-                    careerStats = careerStats,
-                    progression = progression,
-                    wallet = wallet,
-                    bowlerLoadout = bowlerLoadout,
-                    savedProfiles = savedProfiles,
-                    selectedScorecard = selectedScorecard,
-                    lastGiftReveal = lastGiftReveal,
-                    matchConfig = matchConfig,
-                    topScores = topScores,
-                    recentMatches = recentMatches,
-                    allPlayerScores = allPlayerScores,
-                    courtMatches = courtMatches,
-                    soccerMatches = soccerMatches,
-                    balloonMatches = balloonMatches,
-                    juglrMatches = juglrMatches,
-                    setupDrafts = setupDrafts,
-                    calibrationTargetSlot = calibrationTargetSlot,
-                    gameState = gameState,
-                    obstacleAnimPhase = obstacleAnimPhase,
-                    cloudAccount = cloudAccount,
-                    globalLeaderboardState = globalLeaderboardState,
-                    dashboardPrefs = dashboardPrefs,
-                    dashboardGames = dashboardGames,
-                    externalTvState = externalTvState,
-                    currentUserId = currentUserId
-                ),
+                cloudAccountFlow = cloudAccountFlow,
+                globalLeaderboardFlow = globalLeaderboardFlow,
+                externalTvStateFlow = externalTvStateFlow,
+                currentUserId = currentUserId,
                 onExitOfflineToSignIn = onExitOfflineToSignIn
             )
             arcadeGameRoutes(
                 navController = navController,
-                settings = settings,
-                bowlerLoadout = bowlerLoadout,
-                savedProfiles = savedProfiles,
+                settingsFlow = viewModel.settings,
+                bowlerLoadoutFlow = viewModel.bowlerLoadout,
+                savedProfilesFlow = viewModel.savedBowlerProfiles,
                 displayName = displayName,
                 tvBroadcastRegistry = tvBroadcastRegistry,
                 lobbyLaunchEvents = lobbyLaunchEvents

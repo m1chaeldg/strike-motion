@@ -1,4 +1,4 @@
-﻿package com.kodersoft.games.bladeorchard
+package com.kodersoft.games.bladeorchard
 
 import android.Manifest
 import android.app.Activity
@@ -69,7 +69,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import com.kodersoft.core.model.CameraLensOption
+import com.kodersoft.core.model.AppSettings
 import com.kodersoft.core.model.Handedness
 import com.kodersoft.core.model.PoseSnapshot
 import com.kodersoft.core.model.TrackingPhase
@@ -86,6 +86,7 @@ import kotlin.math.ceil
 @Composable
 fun BladeOrchardArenaScreen(
     state: BladeOrchardUiState,
+    settings: AppSettings = AppSettings(),
     liveArFrame: ImageBitmap?,
     onPoseDetected: (PoseSnapshot?) -> Unit,
     onDualPoseDetected: (PoseSnapshot?, PoseSnapshot?) -> Unit,
@@ -166,8 +167,8 @@ fun BladeOrchardArenaScreen(
                 TrackingPhase.READY_POSE
             }
             PoseCameraView(
-                cameraLens = if (state.isFrontCamera) CameraLensOption.FRONT else CameraLensOption.BACK,
-                mirrorTracking = state.isFrontCamera,
+                cameraLens = settings.cameraLens,
+                mirrorTracking = settings.mirrorTracking,
                 activeHandedness = Handedness.RIGHT,
                 trackingPhase = trackingPhase,
                 poseSnapshot = state.p1Pose,
@@ -588,7 +589,7 @@ private fun HudIconButton(
         shape = CircleShape,
         color = Color.Black.copy(alpha = 0.45f)
     ) {
-        IconButton(onClick = onClick, modifier = Modifier.size(38.dp)) {
+        IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
             Icon(imageVector = icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(20.dp))
         }
     }

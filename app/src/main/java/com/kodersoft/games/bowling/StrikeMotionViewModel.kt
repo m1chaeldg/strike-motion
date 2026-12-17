@@ -403,12 +403,7 @@ class StrikeMotionViewModel @JvmOverloads constructor(
     }
 
     fun flipCameraLens() {
-        val next = if (settings.value.cameraLens == CameraLensOption.BACK) {
-            CameraLensOption.FRONT
-        } else {
-            CameraLensOption.BACK
-        }
-        setCameraLens(next)
+        viewModelScope.launch { settingsRepository.flipCameraLens() }
     }
 
     fun setMirrorTracking(enabled: Boolean) {

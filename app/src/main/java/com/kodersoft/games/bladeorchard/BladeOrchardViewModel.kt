@@ -11,13 +11,16 @@ import com.kodersoft.core.data.BowlerProfileEntity
 import com.kodersoft.core.data.BowlingDatabase
 import com.kodersoft.core.data.ScoreRepository
 import com.kodersoft.core.data.SettingsRepository
+import com.kodersoft.core.model.AppSettings
+import com.kodersoft.core.model.CameraLensOption
 import com.kodersoft.core.model.PoseSnapshot
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -30,6 +33,12 @@ class BladeOrchardViewModel(application: Application) : AndroidViewModel(applica
     private val bowlingRepository = ScoreRepository(BowlingDatabase.getInstance(application).bowlingDao())
     private val soundEngine = ArcadeSoundEngine()
     private val gestureProcessor = BladeOrchardGestureProcessor()
+
+    val settings: StateFlow<AppSettings> = settingsRepository.settingsFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = AppSettings()
+    )
 
     private val _setupConfig = MutableStateFlow(BladeOrchardSetupConfig())
     val setupConfig: StateFlow<BladeOrchardSetupConfig> = _setupConfig.asStateFlow()
@@ -70,8 +79,16 @@ class BladeOrchardViewModel(application: Application) : AndroidViewModel(applica
 
     init {
         viewModelScope.launch {
-            val enabled = settingsRepository.settingsFlow.first().soundEnabled
-            _uiState.update { it.copy(soundEnabled = enabled) }
+            settings.collect { appSettings ->
+                _uiState.update {
+                    it.copy(
+                        soundEnabled = appSettings.soundEnabled,
+                        cameraLens = appSettings.cameraLens,
+                        mirrorTracking = appSettings.mirrorTracking,
+                        isFrontCamera = appSettings.cameraLens == CameraLensOption.FRONT
+                    )
+                }
+            }
         }
     }
 
@@ -151,6 +168,8 @@ class BladeOrchardViewModel(application: Application) : AndroidViewModel(applica
                     timeRemainingSec = duration,
                     bestScoreForMode = bestScore,
                     isFrontCamera = it.isFrontCamera,
+                    cameraLens = it.cameraLens,
+                    mirrorTracking = it.mirrorTracking,
                     touchFallbackEnabled = it.touchFallbackEnabled,
                     soundEnabled = it.soundEnabled
                 )
@@ -189,7 +208,9 @@ class BladeOrchardViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun flipCameraLens() {
-        _uiState.update { it.copy(isFrontCamera = !it.isFrontCamera) }
+        viewModelScope.launch {
+            settingsRepository.flipCameraLens()
+        }
     }
 
     fun toggleTouchFallback() {

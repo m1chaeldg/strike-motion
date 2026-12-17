@@ -259,10 +259,8 @@ class PaddleSmashViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun flipCameraLens() {
-        val current = settings.value.cameraLens
-        val next = if (current == CameraLensOption.FRONT) CameraLensOption.BACK else CameraLensOption.FRONT
         viewModelScope.launch {
-            settingsRepository.setCameraLens(next)
+            settingsRepository.flipCameraLens()
         }
     }
 

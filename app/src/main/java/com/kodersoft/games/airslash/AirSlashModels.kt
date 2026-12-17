@@ -249,7 +249,7 @@ data class AirSlashUiState(
     val p2: AirSlashPlayerState? = null,
     val p1Pose: PoseSnapshot? = null,
     val p2Pose: PoseSnapshot? = null,
-    val cameraLens: CameraLensOption = CameraLensOption.FRONT,
+    val cameraLens: CameraLensOption = CameraLensOption.BACK,
     val mirrorTracking: Boolean = true,
     val soundEnabled: Boolean = true,
     val arenaAspectRatio: Float = 16f / 9f,

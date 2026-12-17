@@ -179,12 +179,7 @@ class AirSlashViewModel(application: Application) : AndroidViewModel(application
 
     fun flipCameraLens() {
         viewModelScope.launch {
-            val next = if (settings.value.cameraLens == CameraLensOption.FRONT) {
-                CameraLensOption.BACK
-            } else {
-                CameraLensOption.FRONT
-            }
-            settingsRepository.setCameraLens(next)
+            settingsRepository.flipCameraLens()
         }
     }
 

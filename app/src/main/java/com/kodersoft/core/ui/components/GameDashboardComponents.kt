@@ -38,7 +38,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -74,22 +76,35 @@ data class MotionHitTarget(
     val id: String,
     val gameId: GameId? = null,
     val boundsInRoot: Rect,
-    val onTrigger: () -> Unit
+    val onTrigger: () -> Unit,
+    val token: Any = Unit
 )
 
+@Composable
 fun Modifier.registerMotionTarget(
     id: String,
     gameId: GameId? = null,
     targets: MutableMap<String, MotionHitTarget>,
     onTrigger: () -> Unit
-): Modifier = this.onGloballyPositioned { coords ->
-    if (coords.isAttached) {
-        targets[id] = MotionHitTarget(
-            id = id,
-            gameId = gameId,
-            boundsInRoot = coords.boundsInRoot(),
-            onTrigger = onTrigger
-        )
+): Modifier {
+    val token = remember { Any() }
+    DisposableEffect(id, targets) {
+        onDispose {
+            if (targets[id]?.token === token) {
+                targets.remove(id)
+            }
+        }
+    }
+    return this.onGloballyPositioned { coords ->
+        if (coords.isAttached) {
+            targets[id] = MotionHitTarget(
+                id = id,
+                gameId = gameId,
+                boundsInRoot = coords.boundsInRoot(),
+                onTrigger = onTrigger,
+                token = token
+            )
+        }
     }
 }
 

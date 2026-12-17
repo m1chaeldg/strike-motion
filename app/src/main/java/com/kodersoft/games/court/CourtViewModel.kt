@@ -190,10 +190,7 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
 
     fun flipCameraLens() {
         viewModelScope.launch {
-            val next = if (settings.value.cameraLens == CameraLensOption.BACK) {
-                CameraLensOption.FRONT
-            } else CameraLensOption.BACK
-            settingsRepository.setCameraLens(next)
+            settingsRepository.flipCameraLens()
         }
     }
 
