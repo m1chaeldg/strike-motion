@@ -110,6 +110,7 @@ import com.kodersoft.games.sluggerderby.SluggerDerbyViewModel
 import com.kodersoft.games.skyglider.SkyGliderViewModel
 import com.kodersoft.games.posemimic.PoseMimicViewModel
 import com.kodersoft.games.flamehop.FlameHopViewModel
+import com.kodersoft.games.fourinarow.FourInARowViewModel
 import com.kodersoft.games.mazechomper.MazeChomperArenaScreen
 import com.kodersoft.games.mazechomper.MazeChomperSetupScreen
 import com.kodersoft.games.mazechomper.MazeChomperViewModel
@@ -250,6 +251,7 @@ private fun StrikeMotionSession(
         val skyGliderViewModel: SkyGliderViewModel = viewModel(key = "skyglider_$uid")
         val poseMimicViewModel: PoseMimicViewModel = viewModel(key = "posemimic_$uid")
         val flameHopViewModel: FlameHopViewModel = viewModel(key = "flamehop_$uid")
+        val fourInARowViewModel: FourInARowViewModel = viewModel(key = "fourinarow_$uid")
 
         val savedProfilesForBalloon by gameViewModel.savedBowlerProfiles.collectAsStateWithLifecycle()
         LaunchedEffect(uid, displayName, savedProfilesForBalloon) {
@@ -288,6 +290,7 @@ private fun StrikeMotionSession(
             skyGliderViewModel = skyGliderViewModel,
             poseMimicViewModel = poseMimicViewModel,
             flameHopViewModel = flameHopViewModel,
+            fourInARowViewModel = fourInARowViewModel,
             cloudViewModel = cloudViewModel,
             currentUserId = uid,
             onExitOfflineToSignIn = onExitOfflineToSignIn
@@ -319,6 +322,7 @@ fun StrikeMotionRoot(
     skyGliderViewModel: SkyGliderViewModel,
     poseMimicViewModel: PoseMimicViewModel,
     flameHopViewModel: FlameHopViewModel,
+    fourInARowViewModel: FourInARowViewModel,
     cloudViewModel: CloudSyncViewModel?,
     currentUserId: String,
     onExitOfflineToSignIn: (() -> Unit)? = null
@@ -354,6 +358,7 @@ fun StrikeMotionRoot(
             skyGliderViewModel = skyGliderViewModel,
             poseMimicViewModel = poseMimicViewModel,
             flameHopViewModel = flameHopViewModel,
+            fourInARowViewModel = fourInARowViewModel,
             cloudViewModel = cloudViewModel,
             currentUserId = currentUserId,
             onExitOfflineToSignIn = onExitOfflineToSignIn

@@ -55,6 +55,8 @@ import com.kodersoft.games.posemimic.PoseMimicArenaCanvas
 import com.kodersoft.games.posemimic.PoseMimicUiState
 import com.kodersoft.games.flamehop.FlameHopArenaCanvas
 import com.kodersoft.games.flamehop.FlameHopUiState
+import com.kodersoft.games.fourinarow.FourInARowArenaCanvas
+import com.kodersoft.games.fourinarow.FourInARowUiState
 
 @Composable
 private fun TvMiniGameBroadcastScaffold(
@@ -393,6 +395,26 @@ internal fun TvBroadcastFlameHopContent(
         displayName = displayName
     ) {
         FlameHopArenaCanvas(
+            state = state,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
+@Composable
+internal fun TvBroadcastFourInARowContent(
+    state: FourInARowUiState,
+    displayName: String
+) {
+    TvMiniGameBroadcastScaffold(
+        backgroundColor = Color(0xFF0B132B),
+        statusText = "FOUR-IN-A-ROW TOSS • P1 ${state.p1Wins} - ${state.p2Wins} • COL ${state.selectedCol + 1}",
+        statusColor = ArcadeGold,
+        tvIconColor = ArcadeCoral,
+        pillAlpha = 0.78f,
+        displayName = displayName
+    ) {
+        FourInARowArenaCanvas(
             state = state,
             modifier = Modifier.fillMaxSize()
         )

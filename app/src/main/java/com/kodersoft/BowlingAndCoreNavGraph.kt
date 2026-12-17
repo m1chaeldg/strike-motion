@@ -291,6 +291,7 @@ internal fun NavGraphBuilder.bowlingAndCoreRoutes(
                 onPlaySkyGlider = { navController.navigate(ROUTE_SKY_GLIDER_SETUP) },
                 onPlayPoseMimic = { navController.navigate(ROUTE_POSE_MIMIC_SETUP) },
                 onPlayFlameHop = { navController.navigate(ROUTE_FLAME_HOP_SETUP) },
+                onPlayFourInARow = { navController.navigate(ROUTE_FOUR_IN_A_ROW_SETUP) },
                 onOpenProShop = { navController.navigate(ROUTE_PRO_SHOP) },
                 onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
                 onOpenHallOfFame = { navController.navigate(ROUTE_HALL_OF_FAME) },

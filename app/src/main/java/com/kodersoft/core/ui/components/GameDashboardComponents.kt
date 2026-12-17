@@ -115,6 +115,7 @@ fun GameId.legacyHomeTestTag(): String = when (this) {
     GameId.SKY_GLIDER -> "home_play_sky_glider_button"
     GameId.POSE_MIMIC -> "home_play_pose_mimic_button"
     GameId.FLAME_HOP -> "home_play_flame_hop_button"
+    GameId.FOUR_IN_A_ROW -> "home_play_four_in_a_row_button"
 }
 
 @Composable

@@ -41,7 +41,8 @@ enum class GameId(val storageKey: String) {
     SLUGGER_DERBY("sluggerderby"),
     SKY_GLIDER("skyglider"),
     POSE_MIMIC("posemimic"),
-    FLAME_HOP("flamehop")
+    FLAME_HOP("flamehop"),
+    FOUR_IN_A_ROW("fourinarow")
 }
 
 enum class DashboardLayoutMode(val label: String) {
@@ -397,6 +398,19 @@ object GameCatalog {
             contentColor = ArcadeNavy,
             icon = Icons.Filled.Celebration,
             featuredOrder = 20
+        ),
+        GameCatalogEntry(
+            id = GameId.FOUR_IN_A_ROW,
+            title = "Four-in-a-Row Toss",
+            subtitle = "Step left/right to aim & flick wrist to bounce discs into the grid",
+            category = "Party & Mini-Games",
+            playerCapacityLabel = "1–2P",
+            controlHint = "Side-Step & Flick",
+            primaryColor = ArcadeCoral,
+            rimColor = ArcadeCoralDark,
+            contentColor = Color.White,
+            icon = Icons.Filled.ViewModule,
+            featuredOrder = 21
         )
     )
 
