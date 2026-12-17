@@ -37,7 +37,8 @@ enum class GameId(val storageKey: String) {
     SKETCH_INVADERS("sketchinvaders"),
     MAZE_CHOMPER("mazechomper"),
     CLANK_BRAWLERS("clankbrawlers"),
-    HOOP_STREAK("hoopstreak")
+    HOOP_STREAK("hoopstreak"),
+    SLUGGER_DERBY("sluggerderby")
 }
 
 enum class DashboardLayoutMode(val label: String) {
@@ -341,6 +342,19 @@ object GameCatalog {
             contentColor = Color.White,
             icon = Icons.Filled.SportsScore,
             featuredOrder = 16
+        ),
+        GameCatalogEntry(
+            id = GameId.SLUGGER_DERBY,
+            title = "Slugger Derby",
+            subtitle = "Two-handed baseball batting derby — crush 400+ ft home runs",
+            category = "Sports & Active Competition",
+            playerCapacityLabel = "1–2P",
+            controlHint = "Two-Hand Bat Swing",
+            primaryColor = ArcadeMint,
+            rimColor = Color(0xFF0A8F5E),
+            contentColor = ArcadeNavy,
+            icon = Icons.Filled.SportsScore,
+            featuredOrder = 17
         )
     )
 

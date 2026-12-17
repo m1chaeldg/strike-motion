@@ -23,6 +23,7 @@ import com.kodersoft.games.barnyardblitz.BarnyardUiState
 import com.kodersoft.games.quiverquest.QuiverUiState
 import com.kodersoft.games.clankbrawlers.ClankUiState
 import com.kodersoft.games.hoopstreak.HoopUiState
+import com.kodersoft.games.sluggerderby.SluggerUiState
 import com.kodersoft.games.mazechomper.MazeUiState
 import com.kodersoft.games.sketchinvaders.SketchUiState
 import com.kodersoft.games.reflexlab.ReflexUiState
@@ -92,6 +93,8 @@ class ExternalTvDisplayManager(
     private val isInClankBrawlersArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
     private val hoopStreakStateFlow: StateFlow<HoopUiState> = MutableStateFlow(HoopUiState()),
     private val isInHoopStreakArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
+    private val sluggerDerbyStateFlow: StateFlow<SluggerUiState> = MutableStateFlow(SluggerUiState()),
+    private val isInSluggerDerbyArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
     private val dashboardTvStateFlow: StateFlow<DashboardTvState> = MutableStateFlow(DashboardTvState()),
     private val tvLobbyStateFlow: StateFlow<TvLobbyUiState> = MutableStateFlow(TvLobbyUiState())
 ) {
@@ -226,6 +229,8 @@ class ExternalTvDisplayManager(
                 isInClankBrawlersArenaFlow = isInClankBrawlersArenaFlow,
                 hoopStreakStateFlow = hoopStreakStateFlow,
                 isInHoopStreakArenaFlow = isInHoopStreakArenaFlow,
+                sluggerDerbyStateFlow = sluggerDerbyStateFlow,
+                isInSluggerDerbyArenaFlow = isInSluggerDerbyArenaFlow,
                 dashboardTvStateFlow = dashboardTvStateFlow,
                 tvLobbyStateFlow = tvLobbyStateFlow
             )

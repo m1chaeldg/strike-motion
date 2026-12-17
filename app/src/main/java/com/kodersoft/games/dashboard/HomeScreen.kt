@@ -133,6 +133,7 @@ fun HomeScreen(
     onPlayMazeChomper: () -> Unit = {},
     onPlayClankBrawlers: () -> Unit = {},
     onPlayHoopStreak: () -> Unit = {},
+    onPlaySluggerDerby: () -> Unit = {},
     onOpenProShop: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenHallOfFame: () -> Unit,
@@ -196,6 +197,7 @@ fun HomeScreen(
             GameId.MAZE_CHOMPER -> onPlayMazeChomper()
             GameId.CLANK_BRAWLERS -> onPlayClankBrawlers()
             GameId.HOOP_STREAK -> onPlayHoopStreak()
+            GameId.SLUGGER_DERBY -> onPlaySluggerDerby()
         }
     }
 

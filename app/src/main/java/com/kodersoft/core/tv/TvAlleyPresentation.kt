@@ -116,6 +116,8 @@ import com.kodersoft.games.clankbrawlers.ClankBrawlersArenaCanvas
 import com.kodersoft.games.clankbrawlers.ClankUiState
 import com.kodersoft.games.hoopstreak.HoopStreakArenaCanvas
 import com.kodersoft.games.hoopstreak.HoopUiState
+import com.kodersoft.games.sluggerderby.SluggerDerbyArenaCanvas
+import com.kodersoft.games.sluggerderby.SluggerUiState
 import com.kodersoft.games.mazechomper.MazeChomperArenaCanvas
 import com.kodersoft.games.mazechomper.MazeUiState
 import com.kodersoft.games.sketchinvaders.SketchInvadersArenaCanvas
@@ -163,7 +165,8 @@ enum class TvLobbyGame(val title: String, val subtitle: String, val accent: Colo
     SKETCH_INVADERS("Sketch Invaders", "Notebook Doodle Arcade Shooter", ArcadeCoral),
     MAZE_CHOMPER("Maze Chomper", "Neon Maze Arm-Joystick Chase", ArcadeGold),
     CLANK_BRAWLERS("Clank Brawlers", "1v1 Robot Physics Brawler", ArcadeAqua),
-    HOOP_STREAK("Hoop Streak", "Arc Basketball Shootout", ArcadeCoral)
+    HOOP_STREAK("Hoop Streak", "Arc Basketball Shootout", ArcadeCoral),
+    SLUGGER_DERBY("Slugger Derby", "Baseball Home Run Derby", ArcadeMint)
 }
 
 data class TvLobbyUiState(
@@ -241,6 +244,8 @@ class TvAlleyPresentation(
     private val isInClankBrawlersArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
     private val hoopStreakStateFlow: StateFlow<HoopUiState> = MutableStateFlow(HoopUiState()),
     private val isInHoopStreakArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
+    private val sluggerDerbyStateFlow: StateFlow<SluggerUiState> = MutableStateFlow(SluggerUiState()),
+    private val isInSluggerDerbyArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
     private val dashboardTvStateFlow: StateFlow<DashboardTvState> = MutableStateFlow(DashboardTvState()),
     private val tvLobbyStateFlow: StateFlow<TvLobbyUiState> = MutableStateFlow(TvLobbyUiState())
 ) : Presentation(outerContext, display), LifecycleOwner, SavedStateRegistryOwner {
@@ -288,6 +293,7 @@ class TvAlleyPresentation(
                 val isInMazeChomperArena by isInMazeChomperArenaFlow.collectAsStateWithLifecycle()
                 val isInClankBrawlersArena by isInClankBrawlersArenaFlow.collectAsStateWithLifecycle()
                 val isInHoopStreakArena by isInHoopStreakArenaFlow.collectAsStateWithLifecycle()
+                val isInSluggerDerbyArena by isInSluggerDerbyArenaFlow.collectAsStateWithLifecycle()
                 val gameState by gameStateFlow.collectAsStateWithLifecycle()
                 val courtState by courtStateFlow.collectAsStateWithLifecycle()
                 val soccerState by soccerStateFlow.collectAsStateWithLifecycle()
@@ -315,6 +321,7 @@ class TvAlleyPresentation(
                 val mazeChomperState by mazeChomperStateFlow.collectAsStateWithLifecycle()
                 val clankBrawlersState by clankBrawlersStateFlow.collectAsStateWithLifecycle()
                 val hoopStreakState by hoopStreakStateFlow.collectAsStateWithLifecycle()
+                val sluggerDerbyState by sluggerDerbyStateFlow.collectAsStateWithLifecycle()
                 val tvLobbyState by tvLobbyStateFlow.collectAsStateWithLifecycle()
                 val kickerLoadout by kickerLoadoutFlow.collectAsStateWithLifecycle()
                 val obstaclePhase by obstacleAnimPhaseFlow.collectAsStateWithLifecycle()
@@ -330,6 +337,12 @@ class TvAlleyPresentation(
 
                 StrikeMotionTheme(darkTheme = useDarkTheme) {
                     when {
+                        isInSluggerDerbyArena -> {
+                            TvBroadcastSluggerDerbyContent(
+                                state = sluggerDerbyState,
+                                displayName = display.name ?: "External TV"
+                            )
+                        }
                         isInHoopStreakArena -> {
                             TvBroadcastHoopStreakContent(
                                 state = hoopStreakState,
@@ -2615,6 +2628,41 @@ private fun TvBroadcastHoopStreakContent(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     Icon(Icons.Filled.Tv, contentDescription = null, tint = ArcadeCoral, modifier = Modifier.size(18.dp))
+                    Text(text = displayName, style = MaterialTheme.typography.labelMedium, color = Color.White)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvBroadcastSluggerDerbyContent(
+    state: SluggerUiState,
+    displayName: String
+) {
+    Box(modifier = Modifier.fillMaxSize().background(Color(0xFF0D2818))) {
+        SluggerDerbyArenaCanvas(state = state, modifier = Modifier.fillMaxSize())
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(shape = RoundedCornerShape(14.dp), color = Color.Black.copy(alpha = 0.78f)) {
+                Text(
+                    text = "SLUGGER DERBY • SCORE ${state.score} • HR ${state.homeRuns} • OUTS ${state.outs}/${state.maxOuts}",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = ArcadeGold,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            }
+            Surface(shape = RoundedCornerShape(14.dp), color = Color.Black.copy(alpha = 0.72f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Icon(Icons.Filled.Tv, contentDescription = null, tint = ArcadeMint, modifier = Modifier.size(18.dp))
                     Text(text = displayName, style = MaterialTheme.typography.labelMedium, color = Color.White)
                 }
             }

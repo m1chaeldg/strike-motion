@@ -104,6 +104,9 @@ import com.kodersoft.games.clankbrawlers.ClankBrawlersViewModel
 import com.kodersoft.games.hoopstreak.HoopStreakArenaScreen
 import com.kodersoft.games.hoopstreak.HoopStreakSetupScreen
 import com.kodersoft.games.hoopstreak.HoopStreakViewModel
+import com.kodersoft.games.sluggerderby.SluggerDerbyArenaScreen
+import com.kodersoft.games.sluggerderby.SluggerDerbySetupScreen
+import com.kodersoft.games.sluggerderby.SluggerDerbyViewModel
 import com.kodersoft.games.mazechomper.MazeChomperArenaScreen
 import com.kodersoft.games.mazechomper.MazeChomperSetupScreen
 import com.kodersoft.games.mazechomper.MazeChomperViewModel
@@ -169,6 +172,8 @@ private const val ROUTE_CLANK_BRAWLERS_SETUP = "clank_brawlers_setup"
 private const val ROUTE_CLANK_BRAWLERS_ARENA = "clank_brawlers_arena"
 private const val ROUTE_HOOP_STREAK_SETUP = "hoop_streak_setup"
 private const val ROUTE_HOOP_STREAK_ARENA = "hoop_streak_arena"
+private const val ROUTE_SLUGGER_DERBY_SETUP = "slugger_derby_setup"
+private const val ROUTE_SLUGGER_DERBY_ARENA = "slugger_derby_arena"
 private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_CALIBRATION = "calibration"
 private const val ROUTE_HALL_OF_FAME = "hall_of_fame"
@@ -301,6 +306,7 @@ private fun StrikeMotionSession(
         val mazeChomperViewModel: MazeChomperViewModel = viewModel(key = "mazechomper_$uid")
         val clankBrawlersViewModel: ClankBrawlersViewModel = viewModel(key = "clankbrawlers_$uid")
         val hoopStreakViewModel: HoopStreakViewModel = viewModel(key = "hoopstreak_$uid")
+        val sluggerDerbyViewModel: SluggerDerbyViewModel = viewModel(key = "sluggerderby_$uid")
 
         val savedProfilesForBalloon by gameViewModel.savedBowlerProfiles.collectAsStateWithLifecycle()
         LaunchedEffect(uid, displayName, savedProfilesForBalloon) {
@@ -335,6 +341,7 @@ private fun StrikeMotionSession(
             mazeChomperViewModel = mazeChomperViewModel,
             clankBrawlersViewModel = clankBrawlersViewModel,
             hoopStreakViewModel = hoopStreakViewModel,
+            sluggerDerbyViewModel = sluggerDerbyViewModel,
             cloudViewModel = cloudViewModel,
             currentUserId = uid,
             onExitOfflineToSignIn = onExitOfflineToSignIn
@@ -362,6 +369,7 @@ fun StrikeMotionRoot(
     mazeChomperViewModel: MazeChomperViewModel,
     clankBrawlersViewModel: ClankBrawlersViewModel,
     hoopStreakViewModel: HoopStreakViewModel,
+    sluggerDerbyViewModel: SluggerDerbyViewModel,
     cloudViewModel: CloudSyncViewModel?,
     currentUserId: String,
     onExitOfflineToSignIn: (() -> Unit)? = null
@@ -393,6 +401,7 @@ fun StrikeMotionRoot(
             mazeChomperViewModel = mazeChomperViewModel,
             clankBrawlersViewModel = clankBrawlersViewModel,
             hoopStreakViewModel = hoopStreakViewModel,
+            sluggerDerbyViewModel = sluggerDerbyViewModel,
             cloudViewModel = cloudViewModel,
             currentUserId = currentUserId,
             onExitOfflineToSignIn = onExitOfflineToSignIn
@@ -420,6 +429,7 @@ fun StrikeMotionApp(
     mazeChomperViewModel: MazeChomperViewModel,
     clankBrawlersViewModel: ClankBrawlersViewModel,
     hoopStreakViewModel: HoopStreakViewModel,
+    sluggerDerbyViewModel: SluggerDerbyViewModel,
     cloudViewModel: CloudSyncViewModel?,
     currentUserId: String,
     onExitOfflineToSignIn: (() -> Unit)? = null
@@ -450,6 +460,7 @@ fun StrikeMotionApp(
     val isInMazeChomperArena = currentRoute == ROUTE_MAZE_CHOMPER_ARENA
     val isInClankBrawlersArena = currentRoute == ROUTE_CLANK_BRAWLERS_ARENA
     val isInHoopStreakArena = currentRoute == ROUTE_HOOP_STREAK_ARENA
+    val isInSluggerDerbyArena = currentRoute == ROUTE_SLUGGER_DERBY_ARENA
     val isInArenaFlow = remember { MutableStateFlow(false) }
     val isInCourtArenaFlow = remember { MutableStateFlow(false) }
     val isInSoccerArenaFlow = remember { MutableStateFlow(false) }
@@ -467,6 +478,7 @@ fun StrikeMotionApp(
     val isInMazeChomperArenaFlow = remember { MutableStateFlow(false) }
     val isInClankBrawlersArenaFlow = remember { MutableStateFlow(false) }
     val isInHoopStreakArenaFlow = remember { MutableStateFlow(false) }
+    val isInSluggerDerbyArenaFlow = remember { MutableStateFlow(false) }
     val tvLobbyStateFlow = remember { MutableStateFlow(TvLobbyUiState()) }
     val tvLobbyState by tvLobbyStateFlow.collectAsStateWithLifecycle()
     val lobbyGestureTracker = remember { LobbyGestureTracker() }
@@ -523,6 +535,7 @@ fun StrikeMotionApp(
     val mazeChomperState by mazeChomperViewModel.uiState.collectAsStateWithLifecycle()
     val clankBrawlersState by clankBrawlersViewModel.uiState.collectAsStateWithLifecycle()
     val hoopStreakState by hoopStreakViewModel.uiState.collectAsStateWithLifecycle()
+    val sluggerDerbyState by sluggerDerbyViewModel.uiState.collectAsStateWithLifecycle()
 
     val cloudAccount by (cloudViewModel?.accountState ?: remember(currentUserId) {
         MutableStateFlow(
@@ -543,7 +556,7 @@ fun StrikeMotionApp(
     val dashboardPrefs by viewModel.dashboardPreferences.collectAsStateWithLifecycle()
     val dashboardGames by viewModel.dashboardGames.collectAsStateWithLifecycle()
 
-    val externalTvManager = remember(activity, viewModel, courtViewModel, soccerViewModel, balloonViewModel, juglrViewModel, airSlashViewModel, paddleSmashViewModel, bladeOrchardViewModel, bonkBurrowViewModel, netGuardianViewModel, barnyardBlitzViewModel, reflexLabViewModel, quiverQuestViewModel, sketchInvadersViewModel, mazeChomperViewModel, clankBrawlersViewModel, hoopStreakViewModel) {
+    val externalTvManager = remember(activity, viewModel, courtViewModel, soccerViewModel, balloonViewModel, juglrViewModel, airSlashViewModel, paddleSmashViewModel, bladeOrchardViewModel, bonkBurrowViewModel, netGuardianViewModel, barnyardBlitzViewModel, reflexLabViewModel, quiverQuestViewModel, sketchInvadersViewModel, mazeChomperViewModel, clankBrawlersViewModel, hoopStreakViewModel, sluggerDerbyViewModel) {
         activity?.let { act ->
             ExternalTvDisplayManager(
                 activity = act,
@@ -596,6 +609,8 @@ fun StrikeMotionApp(
                 isInClankBrawlersArenaFlow = isInClankBrawlersArenaFlow,
                 hoopStreakStateFlow = hoopStreakViewModel.uiState,
                 isInHoopStreakArenaFlow = isInHoopStreakArenaFlow,
+                sluggerDerbyStateFlow = sluggerDerbyViewModel.uiState,
+                isInSluggerDerbyArenaFlow = isInSluggerDerbyArenaFlow,
                 dashboardTvStateFlow = viewModel.dashboardTvState,
                 tvLobbyStateFlow = tvLobbyStateFlow
             )
@@ -606,7 +621,7 @@ fun StrikeMotionApp(
 
     var hasAutoShownTutorial by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(isInArena, isInCourtArena, isInSoccerArena, isInBalloonArena, isInJuglrArena, isInAirSlashArena, isInPaddleSmashArena, isInBladeOrchardArena, isInBonkBurrowArena, isInNetGuardianArena, isInBarnyardBlitzArena, isInReflexLabArena, isInQuiverQuestArena, isInSketchInvadersArena, isInMazeChomperArena, isInClankBrawlersArena, isInHoopStreakArena) {
+    LaunchedEffect(isInArena, isInCourtArena, isInSoccerArena, isInBalloonArena, isInJuglrArena, isInAirSlashArena, isInPaddleSmashArena, isInBladeOrchardArena, isInBonkBurrowArena, isInNetGuardianArena, isInBarnyardBlitzArena, isInReflexLabArena, isInQuiverQuestArena, isInSketchInvadersArena, isInMazeChomperArena, isInClankBrawlersArena, isInHoopStreakArena, isInSluggerDerbyArena) {
         isInArenaFlow.value = isInArena
         isInCourtArenaFlow.value = isInCourtArena
         isInSoccerArenaFlow.value = isInSoccerArena
@@ -624,6 +639,7 @@ fun StrikeMotionApp(
         isInMazeChomperArenaFlow.value = isInMazeChomperArena
         isInClankBrawlersArenaFlow.value = isInClankBrawlersArena
         isInHoopStreakArenaFlow.value = isInHoopStreakArena
+        isInSluggerDerbyArenaFlow.value = isInSluggerDerbyArena
         viewModel.setInArena(isInArena)
     }
 
@@ -705,6 +721,12 @@ fun StrikeMotionApp(
             navController.popBackStack(ROUTE_HOME, inclusive = false)
         }
     }
+    LaunchedEffect(sluggerDerbyViewModel) {
+        sluggerDerbyViewModel.exitHomeEvents.collect {
+            sluggerDerbyViewModel.stopGameLoop()
+            navController.popBackStack(ROUTE_HOME, inclusive = false)
+        }
+    }
 
     LaunchedEffect(externalTvManager, settings.externalTvModeEnabled) {
         externalTvManager?.setExternalTvEnabled(settings.externalTvModeEnabled)
@@ -748,7 +770,7 @@ fun StrikeMotionApp(
     }
 
     val isSetupRoute = currentRoute in setOf(
-        ROUTE_SETUP, ROUTE_COURT_SETUP, ROUTE_SOCCER_SETUP, ROUTE_JUGLR_SETUP, ROUTE_AIRSLASH_SETUP, ROUTE_PADDLE_SMASH_SETUP, ROUTE_BLADE_ORCHARD_SETUP, ROUTE_BONK_BURROW_SETUP, ROUTE_NET_GUARDIAN_SETUP, ROUTE_BARNYARD_BLITZ_SETUP, ROUTE_REFLEX_LAB_SETUP, ROUTE_QUIVER_QUEST_SETUP, ROUTE_SKETCH_INVADERS_SETUP, ROUTE_MAZE_CHOMPER_SETUP, ROUTE_CLANK_BRAWLERS_SETUP, ROUTE_HOOP_STREAK_SETUP
+        ROUTE_SETUP, ROUTE_COURT_SETUP, ROUTE_SOCCER_SETUP, ROUTE_JUGLR_SETUP, ROUTE_AIRSLASH_SETUP, ROUTE_PADDLE_SMASH_SETUP, ROUTE_BLADE_ORCHARD_SETUP, ROUTE_BONK_BURROW_SETUP, ROUTE_NET_GUARDIAN_SETUP, ROUTE_BARNYARD_BLITZ_SETUP, ROUTE_REFLEX_LAB_SETUP, ROUTE_QUIVER_QUEST_SETUP, ROUTE_SKETCH_INVADERS_SETUP, ROUTE_MAZE_CHOMPER_SETUP, ROUTE_CLANK_BRAWLERS_SETUP, ROUTE_HOOP_STREAK_SETUP, ROUTE_SLUGGER_DERBY_SETUP
     )
     val isLobbyOrSetupRoute = currentRoute == ROUTE_HOME || isSetupRoute
     val hasCameraPermission = remember(currentRoute) {
@@ -774,11 +796,12 @@ fun StrikeMotionApp(
             ROUTE_MAZE_CHOMPER_SETUP -> TvLobbyGame.MAZE_CHOMPER
             ROUTE_CLANK_BRAWLERS_SETUP -> TvLobbyGame.CLANK_BRAWLERS
             ROUTE_HOOP_STREAK_SETUP -> TvLobbyGame.HOOP_STREAK
+            ROUTE_SLUGGER_DERBY_SETUP -> TvLobbyGame.SLUGGER_DERBY
             else -> null
         }
         val maxPlayers = when (setupGame) {
             TvLobbyGame.BOWLING -> 6
-            TvLobbyGame.COURT, TvLobbyGame.SOCCER, TvLobbyGame.PADDLE_SMASH, TvLobbyGame.BLADE_ORCHARD, TvLobbyGame.BONK_BURROW, TvLobbyGame.NET_GUARDIAN, TvLobbyGame.BARNYARD_BLITZ, TvLobbyGame.REFLEX_LAB, TvLobbyGame.QUIVER_QUEST, TvLobbyGame.SKETCH_INVADERS, TvLobbyGame.MAZE_CHOMPER, TvLobbyGame.CLANK_BRAWLERS, TvLobbyGame.HOOP_STREAK -> 2
+            TvLobbyGame.COURT, TvLobbyGame.SOCCER, TvLobbyGame.PADDLE_SMASH, TvLobbyGame.BLADE_ORCHARD, TvLobbyGame.BONK_BURROW, TvLobbyGame.NET_GUARDIAN, TvLobbyGame.BARNYARD_BLITZ, TvLobbyGame.REFLEX_LAB, TvLobbyGame.QUIVER_QUEST, TvLobbyGame.SKETCH_INVADERS, TvLobbyGame.MAZE_CHOMPER, TvLobbyGame.CLANK_BRAWLERS, TvLobbyGame.HOOP_STREAK, TvLobbyGame.SLUGGER_DERBY -> 2
             TvLobbyGame.JUGLR, TvLobbyGame.AIRSLASH -> 1
             null -> 6
         }
@@ -837,6 +860,7 @@ fun StrikeMotionApp(
                 onPlayMazeChomper = { navController.navigate(ROUTE_MAZE_CHOMPER_SETUP) },
                 onPlayClankBrawlers = { navController.navigate(ROUTE_CLANK_BRAWLERS_SETUP) },
                 onPlayHoopStreak = { navController.navigate(ROUTE_HOOP_STREAK_SETUP) },
+                onPlaySluggerDerby = { navController.navigate(ROUTE_SLUGGER_DERBY_SETUP) },
                 onOpenProShop = { navController.navigate(ROUTE_PRO_SHOP) },
                 onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
                 onOpenHallOfFame = { navController.navigate(ROUTE_HALL_OF_FAME) },
@@ -1579,6 +1603,36 @@ fun StrikeMotionApp(
             )
         }
 
+        composable(ROUTE_SLUGGER_DERBY_SETUP) {
+            SluggerDerbySetupScreen(
+                setup = sluggerDerbyState.setup,
+                onUpdateSetup = sluggerDerbyViewModel::updateSetup,
+                onStartMatch = {
+                    sluggerDerbyViewModel.startNewMatch()
+                    navController.navigate(ROUTE_SLUGGER_DERBY_ARENA)
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(ROUTE_SLUGGER_DERBY_ARENA) {
+            SluggerDerbyArenaScreen(
+                state = sluggerDerbyState,
+                cameraLens = settings.cameraLens,
+                mirrorTracking = settings.mirrorTracking,
+                onPoseDetected = sluggerDerbyViewModel::onPoseDetected,
+                onTouchSwing = sluggerDerbyViewModel::onTouchSwing,
+                onSkipCalibration = sluggerDerbyViewModel::skipCalibration,
+                onTogglePause = sluggerDerbyViewModel::togglePause,
+                onToggleSound = sluggerDerbyViewModel::toggleSound,
+                onRematch = { sluggerDerbyViewModel.startNewMatch(skipCalibration = true) },
+                onExitHome = {
+                    sluggerDerbyViewModel.stopGameLoop()
+                    navController.popBackStack(ROUTE_HOME, inclusive = false)
+                }
+            )
+        }
+
         composable(ROUTE_AIRSLASH_SETUP) {
             AirSlashSetupScreen(
                 config = airSlashSetupConfig,
@@ -1829,6 +1883,7 @@ fun StrikeMotionApp(
             ROUTE_MAZE_CHOMPER_SETUP -> TvLobbyGame.MAZE_CHOMPER
             ROUTE_CLANK_BRAWLERS_SETUP -> TvLobbyGame.CLANK_BRAWLERS
             ROUTE_HOOP_STREAK_SETUP -> TvLobbyGame.HOOP_STREAK
+            ROUTE_SLUGGER_DERBY_SETUP -> TvLobbyGame.SLUGGER_DERBY
                         else -> nextSelected
                     }
                     val names = nextCheckedIn.map { it.name }
@@ -1908,6 +1963,10 @@ fun StrikeMotionApp(
                             hoopStreakViewModel.startNewMatch()
                             navController.navigate(ROUTE_HOOP_STREAK_ARENA)
                         }
+                        TvLobbyGame.SLUGGER_DERBY -> {
+                            sluggerDerbyViewModel.startNewMatch()
+                            navController.navigate(ROUTE_SLUGGER_DERBY_ARENA)
+                        }
                     }
                 }
 
@@ -1933,6 +1992,7 @@ fun StrikeMotionApp(
                         TvLobbyGame.MAZE_CHOMPER -> ROUTE_MAZE_CHOMPER_SETUP
                         TvLobbyGame.CLANK_BRAWLERS -> ROUTE_CLANK_BRAWLERS_SETUP
                         TvLobbyGame.HOOP_STREAK -> ROUTE_HOOP_STREAK_SETUP
+                        TvLobbyGame.SLUGGER_DERBY -> ROUTE_SLUGGER_DERBY_SETUP
                     }
                     navController.navigate(setupRoute)
                 } else if (isSetupRoute && (res.launchTriggered || res.skipCheckInTriggered)) {
