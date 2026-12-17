@@ -1,4 +1,4 @@
-package com.kodersoft.games.bladeorchard
+﻿package com.kodersoft.games.bladeorchard
 
 import android.Manifest
 import android.app.Activity
@@ -35,8 +35,8 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material.icons.filled.VolumeOff
-import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -248,7 +248,7 @@ fun BladeOrchardArenaScreen(
                     } else {
                         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
                             Text(
-                                text = "${state.setup.gameMode.label.uppercase()} • BEST ${state.bestScoreForMode}",
+                                text = "${state.setup.gameMode.label.uppercase()} â€¢ BEST ${state.bestScoreForMode}",
                                 color = ArcadeGold,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.ExtraBold
@@ -287,7 +287,7 @@ fun BladeOrchardArenaScreen(
                         onClick = onFlipCamera
                     )
                     HudIconButton(
-                        icon = if (state.soundEnabled) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
+                        icon = if (state.soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
                         tint = Color.White,
                         contentDescription = "Toggle Sound",
                         onClick = onToggleSound

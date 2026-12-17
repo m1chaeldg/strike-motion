@@ -1,11 +1,7 @@
 package com.kodersoft.games.soccer
 
 import android.app.Application
-import android.content.Context
-import android.os.Build
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
+import com.kodersoft.core.util.HapticFeedbackHelper
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.kodersoft.core.audio.ArcadeSoundEngine
@@ -729,27 +725,7 @@ class SoccerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun triggerHaptic(durationMs: Long) {
-        try {
-            val app = getApplication<Application>()
-            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val mgr = app.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
-                mgr?.defaultVibrator
-            } else {
-                @Suppress("DEPRECATION")
-                app.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-            }
-            if (vibrator != null && vibrator.hasVibrator()) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    vibrator.vibrate(
-                        VibrationEffect.createOneShot(durationMs, VibrationEffect.DEFAULT_AMPLITUDE)
-                    )
-                } else {
-                    @Suppress("DEPRECATION")
-                    vibrator.vibrate(durationMs)
-                }
-            }
-        } catch (_: Throwable) {
-        }
+        HapticFeedbackHelper.triggerOneShot(getApplication(), durationMs)
     }
 
     private fun showCallout(callout: CelebrationCallout, durationMs: Long) {

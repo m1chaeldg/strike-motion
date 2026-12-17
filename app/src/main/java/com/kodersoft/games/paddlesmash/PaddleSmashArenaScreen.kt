@@ -1,4 +1,4 @@
-package com.kodersoft.games.paddlesmash
+﻿package com.kodersoft.games.paddlesmash
 
 import android.Manifest
 import android.app.Activity
@@ -40,8 +40,8 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material.icons.filled.VolumeOff
-import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -255,7 +255,7 @@ fun PaddleSmashArenaScreen(
                         )
                         if (state.combo >= 2) {
                             Text(
-                                text = "×${state.combo}",
+                                text = "Ã—${state.combo}",
                                 color = ArcadeAqua,
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.ExtraBold
@@ -316,7 +316,7 @@ fun PaddleSmashArenaScreen(
                             .background(Color(0xFF0B1120).copy(alpha = 0.8f))
                     ) {
                         Icon(
-                            if (state.soundEnabled) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
+                            if (state.soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
                             contentDescription = "Sound",
                             tint = Color.White,
                             modifier = Modifier.size(18.dp)
@@ -348,7 +348,7 @@ fun PaddleSmashArenaScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (state.isTouchFallback) "Touch Drag Active • Tap to Serve" else state.trackingStatus,
+                    text = if (state.isTouchFallback) "Touch Drag Active â€¢ Tap to Serve" else state.trackingStatus,
                     color = Color.White.copy(alpha = 0.78f),
                     style = MaterialTheme.typography.labelSmall,
                     maxLines = 1,
@@ -456,7 +456,7 @@ fun PaddleSmashArenaScreen(
                         )
 
                         Text(
-                            text = "Score: ${state.score} • Bricks: ${state.bricksBroken} • Best Combo: ×${state.bestCombo}",
+                            text = "Score: ${state.score} â€¢ Bricks: ${state.bricksBroken} â€¢ Best Combo: Ã—${state.bestCombo}",
                             color = Color.White.copy(alpha = 0.85f),
                             style = MaterialTheme.typography.bodyMedium,
                             textAlign = TextAlign.Center
@@ -464,7 +464,7 @@ fun PaddleSmashArenaScreen(
 
                         state.rewardSummary?.let { reward ->
                             Text(
-                                text = "+${reward.totalCoinsEarned} Coins • +${reward.rewardPointsAdded} XP",
+                                text = "+${reward.totalCoinsEarned} Coins â€¢ +${reward.rewardPointsAdded} XP",
                                 color = ArcadeGold,
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold

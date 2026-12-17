@@ -39,9 +39,9 @@ import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Flip
-import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material.icons.filled.Radar
@@ -56,7 +56,7 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -207,7 +207,7 @@ internal fun SettingsControlsList(
                     .height(48.dp)
                     .testTag("settings_sign_out_button")
             ) {
-                Icon(Icons.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text("Sign Out")
             }
@@ -296,7 +296,7 @@ internal fun SettingsControlsList(
                 .height(48.dp)
                 .testTag("settings_replay_tutorial_button")
         ) {
-            Icon(Icons.Filled.HelpOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(6.dp))
             Text("Replay How-to-Play Tutorial")
         }
@@ -591,7 +591,7 @@ internal fun SettingsControlsList(
         )
     }
 
-    SettingsCard(title = "Arcade Audio, Mixer & Haptics", icon = Icons.Filled.VolumeUp) {
+    SettingsCard(title = "Arcade Audio, Mixer & Haptics", icon = Icons.AutoMirrored.Filled.VolumeUp) {
         SettingToggleRow(
             icon = Icons.Filled.MusicNote,
             title = "Arcade Background Music",
@@ -620,7 +620,7 @@ internal fun SettingsControlsList(
         )
         Spacer(modifier = Modifier.height(10.dp))
         SettingToggleRow(
-            icon = Icons.Filled.VolumeUp,
+            icon = Icons.AutoMirrored.Filled.VolumeUp,
             title = "Arcade Sound Effects",
             subtitle = "Pin crashes, bumper boings, and strike chimes",
             checked = settings.soundEnabled,

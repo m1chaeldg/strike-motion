@@ -1,11 +1,7 @@
 package com.kodersoft.games.court
 
 import android.app.Application
-import android.content.Context
-import android.os.Build
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
+import com.kodersoft.core.util.HapticFeedbackHelper
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.kodersoft.core.audio.ArcadeSoundEngine
@@ -1209,10 +1205,7 @@ class CourtViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun triggerHaptic(durationMs: Long) {
-        com.kodersoft.games.bowling.BowlingCelebrationHelper.triggerHaptic(
-            getApplication(),
-            durationMs
-        )
+        HapticFeedbackHelper.triggerOneShot(getApplication(), durationMs)
     }
 
     private fun showCallout(callout: CelebrationCallout, durationMs: Long) {

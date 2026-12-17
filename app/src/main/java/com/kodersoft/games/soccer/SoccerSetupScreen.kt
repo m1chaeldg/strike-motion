@@ -1,4 +1,4 @@
-package com.kodersoft.games.soccer
+﻿package com.kodersoft.games.soccer
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -25,7 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.DirectionsRun
+import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SportsSoccer
@@ -155,7 +155,7 @@ fun SoccerSetupScreen(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Filled.DirectionsRun,
+                                    imageVector = Icons.AutoMirrored.Filled.DirectionsRun,
                                     contentDescription = null,
                                     tint = ArcadeMint,
                                     modifier = Modifier.size(22.dp)
@@ -170,7 +170,7 @@ fun SoccerSetupScreen(
                                 fontWeight = FontWeight.ExtraBold
                             )
                             Text(
-                                text = "Stand 2–3 m back so your legs are visible. Shift stance to aim, then snap your foot or knee upward to curl it top-bin!",
+                                text = "Stand 2â€“3 m back so your legs are visible. Shift stance to aim, then snap your foot or knee upward to curl it top-bin!",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color.White.copy(alpha = 0.86f)
                             )

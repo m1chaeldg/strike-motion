@@ -111,7 +111,7 @@ class BodyCalibrationProcessor(initialHand: Handedness = Handedness.RIGHT) {
         }
 
         val shoulderWidth = hypot(
-            (rs!!.x - ls!!.x).toDouble(),
+            (rs.x - ls.x).toDouble(),
             (rs.y - ls.y).toDouble()
         ).toFloat().coerceAtLeast(0.06f)
         val centerX = (ls.x + rs.x) * 0.5f
@@ -174,10 +174,10 @@ class BodyCalibrationProcessor(initialHand: Handedness = Handedness.RIGHT) {
             steadyStartMs = now
         }
 
-        val hipY = (lh!!.y + rh!!.y) * 0.5f
+        val hipY = (lh.y + rh.y) * 0.5f
         val measuredHeight = when {
-            hasAnkles -> (((la!!.y + ra!!.y) * 0.5f) - nose!!.y) * 1.08f
-            hasKnees -> (((lk!!.y + rk!!.y) * 0.5f) - nose!!.y) * 1.42f
+            hasAnkles -> (((la.y + ra.y) * 0.5f) - nose.y) * 1.08f
+            hasKnees -> (((lk.y + rk.y) * 0.5f) - nose.y) * 1.42f
             else -> shoulderWidth * 4.2f
         }.coerceIn(0.32f, 0.96f)
 

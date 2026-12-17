@@ -1,11 +1,6 @@
 package com.kodersoft.games.bowling
 
 import android.app.Application
-import android.content.Context
-import android.os.Build
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.kodersoft.core.audio.ArcadeAudioDirector
@@ -118,6 +113,7 @@ class StrikeMotionViewModel(
     }
     private val achievementEvaluator = BowlingAchievementEvaluator(scoreRepository)
     private val economyDelegate = BowlingEconomyDelegate(scoreRepository, soundEngine)
+    private val profileDelegate = BowlingProfileDelegate(settingsRepository, scoreRepository)
 
     private val _exitHomeEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val exitHomeEvents: SharedFlow<Unit> = _exitHomeEvents.asSharedFlow()
@@ -259,70 +255,23 @@ class StrikeMotionViewModel(
         initialValue = emptyList()
     )
 
-    val dashboardPreferences: StateFlow<DashboardPreferences> = settingsRepository.dashboardPreferencesFlow.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = DashboardPreferences()
-    )
-
-    val dashboardGames: StateFlow<List<GameDashboardItem>> = combine(
-        dashboardPreferences,
-        recentMatches,
-        courtMatches,
-        soccerMatches,
-        balloonMatches,
-        juglrMatches,
-        careerStats,
-        bladeOrchardMatches
-    ) { values ->
-        val prefs = values[0] as DashboardPreferences
-        @Suppress("UNCHECKED_CAST")
-        val bowlingList = values[1] as List<MatchRecordEntity>
-        @Suppress("UNCHECKED_CAST")
-        val courtList = values[2] as List<CourtMatchRecordEntity>
-        @Suppress("UNCHECKED_CAST")
-        val soccerList = values[3] as List<SoccerMatchRecordEntity>
-        @Suppress("UNCHECKED_CAST")
-        val balloonList = values[4] as List<BalloonMatchRecordEntity>
-        @Suppress("UNCHECKED_CAST")
-        val juglrList = values[5] as List<JuglrMatchRecordEntity>
-        val stats = values[6] as CareerStatsSummary
-        @Suppress("UNCHECKED_CAST")
-        val bladeOrchardList = values[7] as List<BladeOrchardMatchRecordEntity>
-        DashboardGameBuilder.build(
-            prefs = prefs,
-            bowlingList = bowlingList,
-            courtList = courtList,
-            soccerList = soccerList,
-            balloonList = balloonList,
-            juglrList = juglrList,
-            stats = stats,
-            bladeOrchardList = bladeOrchardList
+    private val dashboardDelegate by lazy {
+        BowlingDashboardDelegate(
+            settingsRepository = settingsRepository,
+            scope = viewModelScope,
+            recentMatches = recentMatches,
+            courtMatches = courtMatches,
+            soccerMatches = soccerMatches,
+            balloonMatches = balloonMatches,
+            juglrMatches = juglrMatches,
+            careerStats = careerStats,
+            bladeOrchardMatches = bladeOrchardMatches
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = GameCatalog.buildSortedItems(emptyMap(), DashboardSortMode.MOST_PLAYED)
-    )
+    }
 
-    private val _dashboardCursorState = MutableStateFlow(DashboardTvState())
-    val dashboardTvState: StateFlow<DashboardTvState> = combine(
-        dashboardGames,
-        dashboardPreferences,
-        _dashboardCursorState
-    ) { items, prefs, cursor ->
-        cursor.copy(
-            items = items,
-            layoutMode = prefs.layoutMode,
-            sortMode = prefs.sortMode,
-            backgroundTheme = prefs.backgroundTheme,
-            motionNavEnabled = prefs.motionNavEnabled
-        )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = DashboardTvState()
-    )
+    val dashboardPreferences: StateFlow<DashboardPreferences> get() = dashboardDelegate.dashboardPreferences
+    val dashboardGames: StateFlow<List<GameDashboardItem>> get() = dashboardDelegate.dashboardGames
+    val dashboardTvState: StateFlow<DashboardTvState> get() = dashboardDelegate.dashboardTvState
 
     private val _selectedScorecard = MutableStateFlow<MatchScorecardDetail?>(null)
     val selectedScorecard: StateFlow<MatchScorecardDetail?> = _selectedScorecard.asStateFlow()
@@ -429,9 +378,8 @@ class StrikeMotionViewModel(
     private var lanePreviewJob: Job? = null
     private var obstacleLoopJob: Job? = null
     private var aiTurnJob: Job? = null
-    private var replayJob: Job? = null
+    private val replayDelegate by lazy { BowlingReplayDelegate(viewModelScope, _gameState) }
     private var obstacleElapsedSec: Float = 0f
-    private var lastRollReplayFrames: List<ReplayFrame> = emptyList()
     private var lastRollHadLungeBoost: Boolean = false
     private val autoEnrollmentTracker = AutoEnrollmentTracker()
     private var consecutiveMismatchFrames: Int = 0
@@ -739,7 +687,7 @@ class StrikeMotionViewModel(
                 settingsRepository.saveBowlerLoadout(loadout)
             }
             val existing = scoreRepository.getBowlerProfile(playerId)
-                ?: defaultProfileEntityForSlot(playerId)
+                ?: profileDelegate.defaultProfileEntityForSlot(playerId, _matchConfig.value.difficulty)
             scoreRepository.saveBowlerProfile(
                 existing.copy(
                     hatId = loadout.hatId,
@@ -774,16 +722,7 @@ class StrikeMotionViewModel(
     ) {
         val targetSlot = slotId.coerceIn(1, 6)
         viewModelScope.launch {
-            if (targetSlot == 1) {
-                settingsRepository.saveCalibration(calibration)
-            }
-            val existing = scoreRepository.getBowlerProfile(targetSlot) ?: defaultProfileEntityForSlot(targetSlot)
-            scoreRepository.saveBowlerProfile(
-                existing.copy(
-                    handednessName = calibration.dominantHand.name,
-                    poseSignatureJson = ScorecardSerializer.encodeBodyCalibration(calibration)
-                )
-            )
+            profileDelegate.persistCalibration(targetSlot, calibration)
         }
         if (announce) {
             if (settings.value.soundEnabled) soundEngine.playCalibrationSuccess()
@@ -828,13 +767,7 @@ class StrikeMotionViewModel(
     fun clearPlayerCalibration(slotId: Int) {
         val targetSlot = slotId.coerceIn(1, 6)
         viewModelScope.launch {
-            if (targetSlot == 1) {
-                settingsRepository.clearCalibration()
-            }
-            val existing = scoreRepository.getBowlerProfile(targetSlot)
-            if (existing != null) {
-                scoreRepository.saveBowlerProfile(existing.copy(poseSignatureJson = ""))
-            }
+            profileDelegate.clearCalibration(targetSlot)
         }
         _setupDrafts.update { list ->
             list.map { d ->
@@ -880,10 +813,7 @@ class StrikeMotionViewModel(
         val trimmed = displayName.trim().substringBefore(" ").take(16)
         if (trimmed.isBlank()) return
         viewModelScope.launch {
-            val p1 = scoreRepository.getBowlerProfile(1)
-            if (p1 != null && p1.name == "Player 1") {
-                scoreRepository.saveBowlerProfile(p1.copy(name = trimmed))
-            }
+            profileDelegate.seedDefaultPlayerName(trimmed)
         }
         _setupDrafts.update { list ->
             list.mapIndexed { idx, draft ->
@@ -896,73 +826,11 @@ class StrikeMotionViewModel(
         }
     }
 
-    private fun BowlerProfileEntity.toSetupDraft(): PlayerSetupDraft {
-        val unlockedBall = BallTheme.entries.firstOrNull { it.name == ballThemeName } ?: BallTheme.CORAL_SWIRL
-        val resolvedAvatar = PlayerAvatar.entries.firstOrNull { it.name == avatarName } ?: PlayerAvatar.STRIKER
-        val resolvedHand = Handedness.entries.firstOrNull { it.name == handednessName } ?: Handedness.RIGHT
-        return PlayerSetupDraft(
-            id = slotIndex,
-            name = name,
-            ballTheme = unlockedBall,
-            avatar = resolvedAvatar,
-            loadout = toLoadout(),
-            handedness = resolvedHand,
-            bumpersEnabled = bumpersEnabled,
-            isAi = false,
-            aiSkill = _matchConfig.value.difficulty.defaultAiSkill,
-            profileStats = toStats(),
-            calibration = toCalibration()
-        )
-    }
+    private fun BowlerProfileEntity.toSetupDraft(): PlayerSetupDraft =
+        profileDelegate.toSetupDraft(this, _matchConfig.value.difficulty.defaultAiSkill)
 
-    private fun defaultDraftForSlot(slot: Int): PlayerSetupDraft {
-        val balls = listOf(
-            BallTheme.CORAL_SWIRL,
-            BallTheme.AQUA_WAVE,
-            BallTheme.SOLAR_GOLD,
-            BallTheme.BERRY_POP,
-            BallTheme.MINT_TURBO,
-            BallTheme.CORAL_SWIRL
-        )
-        val avatars = listOf(
-            PlayerAvatar.STRIKER,
-            PlayerAvatar.BOLT,
-            PlayerAvatar.WAVE,
-            PlayerAvatar.MINT,
-            PlayerAvatar.STAR,
-            PlayerAvatar.CROWN
-        )
-        val idx = (slot - 1).coerceIn(0, 5)
-        return PlayerSetupDraft(
-            id = slot,
-            name = "Player $slot",
-            ballTheme = balls[idx],
-            avatar = avatars[idx],
-            loadout = CosmeticCatalog.presetLoadoutForPlayer(avatars[idx], isAi = false),
-            handedness = Handedness.RIGHT,
-            bumpersEnabled = _matchConfig.value.difficulty.defaultBumpers,
-            isAi = false,
-            aiSkill = _matchConfig.value.difficulty.defaultAiSkill
-        )
-    }
-
-    private fun defaultProfileEntityForSlot(slot: Int): BowlerProfileEntity {
-        val d = defaultDraftForSlot(slot)
-        return BowlerProfileEntity(
-            slotIndex = slot,
-            name = d.name,
-            ballThemeName = d.ballTheme.name,
-            avatarName = d.avatar.name,
-            handednessName = d.handedness.name,
-            bumpersEnabled = d.bumpersEnabled,
-            hatId = d.loadout.hatId,
-            costumeId = d.loadout.costumeId,
-            eyewearId = d.loadout.eyewearId,
-            titleId = d.loadout.titleId,
-            skinToneIndex = d.loadout.skinToneIndex,
-            hairColorIndex = d.loadout.hairColorIndex
-        )
-    }
+    private fun defaultDraftForSlot(slot: Int): PlayerSetupDraft =
+        profileDelegate.defaultDraftForSlot(slot, _matchConfig.value.difficulty)
 
     private fun persistHumanProfileField(
         playerId: Int,
@@ -972,8 +840,7 @@ class StrikeMotionViewModel(
         val draft = _setupDrafts.value.firstOrNull { it.id == playerId }
         if (draft?.isAi == true) return
         viewModelScope.launch {
-            val current = scoreRepository.getBowlerProfile(playerId) ?: defaultProfileEntityForSlot(playerId)
-            scoreRepository.saveBowlerProfile(transform(current))
+            profileDelegate.persistHumanProfileField(playerId, _matchConfig.value.difficulty, transform)
         }
     }
 
@@ -1243,7 +1110,7 @@ class StrikeMotionViewModel(
         gestureProcessor.resetForNextThrow()
         gestureProcessor.resetOverheadGesture()
         obstacleElapsedSec = 0f
-        lastRollReplayFrames = emptyList()
+        replayDelegate.clear()
 
         val cfg = settings.value
         val resolvedConfig = _matchConfig.value.copy(
@@ -1581,7 +1448,7 @@ class StrikeMotionViewModel(
         lanePreviewJob?.cancel()
         obstacleLoopJob?.cancel()
         aiTurnJob?.cancel()
-        replayJob?.cancel()
+        replayDelegate.skipReplay()
         audioDirector.stopBallRoll()
         voiceAnnouncer.stop()
     }
@@ -1865,7 +1732,7 @@ class StrikeMotionViewModel(
 
     private fun launchRoll(impulse: ThrowImpulse) {
         physicsJob?.cancel()
-        replayJob?.cancel()
+        replayDelegate.skipReplay()
         val stateBefore = _gameState.value
         val activePlayer = stateBefore.activePlayer
         val bumpers = activePlayer?.bumpersEnabled ?: false
@@ -1995,10 +1862,10 @@ class StrikeMotionViewModel(
 
                     if (step.events.rollFinished) {
                         audioDirector.stopBallRoll()
-                        lastRollReplayFrames = recordedFrames
+                        replayDelegate.recordFrames(recordedFrames)
                         _gameState.update {
                             it.copy(
-                                hasLastReplay = recordedFrames.size >= 8,
+                                hasLastReplay = replayDelegate.hasReplayFrames(),
                                 lastThrowTrail = step.ball.trail
                             )
                         }
@@ -2017,62 +1884,11 @@ class StrikeMotionViewModel(
     }
 
     fun playLastShotReplay() {
-        val frames = lastRollReplayFrames
-        val state = _gameState.value
-        if (frames.size < 6 || state.matchPhase == MatchPhase.ROLLING || state.matchPhase == MatchPhase.REPLAYING) return
-
-        val savedBall = state.ball
-        val savedPins = state.pins
-        val savedObstacles = state.obstacles
-        val returnPhase = state.matchPhase
-
-        replayJob?.cancel()
-        replayJob = viewModelScope.launch {
-            try {
-                runReplayPlayback(frames)
-            } finally {
-                _gameState.update {
-                    it.copy(
-                        matchPhase = returnPhase,
-                        ball = savedBall,
-                        pins = savedPins,
-                        obstacles = savedObstacles,
-                        cameraFollowProgress = 0f,
-                        isPinDeckCloseUp = false,
-                        replayProgress = 0f
-                    )
-                }
-            }
-        }
+        replayDelegate.playLastShotReplay()
     }
 
     fun skipReplay() {
-        replayJob?.cancel()
-    }
-
-    private suspend fun runReplayPlayback(frames: List<ReplayFrame>) {
-        if (frames.isEmpty()) return
-        _gameState.update { it.copy(matchPhase = MatchPhase.REPLAYING, replayProgress = 0f) }
-        try {
-            frames.forEachIndexed { idx, frame ->
-                while (_gameState.value.isPaused) delay(50L)
-                val progress = (idx + 1f) / frames.size
-                _gameState.update {
-                    it.copy(
-                        ball = frame.ball,
-                        pins = frame.pins,
-                        obstacles = frame.obstacles,
-                        cameraFollowProgress = (frame.ball.z / BowlingPhysicsEngine.HEAD_PIN_Z).coerceIn(0f, 1f),
-                        isPinDeckCloseUp = frame.ball.z >= BowlingPhysicsEngine.PIN_DECK_CUT_Z,
-                        replayProgress = progress
-                    )
-                }
-                delay(40L)
-            }
-            delay(260L)
-        } finally {
-            _gameState.update { it.copy(cameraFollowProgress = 0f, isPinDeckCloseUp = false, replayProgress = 0f) }
-        }
+        replayDelegate.skipReplay()
     }
 
     // ---- Roll Completion, Bumper Auto-Disable, Knockout, Challenge & Scoreboard Overlay ----
@@ -2106,9 +1922,8 @@ class StrikeMotionViewModel(
             transitionJob?.cancel()
             transitionJob = viewModelScope.launch {
                 animateCelebration(if (callout.showConfetti) 1350L else 900L)
-                if (isStrike && settings.value.autoReplayOnStrike && lastRollReplayFrames.size >= 8) {
-                    replayJob = launch { runReplayPlayback(lastRollReplayFrames) }
-                    replayJob?.join()
+                if (isStrike && settings.value.autoReplayOnStrike) {
+                    replayDelegate.playAutoReplayIfAvailable()
                 }
                 val drill = _gameState.value.selectedSpareDrill
                 val resetRack = isStrike || isSpare || state.ballInFrame >= 2 || drill != SpareDrillPreset.FULL_RACK
@@ -2205,10 +2020,9 @@ class StrikeMotionViewModel(
         transitionJob = viewModelScope.launch {
             animateCelebration(if (callout.showConfetti) 1500L else 1050L)
 
-            if (isStrike && settings.value.autoReplayOnStrike && lastRollReplayFrames.size >= 8) {
+            if (isStrike && settings.value.autoReplayOnStrike) {
                 _gameState.update { it.copy(celebration = null) }
-                replayJob = launch { runReplayPlayback(lastRollReplayFrames) }
-                replayJob?.join()
+                replayDelegate.playAutoReplayIfAvailable()
             }
 
             if (!frameComplete) {
@@ -2495,33 +2309,23 @@ class StrikeMotionViewModel(
     }
 
     fun setDashboardLayoutMode(mode: DashboardLayoutMode) {
-        viewModelScope.launch { settingsRepository.setDashboardLayoutMode(mode) }
+        dashboardDelegate.setLayoutMode(mode)
     }
 
     fun setDashboardSortMode(mode: DashboardSortMode) {
-        viewModelScope.launch { settingsRepository.setDashboardSortMode(mode) }
+        dashboardDelegate.setSortMode(mode)
     }
 
     fun setDashboardBackgroundTheme(theme: DashboardBackgroundTheme) {
-        viewModelScope.launch { settingsRepository.setDashboardBackgroundTheme(theme) }
+        dashboardDelegate.setBackgroundTheme(theme)
     }
 
     fun setDashboardMotionNavEnabled(enabled: Boolean) {
-        viewModelScope.launch { settingsRepository.setDashboardMotionNavEnabled(enabled) }
-        if (!enabled) {
-            _dashboardCursorState.update {
-                it.copy(
-                    hoveredGameId = null,
-                    dwellProgress = 0f,
-                    isHandTracked = false,
-                    motionHint = "Use phone or enable Motion TV Nav"
-                )
-            }
-        }
+        dashboardDelegate.setMotionNavEnabled(enabled)
     }
 
     fun recordGameLaunch(gameId: GameId) {
-        viewModelScope.launch { settingsRepository.recordGameLaunch(gameId) }
+        dashboardDelegate.recordGameLaunch(gameId)
     }
 
     fun updateDashboardTvMotionState(
@@ -2532,15 +2336,13 @@ class StrikeMotionViewModel(
         isHandTracked: Boolean,
         motionHint: String
     ) {
-        _dashboardCursorState.update {
-            it.copy(
-                hoveredGameId = hoveredGameId,
-                dwellProgress = dwellProgress,
-                cursorX = cursorX,
-                cursorY = cursorY,
-                isHandTracked = isHandTracked,
-                motionHint = motionHint
-            )
-        }
+        dashboardDelegate.updateTvMotionState(
+            hoveredGameId = hoveredGameId,
+            dwellProgress = dwellProgress,
+            cursorX = cursorX,
+            cursorY = cursorY,
+            isHandTracked = isHandTracked,
+            motionHint = motionHint
+        )
     }
 }

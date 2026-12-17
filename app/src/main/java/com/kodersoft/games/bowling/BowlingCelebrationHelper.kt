@@ -1,11 +1,8 @@
 package com.kodersoft.games.bowling
 
 import android.content.Context
-import android.os.Build
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
 import com.kodersoft.core.audio.ArcadeSoundEngine
+import com.kodersoft.core.util.HapticFeedbackHelper
 import com.kodersoft.core.audio.ArcadeVoiceAnnouncer
 import com.kodersoft.core.model.CelebrationCallout
 import com.kodersoft.core.model.ConfettiParticle
@@ -140,23 +137,7 @@ object BowlingCelebrationHelper {
         }
     }
 
-    @Suppress("DEPRECATION")
     fun triggerHaptic(context: Context, durationMs: Long) {
-        try {
-            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val mgr = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
-                mgr?.defaultVibrator
-            } else {
-                context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                vibrator?.vibrate(
-                    VibrationEffect.createOneShot(durationMs, VibrationEffect.DEFAULT_AMPLITUDE)
-                )
-            } else {
-                vibrator?.vibrate(durationMs)
-            }
-        } catch (_: Throwable) {
-        }
+        HapticFeedbackHelper.triggerOneShot(context, durationMs)
     }
 }

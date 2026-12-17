@@ -1,4 +1,4 @@
-package com.kodersoft.games.airslash
+﻿package com.kodersoft.games.airslash
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -20,8 +20,8 @@ import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.VolumeOff
-import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -144,7 +144,7 @@ fun AirSlashArenaScreen(
                 }
                 IconButton(onClick = onToggleSound) {
                     Icon(
-                        if (state.soundEnabled) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
+                        if (state.soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
                         contentDescription = "Sound",
                         tint = Color.White
                     )
@@ -319,7 +319,7 @@ private fun PlayerHudPill(
             ) {
                 Text("${player.score}", color = accent, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "${player.combo} COMBO • ${String.format("%.0f%%", player.accuracyPercent)}",
+                    "${player.combo} COMBO â€¢ ${String.format("%.0f%%", player.accuracyPercent)}",
                     color = Color.White.copy(alpha = 0.85f),
                     style = MaterialTheme.typography.labelSmall
                 )
@@ -350,7 +350,7 @@ private fun PlayerResultSummary(player: AirSlashPlayerState) {
             Column {
                 Text(player.playerName, color = Color.White, fontWeight = FontWeight.Bold)
                 Text(
-                    "Score ${player.score} • Max Combo ${player.maxCombo}",
+                    "Score ${player.score} â€¢ Max Combo ${player.maxCombo}",
                     color = Color.White.copy(alpha = 0.78f),
                     style = MaterialTheme.typography.bodySmall
                 )

@@ -125,19 +125,19 @@ class BowlingGestureProcessor {
         }
 
         // Evaluate whether the incoming pose has usable upper body + throwing arm
-        val incomingHasValidCore = pose != null && hasCoreLandmarks(pose, handedness)
         val graceMs = assistConfig.effectiveTrackingGraceMs
+        val cachedPose = lastValidPose
         val effectivePose: PoseSnapshot?
         val isHoldingGracePose: Boolean
 
-        if (incomingHasValidCore && pose != null) {
+        if (pose != null && hasCoreLandmarks(pose, handedness)) {
             lastValidPose = pose
             lastValidPoseMs = pose.timestampMs
             effectivePose = pose
             isHoldingGracePose = false
-        } else if (lastValidPose != null && graceMs > 0L && (frameTimestampMs - lastValidPoseMs) in 0L..graceMs) {
+        } else if (cachedPose != null && graceMs > 0L && (frameTimestampMs - lastValidPoseMs) in 0L..graceMs) {
             // Tracking-loss grace: hold last valid pose for up to 150 / 300 / 500 ms
-            effectivePose = lastValidPose!!.copy(timestampMs = frameTimestampMs)
+            effectivePose = cachedPose.copy(timestampMs = frameTimestampMs)
             isHoldingGracePose = true
         } else {
             effectivePose = null
@@ -218,15 +218,15 @@ class BowlingGestureProcessor {
 
         val rawHipY = when {
             activeHip != null && activeHip.confidence > 0.38f -> activeHip.y
-            hasHips -> (leftHip!!.y + rightHip!!.y) * 0.5f
+            hasHips -> (leftHip.y + rightHip.y) * 0.5f
             else -> activeShoulder.y + shoulderWidth * 1.48f
         }
         val filteredHipY = hipYFilter.filter(rawHipY, now)
         val hipLineY = filteredHipY
 
         val footLineX = when {
-            hasAnkles -> (leftAnkle!!.x + rightAnkle!!.x) * 0.5f
-            hasHips -> (leftHip!!.x + rightHip!!.x) * 0.5f
+            hasAnkles -> (leftAnkle.x + rightAnkle.x) * 0.5f
+            hasHips -> (leftHip.x + rightHip.x) * 0.5f
             else -> torsoCenterX
         }
         val bodyLateralAim = ((footLineX - 0.5f) / 0.28f).coerceIn(-1f, 1f)

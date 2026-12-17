@@ -3,13 +3,11 @@ package com.kodersoft.games.airslash
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
-import com.kodersoft.games.airslash.AirSlashJudgment
-import com.kodersoft.games.airslash.AirSlashNoteType
-import com.kodersoft.games.airslash.AirSlashSongTrack
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.exp
@@ -176,7 +174,7 @@ class AirSlashAudioEngine {
         totalFrames = 0
     }
 
-    private fun playOneShotPcm(pcm: ShortArray, volume: Float) {
+    private suspend fun playOneShotPcm(pcm: ShortArray, volume: Float) {
         if (isReleased || pcm.isEmpty()) return
         runCatching {
             val track = AudioTrack.Builder()
@@ -196,12 +194,17 @@ class AirSlashAudioEngine {
                 .setTransferMode(AudioTrack.MODE_STATIC)
                 .setBufferSizeInBytes(pcm.size * 2)
                 .build()
-            track.write(pcm, 0, pcm.size)
-            track.setVolume(volume)
-            track.play()
-            Thread.sleep((pcm.size * 1000L / sampleRate) + 40L)
-            track.stop()
-            track.release()
+            try {
+                track.write(pcm, 0, pcm.size)
+                track.setVolume(volume)
+                track.play()
+                delay((pcm.size * 1000L / sampleRate) + 40L)
+            } finally {
+                runCatching {
+                    track.stop()
+                    track.release()
+                }
+            }
         }
     }
 

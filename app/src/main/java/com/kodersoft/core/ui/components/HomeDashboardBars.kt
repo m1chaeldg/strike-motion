@@ -1,4 +1,4 @@
-package com.kodersoft.core.ui.components
+﻿package com.kodersoft.core.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -24,7 +24,7 @@ import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.PanTool
@@ -245,7 +245,7 @@ fun DashboardTopBar(
                         .testTag("home_tutorial_icon")
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.HelpOutline,
+                        imageVector = Icons.AutoMirrored.Filled.HelpOutline,
                         contentDescription = "How to Play Guide",
                         tint = ArcadeAqua
                     )
@@ -440,7 +440,7 @@ fun DashboardProfileAndQuickActions(
 ) {
     val titleName = CosmeticCatalog.byId(loadout.titleId)?.name ?: "Alley Rookie"
     val headingText = if (cloudAccount.displayName.isNotBlank() && cloudAccount.displayName != "Bowler") {
-        "${cloudAccount.displayName} • $titleName"
+        "${cloudAccount.displayName} â€¢ $titleName"
     } else {
         titleName
     }
@@ -500,7 +500,7 @@ fun DashboardProfileAndQuickActions(
                             )
                         }
                         Text(
-                            text = "• Best ${careerStats.highScore} • ${careerStats.totalMatches} Matches",
+                            text = "â€¢ Best ${careerStats.highScore} â€¢ ${careerStats.totalMatches} Matches",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.72f),
                             maxLines = 1,
