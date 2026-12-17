@@ -101,6 +101,9 @@ import com.kodersoft.games.quiverquest.QuiverQuestViewModel
 import com.kodersoft.games.clankbrawlers.ClankBrawlersArenaScreen
 import com.kodersoft.games.clankbrawlers.ClankBrawlersSetupScreen
 import com.kodersoft.games.clankbrawlers.ClankBrawlersViewModel
+import com.kodersoft.games.hoopstreak.HoopStreakArenaScreen
+import com.kodersoft.games.hoopstreak.HoopStreakSetupScreen
+import com.kodersoft.games.hoopstreak.HoopStreakViewModel
 import com.kodersoft.games.mazechomper.MazeChomperArenaScreen
 import com.kodersoft.games.mazechomper.MazeChomperSetupScreen
 import com.kodersoft.games.mazechomper.MazeChomperViewModel
@@ -164,6 +167,8 @@ private const val ROUTE_MAZE_CHOMPER_SETUP = "maze_chomper_setup"
 private const val ROUTE_MAZE_CHOMPER_ARENA = "maze_chomper_arena"
 private const val ROUTE_CLANK_BRAWLERS_SETUP = "clank_brawlers_setup"
 private const val ROUTE_CLANK_BRAWLERS_ARENA = "clank_brawlers_arena"
+private const val ROUTE_HOOP_STREAK_SETUP = "hoop_streak_setup"
+private const val ROUTE_HOOP_STREAK_ARENA = "hoop_streak_arena"
 private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_CALIBRATION = "calibration"
 private const val ROUTE_HALL_OF_FAME = "hall_of_fame"
@@ -295,6 +300,7 @@ private fun StrikeMotionSession(
         val sketchInvadersViewModel: SketchInvadersViewModel = viewModel(key = "sketchinvaders_$uid")
         val mazeChomperViewModel: MazeChomperViewModel = viewModel(key = "mazechomper_$uid")
         val clankBrawlersViewModel: ClankBrawlersViewModel = viewModel(key = "clankbrawlers_$uid")
+        val hoopStreakViewModel: HoopStreakViewModel = viewModel(key = "hoopstreak_$uid")
 
         val savedProfilesForBalloon by gameViewModel.savedBowlerProfiles.collectAsStateWithLifecycle()
         LaunchedEffect(uid, displayName, savedProfilesForBalloon) {
@@ -328,6 +334,7 @@ private fun StrikeMotionSession(
             sketchInvadersViewModel = sketchInvadersViewModel,
             mazeChomperViewModel = mazeChomperViewModel,
             clankBrawlersViewModel = clankBrawlersViewModel,
+            hoopStreakViewModel = hoopStreakViewModel,
             cloudViewModel = cloudViewModel,
             currentUserId = uid,
             onExitOfflineToSignIn = onExitOfflineToSignIn
@@ -354,6 +361,7 @@ fun StrikeMotionRoot(
     sketchInvadersViewModel: SketchInvadersViewModel,
     mazeChomperViewModel: MazeChomperViewModel,
     clankBrawlersViewModel: ClankBrawlersViewModel,
+    hoopStreakViewModel: HoopStreakViewModel,
     cloudViewModel: CloudSyncViewModel?,
     currentUserId: String,
     onExitOfflineToSignIn: (() -> Unit)? = null
@@ -384,6 +392,7 @@ fun StrikeMotionRoot(
             sketchInvadersViewModel = sketchInvadersViewModel,
             mazeChomperViewModel = mazeChomperViewModel,
             clankBrawlersViewModel = clankBrawlersViewModel,
+            hoopStreakViewModel = hoopStreakViewModel,
             cloudViewModel = cloudViewModel,
             currentUserId = currentUserId,
             onExitOfflineToSignIn = onExitOfflineToSignIn
@@ -410,6 +419,7 @@ fun StrikeMotionApp(
     sketchInvadersViewModel: SketchInvadersViewModel,
     mazeChomperViewModel: MazeChomperViewModel,
     clankBrawlersViewModel: ClankBrawlersViewModel,
+    hoopStreakViewModel: HoopStreakViewModel,
     cloudViewModel: CloudSyncViewModel?,
     currentUserId: String,
     onExitOfflineToSignIn: (() -> Unit)? = null
@@ -439,6 +449,7 @@ fun StrikeMotionApp(
     val isInSketchInvadersArena = currentRoute == ROUTE_SKETCH_INVADERS_ARENA
     val isInMazeChomperArena = currentRoute == ROUTE_MAZE_CHOMPER_ARENA
     val isInClankBrawlersArena = currentRoute == ROUTE_CLANK_BRAWLERS_ARENA
+    val isInHoopStreakArena = currentRoute == ROUTE_HOOP_STREAK_ARENA
     val isInArenaFlow = remember { MutableStateFlow(false) }
     val isInCourtArenaFlow = remember { MutableStateFlow(false) }
     val isInSoccerArenaFlow = remember { MutableStateFlow(false) }
@@ -455,6 +466,7 @@ fun StrikeMotionApp(
     val isInSketchInvadersArenaFlow = remember { MutableStateFlow(false) }
     val isInMazeChomperArenaFlow = remember { MutableStateFlow(false) }
     val isInClankBrawlersArenaFlow = remember { MutableStateFlow(false) }
+    val isInHoopStreakArenaFlow = remember { MutableStateFlow(false) }
     val tvLobbyStateFlow = remember { MutableStateFlow(TvLobbyUiState()) }
     val tvLobbyState by tvLobbyStateFlow.collectAsStateWithLifecycle()
     val lobbyGestureTracker = remember { LobbyGestureTracker() }
@@ -510,6 +522,7 @@ fun StrikeMotionApp(
     val sketchInvadersLiveArFrame by sketchInvadersViewModel.liveArFrame.collectAsStateWithLifecycle()
     val mazeChomperState by mazeChomperViewModel.uiState.collectAsStateWithLifecycle()
     val clankBrawlersState by clankBrawlersViewModel.uiState.collectAsStateWithLifecycle()
+    val hoopStreakState by hoopStreakViewModel.uiState.collectAsStateWithLifecycle()
 
     val cloudAccount by (cloudViewModel?.accountState ?: remember(currentUserId) {
         MutableStateFlow(
@@ -530,7 +543,7 @@ fun StrikeMotionApp(
     val dashboardPrefs by viewModel.dashboardPreferences.collectAsStateWithLifecycle()
     val dashboardGames by viewModel.dashboardGames.collectAsStateWithLifecycle()
 
-    val externalTvManager = remember(activity, viewModel, courtViewModel, soccerViewModel, balloonViewModel, juglrViewModel, airSlashViewModel, paddleSmashViewModel, bladeOrchardViewModel, bonkBurrowViewModel, netGuardianViewModel, barnyardBlitzViewModel, reflexLabViewModel, quiverQuestViewModel, sketchInvadersViewModel, mazeChomperViewModel, clankBrawlersViewModel) {
+    val externalTvManager = remember(activity, viewModel, courtViewModel, soccerViewModel, balloonViewModel, juglrViewModel, airSlashViewModel, paddleSmashViewModel, bladeOrchardViewModel, bonkBurrowViewModel, netGuardianViewModel, barnyardBlitzViewModel, reflexLabViewModel, quiverQuestViewModel, sketchInvadersViewModel, mazeChomperViewModel, clankBrawlersViewModel, hoopStreakViewModel) {
         activity?.let { act ->
             ExternalTvDisplayManager(
                 activity = act,
@@ -581,6 +594,8 @@ fun StrikeMotionApp(
                 isInMazeChomperArenaFlow = isInMazeChomperArenaFlow,
                 clankBrawlersStateFlow = clankBrawlersViewModel.uiState,
                 isInClankBrawlersArenaFlow = isInClankBrawlersArenaFlow,
+                hoopStreakStateFlow = hoopStreakViewModel.uiState,
+                isInHoopStreakArenaFlow = isInHoopStreakArenaFlow,
                 dashboardTvStateFlow = viewModel.dashboardTvState,
                 tvLobbyStateFlow = tvLobbyStateFlow
             )
@@ -591,7 +606,7 @@ fun StrikeMotionApp(
 
     var hasAutoShownTutorial by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(isInArena, isInCourtArena, isInSoccerArena, isInBalloonArena, isInJuglrArena, isInAirSlashArena, isInPaddleSmashArena, isInBladeOrchardArena, isInBonkBurrowArena, isInNetGuardianArena, isInBarnyardBlitzArena, isInReflexLabArena, isInQuiverQuestArena, isInSketchInvadersArena, isInMazeChomperArena, isInClankBrawlersArena) {
+    LaunchedEffect(isInArena, isInCourtArena, isInSoccerArena, isInBalloonArena, isInJuglrArena, isInAirSlashArena, isInPaddleSmashArena, isInBladeOrchardArena, isInBonkBurrowArena, isInNetGuardianArena, isInBarnyardBlitzArena, isInReflexLabArena, isInQuiverQuestArena, isInSketchInvadersArena, isInMazeChomperArena, isInClankBrawlersArena, isInHoopStreakArena) {
         isInArenaFlow.value = isInArena
         isInCourtArenaFlow.value = isInCourtArena
         isInSoccerArenaFlow.value = isInSoccerArena
@@ -608,6 +623,7 @@ fun StrikeMotionApp(
         isInSketchInvadersArenaFlow.value = isInSketchInvadersArena
         isInMazeChomperArenaFlow.value = isInMazeChomperArena
         isInClankBrawlersArenaFlow.value = isInClankBrawlersArena
+        isInHoopStreakArenaFlow.value = isInHoopStreakArena
         viewModel.setInArena(isInArena)
     }
 
@@ -683,6 +699,12 @@ fun StrikeMotionApp(
             navController.popBackStack(ROUTE_HOME, inclusive = false)
         }
     }
+    LaunchedEffect(hoopStreakViewModel) {
+        hoopStreakViewModel.exitHomeEvents.collect {
+            hoopStreakViewModel.stopGameLoop()
+            navController.popBackStack(ROUTE_HOME, inclusive = false)
+        }
+    }
 
     LaunchedEffect(externalTvManager, settings.externalTvModeEnabled) {
         externalTvManager?.setExternalTvEnabled(settings.externalTvModeEnabled)
@@ -726,7 +748,7 @@ fun StrikeMotionApp(
     }
 
     val isSetupRoute = currentRoute in setOf(
-        ROUTE_SETUP, ROUTE_COURT_SETUP, ROUTE_SOCCER_SETUP, ROUTE_JUGLR_SETUP, ROUTE_AIRSLASH_SETUP, ROUTE_PADDLE_SMASH_SETUP, ROUTE_BLADE_ORCHARD_SETUP, ROUTE_BONK_BURROW_SETUP, ROUTE_NET_GUARDIAN_SETUP, ROUTE_BARNYARD_BLITZ_SETUP, ROUTE_REFLEX_LAB_SETUP, ROUTE_QUIVER_QUEST_SETUP, ROUTE_SKETCH_INVADERS_SETUP, ROUTE_MAZE_CHOMPER_SETUP, ROUTE_CLANK_BRAWLERS_SETUP
+        ROUTE_SETUP, ROUTE_COURT_SETUP, ROUTE_SOCCER_SETUP, ROUTE_JUGLR_SETUP, ROUTE_AIRSLASH_SETUP, ROUTE_PADDLE_SMASH_SETUP, ROUTE_BLADE_ORCHARD_SETUP, ROUTE_BONK_BURROW_SETUP, ROUTE_NET_GUARDIAN_SETUP, ROUTE_BARNYARD_BLITZ_SETUP, ROUTE_REFLEX_LAB_SETUP, ROUTE_QUIVER_QUEST_SETUP, ROUTE_SKETCH_INVADERS_SETUP, ROUTE_MAZE_CHOMPER_SETUP, ROUTE_CLANK_BRAWLERS_SETUP, ROUTE_HOOP_STREAK_SETUP
     )
     val isLobbyOrSetupRoute = currentRoute == ROUTE_HOME || isSetupRoute
     val hasCameraPermission = remember(currentRoute) {
@@ -751,11 +773,12 @@ fun StrikeMotionApp(
             ROUTE_SKETCH_INVADERS_SETUP -> TvLobbyGame.SKETCH_INVADERS
             ROUTE_MAZE_CHOMPER_SETUP -> TvLobbyGame.MAZE_CHOMPER
             ROUTE_CLANK_BRAWLERS_SETUP -> TvLobbyGame.CLANK_BRAWLERS
+            ROUTE_HOOP_STREAK_SETUP -> TvLobbyGame.HOOP_STREAK
             else -> null
         }
         val maxPlayers = when (setupGame) {
             TvLobbyGame.BOWLING -> 6
-            TvLobbyGame.COURT, TvLobbyGame.SOCCER, TvLobbyGame.PADDLE_SMASH, TvLobbyGame.BLADE_ORCHARD, TvLobbyGame.BONK_BURROW, TvLobbyGame.NET_GUARDIAN, TvLobbyGame.BARNYARD_BLITZ, TvLobbyGame.REFLEX_LAB, TvLobbyGame.QUIVER_QUEST, TvLobbyGame.SKETCH_INVADERS, TvLobbyGame.MAZE_CHOMPER, TvLobbyGame.CLANK_BRAWLERS -> 2
+            TvLobbyGame.COURT, TvLobbyGame.SOCCER, TvLobbyGame.PADDLE_SMASH, TvLobbyGame.BLADE_ORCHARD, TvLobbyGame.BONK_BURROW, TvLobbyGame.NET_GUARDIAN, TvLobbyGame.BARNYARD_BLITZ, TvLobbyGame.REFLEX_LAB, TvLobbyGame.QUIVER_QUEST, TvLobbyGame.SKETCH_INVADERS, TvLobbyGame.MAZE_CHOMPER, TvLobbyGame.CLANK_BRAWLERS, TvLobbyGame.HOOP_STREAK -> 2
             TvLobbyGame.JUGLR, TvLobbyGame.AIRSLASH -> 1
             null -> 6
         }
@@ -813,6 +836,7 @@ fun StrikeMotionApp(
                 onPlaySketchInvaders = { navController.navigate(ROUTE_SKETCH_INVADERS_SETUP) },
                 onPlayMazeChomper = { navController.navigate(ROUTE_MAZE_CHOMPER_SETUP) },
                 onPlayClankBrawlers = { navController.navigate(ROUTE_CLANK_BRAWLERS_SETUP) },
+                onPlayHoopStreak = { navController.navigate(ROUTE_HOOP_STREAK_SETUP) },
                 onOpenProShop = { navController.navigate(ROUTE_PRO_SHOP) },
                 onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
                 onOpenHallOfFame = { navController.navigate(ROUTE_HALL_OF_FAME) },
@@ -1525,6 +1549,36 @@ fun StrikeMotionApp(
             )
         }
 
+        composable(ROUTE_HOOP_STREAK_SETUP) {
+            HoopStreakSetupScreen(
+                setup = hoopStreakState.setup,
+                onUpdateSetup = hoopStreakViewModel::updateSetup,
+                onStartMatch = {
+                    hoopStreakViewModel.startNewMatch()
+                    navController.navigate(ROUTE_HOOP_STREAK_ARENA)
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(ROUTE_HOOP_STREAK_ARENA) {
+            HoopStreakArenaScreen(
+                state = hoopStreakState,
+                cameraLens = settings.cameraLens,
+                mirrorTracking = settings.mirrorTracking,
+                onPoseDetected = hoopStreakViewModel::onPoseDetected,
+                onTouchShoot = hoopStreakViewModel::onTouchShoot,
+                onSkipCalibration = hoopStreakViewModel::skipCalibration,
+                onTogglePause = hoopStreakViewModel::togglePause,
+                onToggleSound = hoopStreakViewModel::toggleSound,
+                onRematch = { hoopStreakViewModel.startNewMatch(skipCalibration = true) },
+                onExitHome = {
+                    hoopStreakViewModel.stopGameLoop()
+                    navController.popBackStack(ROUTE_HOME, inclusive = false)
+                }
+            )
+        }
+
         composable(ROUTE_AIRSLASH_SETUP) {
             AirSlashSetupScreen(
                 config = airSlashSetupConfig,
@@ -1774,6 +1828,7 @@ fun StrikeMotionApp(
             ROUTE_SKETCH_INVADERS_SETUP -> TvLobbyGame.SKETCH_INVADERS
             ROUTE_MAZE_CHOMPER_SETUP -> TvLobbyGame.MAZE_CHOMPER
             ROUTE_CLANK_BRAWLERS_SETUP -> TvLobbyGame.CLANK_BRAWLERS
+            ROUTE_HOOP_STREAK_SETUP -> TvLobbyGame.HOOP_STREAK
                         else -> nextSelected
                     }
                     val names = nextCheckedIn.map { it.name }
@@ -1849,6 +1904,10 @@ fun StrikeMotionApp(
                             clankBrawlersViewModel.startNewMatch()
                             navController.navigate(ROUTE_CLANK_BRAWLERS_ARENA)
                         }
+                        TvLobbyGame.HOOP_STREAK -> {
+                            hoopStreakViewModel.startNewMatch()
+                            navController.navigate(ROUTE_HOOP_STREAK_ARENA)
+                        }
                     }
                 }
 
@@ -1873,6 +1932,7 @@ fun StrikeMotionApp(
                         TvLobbyGame.SKETCH_INVADERS -> ROUTE_SKETCH_INVADERS_SETUP
                         TvLobbyGame.MAZE_CHOMPER -> ROUTE_MAZE_CHOMPER_SETUP
                         TvLobbyGame.CLANK_BRAWLERS -> ROUTE_CLANK_BRAWLERS_SETUP
+                        TvLobbyGame.HOOP_STREAK -> ROUTE_HOOP_STREAK_SETUP
                     }
                     navController.navigate(setupRoute)
                 } else if (isSetupRoute && (res.launchTriggered || res.skipCheckInTriggered)) {

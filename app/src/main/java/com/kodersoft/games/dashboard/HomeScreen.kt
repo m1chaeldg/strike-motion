@@ -132,6 +132,7 @@ fun HomeScreen(
     onPlaySketchInvaders: () -> Unit = {},
     onPlayMazeChomper: () -> Unit = {},
     onPlayClankBrawlers: () -> Unit = {},
+    onPlayHoopStreak: () -> Unit = {},
     onOpenProShop: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenHallOfFame: () -> Unit,
@@ -194,6 +195,7 @@ fun HomeScreen(
             GameId.SKETCH_INVADERS -> onPlaySketchInvaders()
             GameId.MAZE_CHOMPER -> onPlayMazeChomper()
             GameId.CLANK_BRAWLERS -> onPlayClankBrawlers()
+            GameId.HOOP_STREAK -> onPlayHoopStreak()
         }
     }
 

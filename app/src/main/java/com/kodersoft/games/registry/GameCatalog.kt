@@ -36,7 +36,8 @@ enum class GameId(val storageKey: String) {
     QUIVER_QUEST("quiverquest"),
     SKETCH_INVADERS("sketchinvaders"),
     MAZE_CHOMPER("mazechomper"),
-    CLANK_BRAWLERS("clankbrawlers")
+    CLANK_BRAWLERS("clankbrawlers"),
+    HOOP_STREAK("hoopstreak")
 }
 
 enum class DashboardLayoutMode(val label: String) {
@@ -327,6 +328,19 @@ object GameCatalog {
             contentColor = Color.White,
             icon = Icons.Filled.AccessibilityNew,
             featuredOrder = 15
+        ),
+        GameCatalogEntry(
+            id = GameId.HOOP_STREAK,
+            title = "Hoop Streak",
+            subtitle = "Arc-based basketball shootout with On Fire 2x streaks",
+            category = "Sports & Active Competition",
+            playerCapacityLabel = "1–2P",
+            controlHint = "Upward Shot & Flick",
+            primaryColor = ArcadeCoral,
+            rimColor = ArcadeCoralDark,
+            contentColor = Color.White,
+            icon = Icons.Filled.SportsScore,
+            featuredOrder = 16
         )
     )
 
