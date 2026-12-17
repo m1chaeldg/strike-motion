@@ -312,6 +312,16 @@ class StrikeMotionViewModel @JvmOverloads constructor(
                     musicVol = cfg.musicVolume,
                     sfxVol = cfg.sfxVolume
                 )
+                _matchConfig.update { current ->
+                    if (current.laneTheme == cfg.selectedLaneTheme && current.pinSetTheme == cfg.selectedPinSetTheme) {
+                        current
+                    } else {
+                        current.copy(
+                            laneTheme = cfg.selectedLaneTheme,
+                            pinSetTheme = cfg.selectedPinSetTheme
+                        )
+                    }
+                }
             }
         }
         viewModelScope.launch {

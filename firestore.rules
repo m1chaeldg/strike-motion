@@ -205,7 +205,6 @@ service cloud.firestore {
              isValidAchievementList(achs) &&
              (data.careerMatches > 0 || (
                data.bestScore == 0 &&
-               data.dailyStreak == 0 &&
                (achs.size() == 0 || achs.toSet().hasOnly([
                  'FIRST_STRIKE', 'DOUBLE_STRIKE', 'TURKEY', 'SLIDE_STRIKE',
                  'CHALLENGE_TURKEY', 'CHALLENGE_SPARES', 'CHALLENGE_CLEAN_140',
@@ -216,6 +215,7 @@ service cloud.firestore {
              data.totalStars <= (data.careerMatches + (data.careerStrikes / 3) + (achs.size() * 6)) &&
              data.selectedLaneTheme is string && isValidLaneTheme(data.selectedLaneTheme) &&
              data.selectedPinSetTheme is string && isValidPinSetTheme(data.selectedPinSetTheme) &&
+             data.selectedBallTheme is string && isValidBallTheme(data.selectedBallTheme) &&
              data.loadoutHatId is string && isValidHatId(data.loadoutHatId) &&
              data.loadoutCostumeId is string && isValidCostumeId(data.loadoutCostumeId) &&
              data.loadoutEyewearId is string && isValidEyewearId(data.loadoutEyewearId) &&
@@ -309,24 +309,24 @@ service cloud.firestore {
 
     function isValidProfileCreate(inc) {
       return isValidUserProfile(inc) &&
-             inc.careerMatches <= 30 &&
-             inc.strikeCoins <= ((inc.careerMatches * 500) + 500) &&
-             inc.giftTokens <= ((inc.careerMatches * 4) + 2) &&
-             inc.dailyStreak <= (inc.careerMatches + 1) &&
+             inc.careerMatches <= 50 &&
+             inc.strikeCoins <= ((inc.careerMatches * 600) + 5000) &&
+             inc.giftTokens <= ((inc.careerMatches * 4) + 20) &&
+             inc.dailyStreak <= 365 &&
              inc.keys().hasAll([
                'userId', 'displayName', 'bestScore', 'careerMatches', 'careerStrikes',
                'strikeCoins', 'giftTokens', 'rewardMeterPoints', 'dailyStreak',
                'lastPlayEpochDay', 'totalStars', 'selectedLaneTheme', 'selectedPinSetTheme',
-               'loadoutHatId', 'loadoutCostumeId', 'loadoutEyewearId', 'loadoutTitleId',
-               'loadoutSkinTone', 'loadoutHairColor', 'ownedCosmeticIds',
+               'selectedBallTheme', 'loadoutHatId', 'loadoutCostumeId', 'loadoutEyewearId',
+               'loadoutTitleId', 'loadoutSkinTone', 'loadoutHairColor', 'ownedCosmeticIds',
                'giftBoardUnlockKeys', 'unlockedAchievementIds', 'createdAt', 'updatedAt'
              ]) &&
              inc.keys().hasOnly([
                'userId', 'displayName', 'bestScore', 'careerMatches', 'careerStrikes',
                'strikeCoins', 'giftTokens', 'rewardMeterPoints', 'dailyStreak',
                'lastPlayEpochDay', 'totalStars', 'selectedLaneTheme', 'selectedPinSetTheme',
-               'loadoutHatId', 'loadoutCostumeId', 'loadoutEyewearId', 'loadoutTitleId',
-               'loadoutSkinTone', 'loadoutHairColor', 'ownedCosmeticIds',
+               'selectedBallTheme', 'loadoutHatId', 'loadoutCostumeId', 'loadoutEyewearId',
+               'loadoutTitleId', 'loadoutSkinTone', 'loadoutHairColor', 'ownedCosmeticIds',
                'giftBoardUnlockKeys', 'unlockedAchievementIds', 'createdAt', 'updatedAt'
              ]);
     }
@@ -337,15 +337,15 @@ service cloud.firestore {
              inc.userId == ext.userId &&
              inc.createdAt == ext.createdAt &&
              inc.updatedAt >= ext.updatedAt &&
-             matchDelta >= 0 && matchDelta <= 25 &&
+             matchDelta >= 0 && matchDelta <= 50 &&
              inc.careerStrikes >= ext.careerStrikes &&
              (inc.careerStrikes - ext.careerStrikes) <= ((matchDelta * 72) + 12) &&
              inc.bestScore >= ext.bestScore &&
-             (inc.strikeCoins - ext.strikeCoins) <= ((matchDelta * 500) + 300) &&
-             (inc.giftTokens - ext.giftTokens) <= ((matchDelta * 4) + 1) &&
-             (inc.dailyStreak - ext.dailyStreak) <= (matchDelta + 1) &&
+             (inc.strikeCoins - ext.strikeCoins) <= ((matchDelta * 600) + 3000) &&
+             (inc.giftTokens - ext.giftTokens) <= ((matchDelta * 4) + 15) &&
+             (inc.dailyStreak - ext.dailyStreak) <= (matchDelta + 30) &&
              inc.ownedCosmeticIds.size() >= ext.ownedCosmeticIds.size() &&
-             (inc.ownedCosmeticIds.size() - ext.ownedCosmeticIds.size()) <= 15 &&
+             (inc.ownedCosmeticIds.size() - ext.ownedCosmeticIds.size()) <= 30 &&
              inc.ownedCosmeticIds.toSet().hasAll(ext.ownedCosmeticIds.toSet()) &&
              inc.giftBoardUnlockKeys.size() >= ext.giftBoardUnlockKeys.size() &&
              inc.giftBoardUnlockKeys.toSet().hasAll(ext.giftBoardUnlockKeys.toSet()) &&
@@ -355,8 +355,8 @@ service cloud.firestore {
                'displayName', 'bestScore', 'careerMatches', 'careerStrikes',
                'strikeCoins', 'giftTokens', 'rewardMeterPoints', 'dailyStreak',
                'lastPlayEpochDay', 'totalStars', 'selectedLaneTheme', 'selectedPinSetTheme',
-               'loadoutHatId', 'loadoutCostumeId', 'loadoutEyewearId', 'loadoutTitleId',
-               'loadoutSkinTone', 'loadoutHairColor', 'ownedCosmeticIds',
+               'selectedBallTheme', 'loadoutHatId', 'loadoutCostumeId', 'loadoutEyewearId',
+               'loadoutTitleId', 'loadoutSkinTone', 'loadoutHairColor', 'ownedCosmeticIds',
                'giftBoardUnlockKeys', 'unlockedAchievementIds', 'updatedAt'
              ]);
     }

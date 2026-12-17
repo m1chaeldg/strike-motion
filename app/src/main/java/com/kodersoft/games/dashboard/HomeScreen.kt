@@ -151,7 +151,8 @@ fun HomeScreen(
     onOpenHallOfFame: () -> Unit,
     onOpenPlayHistory: () -> Unit = {},
     onOpenTutorial: () -> Unit,
-    onQuickFlipCamera: () -> Unit
+    onQuickFlipCamera: () -> Unit,
+    onRetryCloudSync: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var hasCameraPermission by remember {
@@ -408,7 +409,8 @@ fun HomeScreen(
                                 hoveredTargetId = hoveredTargetId,
                                 onOpenProShop = onOpenProShop,
                                 onOpenHallOfFame = onOpenHallOfFame,
-                                onOpenPlayHistory = onOpenPlayHistory
+                                onOpenPlayHistory = onOpenPlayHistory,
+                                onRetryCloudSync = onRetryCloudSync
                             )
                         }
 
@@ -518,7 +520,8 @@ fun HomeScreen(
                         hoveredTargetId = hoveredTargetId,
                         onOpenProShop = onOpenProShop,
                         onOpenHallOfFame = onOpenHallOfFame,
-                        onOpenPlayHistory = onOpenPlayHistory
+                        onOpenPlayHistory = onOpenPlayHistory,
+                        onRetryCloudSync = onRetryCloudSync
                     )
 
                     TvMotionHubTipCard(

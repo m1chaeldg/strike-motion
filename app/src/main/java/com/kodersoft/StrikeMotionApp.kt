@@ -208,13 +208,22 @@ fun StrikeMotionApp(
         externalTvManager?.setExternalTvEnabled(settings.externalTvModeEnabled)
     }
 
-    DisposableEffect(lifecycleOwner, externalTvManager, viewModel) {
+    DisposableEffect(lifecycleOwner, externalTvManager, viewModel, cloudViewModel) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_START -> externalTvManager?.start()
+                Lifecycle.Event.ON_START -> {
+                    externalTvManager?.start()
+                    cloudViewModel?.syncIfNeeded()
+                }
                 Lifecycle.Event.ON_RESUME -> viewModel.setAppForeground(true)
-                Lifecycle.Event.ON_PAUSE -> viewModel.setAppForeground(false)
-                Lifecycle.Event.ON_STOP -> externalTvManager?.stop()
+                Lifecycle.Event.ON_PAUSE -> {
+                    viewModel.setAppForeground(false)
+                    cloudViewModel?.triggerFlushInBackground()
+                }
+                Lifecycle.Event.ON_STOP -> {
+                    externalTvManager?.stop()
+                    cloudViewModel?.triggerFlushInBackground()
+                }
                 else -> {}
             }
         }

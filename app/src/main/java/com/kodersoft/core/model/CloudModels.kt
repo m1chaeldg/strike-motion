@@ -23,6 +23,7 @@ data class UserCloudProfile(
     val totalStars: Long = 0L,
     val selectedLaneTheme: String = LaneTheme.SUNLIT_MAPLE.name,
     val selectedPinSetTheme: String = PinSetTheme.CLASSIC_RED.name,
+    val selectedBallTheme: String = BallTheme.CORAL_SWIRL.name,
     val loadoutHatId: String = "hat_none",
     val loadoutCostumeId: String = "costume_classic_polo",
     val loadoutEyewearId: String = "eye_none",

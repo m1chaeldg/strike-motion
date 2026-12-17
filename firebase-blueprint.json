@@ -57,6 +57,10 @@
           "type": "string",
           "description": "Equipped PinSetTheme enum name."
         },
+        "selectedBallTheme": {
+          "type": "string",
+          "description": "Equipped BallTheme enum name for Player 1."
+        },
         "loadoutHatId": {
           "type": "string",
           "description": "Equipped cosmetic hat ID."
@@ -118,6 +122,7 @@
         "totalStars",
         "selectedLaneTheme",
         "selectedPinSetTheme",
+        "selectedBallTheme",
         "loadoutHatId",
         "loadoutCostumeId",
         "loadoutEyewearId",

@@ -5,10 +5,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.kodersoft.core.model.AchievementId
+import com.kodersoft.core.model.AppSettings
+import com.kodersoft.core.model.BallTheme
 import com.kodersoft.core.model.BowlerLoadout
 import com.kodersoft.core.model.CloudAccountState
 import com.kodersoft.core.model.CloudSyncStatus
 import com.kodersoft.core.model.CosmeticCatalog
+import com.kodersoft.core.model.CosmeticCategory
 import com.kodersoft.core.model.GameMode
 import com.kodersoft.core.model.LaneTheme
 import com.kodersoft.core.model.LeaderboardEntry
@@ -17,6 +20,7 @@ import com.kodersoft.core.model.UserCloudMatch
 import com.kodersoft.core.model.UserCloudProfile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -30,6 +34,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class CloudSyncViewModel(
@@ -40,6 +47,13 @@ class CloudSyncViewModel(
     initialDisplayName: String,
     initialEmail: String
 ) : ViewModel() {
+
+    private data class SyncSnapshot(
+        val signature: String,
+        val loadoutSignature: String,
+        val loadout: BowlerLoadout,
+        val selectedBallTheme: String
+    )
 
     private val displayNameClean = initialDisplayName.trim().take(40).ifBlank { "Bowler" }
 
@@ -82,9 +96,11 @@ class CloudSyncViewModel(
                 initialValue = CloudUiState.Loading
             )
 
+    private val syncMutex = Mutex()
     private var initialMergeCompleted = false
     private var lastSyncedSignature: String? = null
     private var lastSyncedLoadoutSignature: String? = null
+    private var lastKnownCloudBestScore: Int = 0
     private var syncedMatchTimestamps = mutableSetOf<Long>()
     private var pendingPushJob: Job? = null
 
@@ -101,61 +117,157 @@ class CloudSyncViewModel(
         }
     }
 
+    fun syncIfNeeded() {
+        viewModelScope.launch {
+            if (!initialMergeCompleted || _accountState.value.syncStatus == CloudSyncStatus.OFFLINE_OR_ERROR) {
+                performFullCloudSync(isInitial = !initialMergeCompleted)
+            } else {
+                flushPendingSync()
+            }
+        }
+    }
+
+    fun triggerFlushInBackground() {
+        viewModelScope.launch {
+            flushPendingSync()
+        }
+    }
+
+    suspend fun flushPendingSync() {
+        pendingPushJob?.cancel()
+        pendingPushJob = null
+        withContext(NonCancellable) {
+            syncMutex.withLock {
+                if (!initialMergeCompleted) {
+                    performFullCloudSyncLocked(isInitial = true)
+                } else {
+                    val snapshot = readCurrentSyncSnapshot()
+                    val isDirty = snapshot.signature != lastSyncedSignature
+                    val needsRetry = _accountState.value.syncStatus == CloudSyncStatus.OFFLINE_OR_ERROR
+                    if (isDirty || needsRetry) {
+                        val pushSuccess = pushLocalStateToCloudLocked(
+                            loadoutChanged = snapshot.loadoutSignature != lastSyncedLoadoutSignature,
+                            loadout = snapshot.loadout,
+                            selectedBallTheme = snapshot.selectedBallTheme
+                        )
+                        if (pushSuccess) {
+                            lastSyncedSignature = snapshot.signature
+                            lastSyncedLoadoutSignature = snapshot.loadoutSignature
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     fun retryLeaderboard() {
         leaderboardRetryTrigger.update { it + 1 }
     }
 
     private fun startReactiveSyncObserver() {
         viewModelScope.launch {
-            combine(
+            val roomProgressFlow = combine(
                 scoreRepository.wallet,
                 scoreRepository.ownedCosmeticIds,
                 scoreRepository.giftBoardUnlocks,
                 scoreRepository.unlockedAchievements,
-                scoreRepository.topScores,
+                scoreRepository.topScores
+            ) { wallet, owned, boards, achs, scores ->
+                listOf(wallet, owned, boards, achs, scores)
+            }
+
+            val profileAndSettingsFlow = combine(
                 settingsRepository.bowlerLoadoutFlow,
-                settingsRepository.settingsFlow
-            ) { values ->
-                val wallet = values[0]
-                val owned = values[1]
-                val boards = values[2]
-                val achs = values[3]
-                val scores = values[4]
-                val loadout = values[5] as BowlerLoadout
-                val appSettings = values[6] as com.kodersoft.core.model.AppSettings
-                Triple(
-                    listOf(
-                        wallet,
-                        owned,
-                        boards,
-                        achs,
-                        scores,
-                        loadout,
-                        appSettings.selectedLaneTheme,
-                        appSettings.selectedPinSetTheme
-                    ).hashCode().toString(),
-                    "${loadout.hatId}|${loadout.costumeId}|${loadout.eyewearId}|${loadout.titleId}|${loadout.skinToneIndex}|${loadout.hairColorIndex}",
-                    loadout
+                settingsRepository.settingsFlow,
+                scoreRepository.bowlerProfiles
+            ) { loadout, appSettings, profiles ->
+                Triple(loadout, appSettings, profiles)
+            }
+
+            combine(roomProgressFlow, profileAndSettingsFlow) { roomData, profileData ->
+                val (loadout, appSettings, profiles) = profileData
+                val slot1BallTheme = profiles.firstOrNull { it.slotIndex == 1 }?.ballThemeName
+                    ?: BallTheme.CORAL_SWIRL.name
+                buildSyncSnapshot(
+                    roomStateKey = roomData,
+                    loadout = loadout,
+                    appSettings = appSettings,
+                    slot1BallTheme = slot1BallTheme
                 )
-            }.collect { (sig, loadoutSig, loadout) ->
+            }.collect { snapshot ->
                 if (!initialMergeCompleted) return@collect
-                if (sig == lastSyncedSignature) return@collect
+                if (snapshot.signature == lastSyncedSignature) return@collect
 
                 pendingPushJob?.cancel()
                 pendingPushJob = viewModelScope.launch {
-                    delay(700L)
-                    pushLocalStateToCloud(
-                        loadoutChanged = loadoutSig != lastSyncedLoadoutSignature,
-                        loadout = loadout
-                    )
-                    lastSyncedSignature = sig
-                    lastSyncedLoadoutSignature = loadoutSig
+                    delay(250L)
+                    syncMutex.withLock {
+                        if (!initialMergeCompleted) return@withLock
+                        val pushSuccess = pushLocalStateToCloudLocked(
+                            loadoutChanged = snapshot.loadoutSignature != lastSyncedLoadoutSignature,
+                            loadout = snapshot.loadout,
+                            selectedBallTheme = snapshot.selectedBallTheme
+                        )
+                        if (pushSuccess) {
+                            lastSyncedSignature = snapshot.signature
+                            lastSyncedLoadoutSignature = snapshot.loadoutSignature
+                        }
+                    }
                 }
             }
         }
     }
 
+    private suspend fun readCurrentSyncSnapshot(): SyncSnapshot {
+        val wallet = scoreRepository.ensureWalletInitialized()
+        val owned = scoreRepository.getOwnedCosmeticIdsOnce()
+        val boards = scoreRepository.getGiftBoardUnlocksOnce()
+        val achs = scoreRepository.getUnlockedAchievementsOnce()
+        val scores = scoreRepository.getTopScoresOnce()
+        val loadout = settingsRepository.bowlerLoadoutFlow.first()
+        val appSettings = settingsRepository.settingsFlow.first()
+        val slot1BallTheme = scoreRepository.getBowlerProfile(1)?.ballThemeName
+            ?: BallTheme.CORAL_SWIRL.name
+
+        return buildSyncSnapshot(
+            roomStateKey = listOf(wallet, owned, boards, achs, scores),
+            loadout = loadout,
+            appSettings = appSettings,
+            slot1BallTheme = slot1BallTheme
+        )
+    }
+
+    private fun buildSyncSnapshot(
+        roomStateKey: List<Any?>,
+        loadout: BowlerLoadout,
+        appSettings: AppSettings,
+        slot1BallTheme: String
+    ): SyncSnapshot {
+        val normalizedBall = BallTheme.entries.firstOrNull { it.name == slot1BallTheme }?.name
+            ?: BallTheme.CORAL_SWIRL.name
+        val sig = listOf(
+            roomStateKey,
+            loadout,
+            appSettings.selectedLaneTheme,
+            appSettings.selectedPinSetTheme,
+            normalizedBall
+        ).hashCode().toString()
+        val loadoutSig = "${loadout.hatId}|${loadout.costumeId}|${loadout.eyewearId}|${loadout.titleId}|${loadout.skinToneIndex}|${loadout.hairColorIndex}|$normalizedBall"
+        return SyncSnapshot(
+            signature = sig,
+            loadoutSignature = loadoutSig,
+            loadout = loadout,
+            selectedBallTheme = normalizedBall
+        )
+    }
+
     private suspend fun performFullCloudSync(isInitial: Boolean) {
+        syncMutex.withLock {
+            performFullCloudSyncLocked(isInitial = isInitial)
+        }
+    }
+
+    private suspend fun performFullCloudSyncLocked(isInitial: Boolean) {
         _accountState.update { it.copy(syncStatus = CloudSyncStatus.SYNCING, lastError = null) }
 
         val profileResult = cloudRepository.fetchUserProfile(currentUserId)
@@ -167,6 +279,11 @@ class CloudSyncViewModel(
             return
         }
 
+        lastKnownCloudBestScore = maxOf(
+            lastKnownCloudBestScore,
+            settingsRepository.getCloudBestScore(currentUserId)
+        )
+
         val cloudProfile = profileResult.getOrNull()
         val localWallet = scoreRepository.ensureWalletInitialized()
         val localOwned = scoreRepository.getOwnedCosmeticIdsOnce().toSet()
@@ -174,8 +291,15 @@ class CloudSyncViewModel(
         val localAchievements = scoreRepository.getUnlockedAchievementsOnce()
         val localLoadout = settingsRepository.bowlerLoadoutFlow.first()
         val localSettings = settingsRepository.settingsFlow.first()
+        val lastRestoredUid = settingsRepository.getLastCloudRestoredUid()
 
         if (cloudProfile != null) {
+            val cloudBest = cloudProfile.bestScore.toInt().coerceIn(0, 450)
+            if (cloudBest > lastKnownCloudBestScore) {
+                lastKnownCloudBestScore = cloudBest
+                settingsRepository.updateCloudBestScore(currentUserId, cloudBest)
+            }
+
             // Merge cloud achievements into local Room
             cloudProfile.unlockedAchievementIds.forEach { achName ->
                 val ach = AchievementId.entries.firstOrNull { it.name == achName }
@@ -202,7 +326,10 @@ class CloudSyncViewModel(
             // Merge wallet safely: restore cloud wallet on fresh install, otherwise preserve max progress
             val isFreshLocalDevice = localWallet.careerMatches == 0 &&
                 localWallet.strikeCoins == 0 &&
+                localWallet.rewardMeterPoints == 0 &&
+                localWallet.dailyStreak == 0 &&
                 localOwned.isEmpty() &&
+                localBoardUnlocks.isEmpty() &&
                 localAchievements.isEmpty()
 
             scoreRepository.updateWallet { current ->
@@ -229,30 +356,72 @@ class CloudSyncViewModel(
                 }
             }
 
-            // Restore cloud bowler loadout & themes if local is still default
+            val mergedOwnedSet = scoreRepository.getOwnedCosmeticIdsOnce().toSet()
             val defaultLoadout = BowlerLoadout()
-            if (isInitial && localLoadout == defaultLoadout) {
-                settingsRepository.saveBowlerLoadout(
-                    BowlerLoadout(
-                        hatId = cloudProfile.loadoutHatId.ifBlank { defaultLoadout.hatId },
-                        costumeId = cloudProfile.loadoutCostumeId.ifBlank { defaultLoadout.costumeId },
-                        eyewearId = cloudProfile.loadoutEyewearId.ifBlank { defaultLoadout.eyewearId },
-                        titleId = cloudProfile.loadoutTitleId.ifBlank { defaultLoadout.titleId },
-                        skinToneIndex = cloudProfile.loadoutSkinTone.toInt().coerceIn(0, CosmeticCatalog.skinTones.lastIndex),
-                        hairColorIndex = cloudProfile.loadoutHairColor.toInt().coerceIn(0, CosmeticCatalog.hairColors.lastIndex)
-                    )
+            val shouldRestoreLoadout = isFreshLocalDevice ||
+                (isInitial && (localLoadout == defaultLoadout || lastRestoredUid != currentUserId))
+
+            if (shouldRestoreLoadout) {
+                val restoredLoadout = BowlerLoadout(
+                    hatId = resolveOwnedLoadoutItem(cloudProfile.loadoutHatId, CosmeticCategory.HAT, defaultLoadout.hatId, mergedOwnedSet),
+                    costumeId = resolveOwnedLoadoutItem(cloudProfile.loadoutCostumeId, CosmeticCategory.COSTUME, defaultLoadout.costumeId, mergedOwnedSet),
+                    eyewearId = resolveOwnedLoadoutItem(cloudProfile.loadoutEyewearId, CosmeticCategory.EYEWEAR, defaultLoadout.eyewearId, mergedOwnedSet),
+                    titleId = resolveOwnedLoadoutItem(cloudProfile.loadoutTitleId, CosmeticCategory.TITLE, defaultLoadout.titleId, mergedOwnedSet),
+                    skinToneIndex = cloudProfile.loadoutSkinTone.toInt().coerceIn(0, CosmeticCatalog.skinTones.lastIndex),
+                    hairColorIndex = cloudProfile.loadoutHairColor.toInt().coerceIn(0, CosmeticCatalog.hairColors.lastIndex)
                 )
+                settingsRepository.saveBowlerLoadout(restoredLoadout)
+
+                scoreRepository.ensureDefaultProfilesInitialized(
+                    player1Name = displayNameClean,
+                    player1Loadout = restoredLoadout
+                )
+                val slot1 = scoreRepository.getBowlerProfile(1)
+                if (slot1 != null) {
+                    val cloudBall = BallTheme.entries.firstOrNull { it.name == cloudProfile.selectedBallTheme }
+                    val unlockedStars = cloudProfile.totalStars.toInt()
+                    val restoredBallName = if (cloudBall != null &&
+                        (unlockedStars >= cloudBall.requiredStars || mergedOwnedSet.contains(CosmeticCatalog.ballCoinKey(cloudBall)))
+                    ) {
+                        cloudBall.name
+                    } else {
+                        slot1.ballThemeName
+                    }
+                    val restoredName = if (slot1.name == "Player 1" && cloudProfile.displayName.isNotBlank() && cloudProfile.displayName != "Bowler") {
+                        cloudProfile.displayName.take(18)
+                    } else {
+                        slot1.name
+                    }
+                    scoreRepository.saveBowlerProfile(
+                        slot1.copy(
+                            name = restoredName,
+                            ballThemeName = restoredBallName,
+                            hatId = restoredLoadout.hatId,
+                            costumeId = restoredLoadout.costumeId,
+                            eyewearId = restoredLoadout.eyewearId,
+                            titleId = restoredLoadout.titleId,
+                            skinToneIndex = restoredLoadout.skinToneIndex,
+                            hairColorIndex = restoredLoadout.hairColorIndex
+                        )
+                    )
+                }
             }
-            if (isInitial && localSettings.selectedLaneTheme == LaneTheme.SUNLIT_MAPLE) {
+
+            if (shouldRestoreLoadout || (isInitial && localSettings.selectedLaneTheme == LaneTheme.SUNLIT_MAPLE)) {
                 LaneTheme.entries.firstOrNull { it.name == cloudProfile.selectedLaneTheme }?.let {
                     settingsRepository.setSelectedLaneTheme(it)
                 }
             }
-            if (isInitial && localSettings.selectedPinSetTheme == PinSetTheme.CLASSIC_RED) {
+            if (shouldRestoreLoadout || (isInitial && localSettings.selectedPinSetTheme == PinSetTheme.CLASSIC_RED)) {
                 PinSetTheme.entries.firstOrNull { it.name == cloudProfile.selectedPinSetTheme }?.let {
                     settingsRepository.setSelectedPinSetTheme(it)
                 }
             }
+            if (lastRestoredUid != currentUserId) {
+                settingsRepository.setLastCloudRestoredUid(currentUserId)
+            }
+        } else if (lastRestoredUid != currentUserId) {
+            settingsRepository.setLastCloudRestoredUid(currentUserId)
         }
 
         // Pull cloud match history and merge into local Room
@@ -282,17 +451,34 @@ class CloudSyncViewModel(
         }
 
         // Push merged state back up to Firestore (profile, unsynced matches, and leaderboard personal bests)
-        val finalLoadout = settingsRepository.bowlerLoadoutFlow.first()
-        val pushSuccess = pushLocalStateToCloud(loadoutChanged = false, loadout = finalLoadout)
+        val snapshot = readCurrentSyncSnapshot()
+        val pushSuccess = pushLocalStateToCloudLocked(
+            loadoutChanged = false,
+            loadout = snapshot.loadout,
+            selectedBallTheme = snapshot.selectedBallTheme
+        )
         if (pushSuccess) {
             initialMergeCompleted = true
-            lastSyncedLoadoutSignature = "${finalLoadout.hatId}|${finalLoadout.costumeId}|${finalLoadout.eyewearId}|${finalLoadout.titleId}|${finalLoadout.skinToneIndex}|${finalLoadout.hairColorIndex}"
+            lastSyncedSignature = snapshot.signature
+            lastSyncedLoadoutSignature = snapshot.loadoutSignature
         }
     }
 
-    private suspend fun pushLocalStateToCloud(
+    private fun resolveOwnedLoadoutItem(
+        rawId: String,
+        category: CosmeticCategory,
+        defaultId: String,
+        ownedSet: Set<String>
+    ): String {
+        val item = CosmeticCatalog.byId(rawId.trim()) ?: return defaultId
+        if (item.category != category) return defaultId
+        return if (item.isDefaultFree || item.id in ownedSet) item.id else defaultId
+    }
+
+    private suspend fun pushLocalStateToCloudLocked(
         loadoutChanged: Boolean,
-        loadout: BowlerLoadout
+        loadout: BowlerLoadout,
+        selectedBallTheme: String
     ): Boolean {
         _accountState.update { it.copy(syncStatus = CloudSyncStatus.SYNCING, lastError = null) }
 
@@ -301,7 +487,12 @@ class CloudSyncViewModel(
         val ownedSet = owned.toSet()
         val boards = scoreRepository.getGiftBoardUnlocksOnce()
         val achievements = scoreRepository.getUnlockedAchievementsOnce()
-        val bestScore = scoreRepository.getBestScoreOnce()
+        val localBestScore = scoreRepository.getBestScoreOnce()
+        val bestScore = maxOf(localBestScore, lastKnownCloudBestScore)
+        if (bestScore > lastKnownCloudBestScore) {
+            lastKnownCloudBestScore = bestScore
+            settingsRepository.updateCloudBestScore(currentUserId, bestScore)
+        }
         val recentMatches = scoreRepository.getRecentMatchesOnce()
         val topScores = scoreRepository.getTopScoresOnce()
         val appSettings = settingsRepository.settingsFlow.first()
@@ -324,6 +515,7 @@ class CloudSyncViewModel(
             totalStars = totalStars.toLong(),
             selectedLaneTheme = appSettings.selectedLaneTheme.name,
             selectedPinSetTheme = appSettings.selectedPinSetTheme.name,
+            selectedBallTheme = selectedBallTheme,
             loadoutHatId = loadout.hatId,
             loadoutCostumeId = loadout.costumeId,
             loadoutEyewearId = loadout.eyewearId,

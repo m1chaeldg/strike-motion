@@ -700,9 +700,26 @@ class PaddleSmashViewModel(application: Application) : AndroidViewModel(applicat
         viewModelScope.launch {
             val coinsEarned = (state.score / 80).coerceIn(5, 180) + if (won) 60 else 0
             val xpEarned = (state.score / 25).coerceIn(15, 450)
+            val currentEpochDay = System.currentTimeMillis() / 86_400_000L
+            val wallet = scoreRepository.ensureWalletInitialized()
+            val newDailyStreak = when {
+                wallet.lastPlayEpochDay == 0L -> 1
+                currentEpochDay == wallet.lastPlayEpochDay -> wallet.dailyStreak.coerceAtLeast(1)
+                currentEpochDay == wallet.lastPlayEpochDay + 1L -> wallet.dailyStreak + 1
+                else -> 1
+            }
+            val totalMeterPoints = wallet.rewardMeterPoints.coerceIn(0, RewardCalculator.POINTS_PER_GIFT_TOKEN - 1) + xpEarned
+            val giftTokensEarned = totalMeterPoints / RewardCalculator.POINTS_PER_GIFT_TOKEN
+            val rewardPointsAfter = totalMeterPoints % RewardCalculator.POINTS_PER_GIFT_TOKEN
+
             val summary = MatchRewardSummary(
                 totalCoinsEarned = coinsEarned,
-                rewardPointsAdded = xpEarned
+                rewardPointsBefore = wallet.rewardMeterPoints.coerceIn(0, RewardCalculator.POINTS_PER_GIFT_TOKEN - 1),
+                rewardPointsAdded = xpEarned,
+                rewardPointsAfter = rewardPointsAfter,
+                giftTokensEarned = giftTokensEarned,
+                newDailyStreak = newDailyStreak,
+                isFirstMatchToday = currentEpochDay > wallet.lastPlayEpochDay
             )
             scoreRepository.saveCompletedPaddleSmashMatch(
                 playModeLabel = state.config.mode.label,
@@ -715,6 +732,18 @@ class PaddleSmashViewModel(application: Application) : AndroidViewModel(applicat
                 powerUpsCaught = state.powerUpsCaught,
                 won = won
             )
+            scoreRepository.updateWallet { w ->
+                w.copy(
+                    strikeCoins = w.strikeCoins + coinsEarned,
+                    giftTokens = w.giftTokens + giftTokensEarned,
+                    rewardMeterPoints = rewardPointsAfter,
+                    dailyStreak = newDailyStreak,
+                    lastPlayEpochDay = maxOf(w.lastPlayEpochDay, currentEpochDay)
+                )
+            }
+            if (settings.value.soundEnabled && coinsEarned > 0) {
+                soundEngine.playCoinEarned()
+            }
             _uiState.update { it.copy(rewardSummary = summary) }
         }
     }

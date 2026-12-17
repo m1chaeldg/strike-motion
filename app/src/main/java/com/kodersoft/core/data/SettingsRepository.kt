@@ -95,6 +95,8 @@ class SettingsRepository(private val context: Context) {
 
         fun gameLaunchCountKey(id: GameId) = intPreferencesKey("game_launch_count_${id.storageKey}")
         fun gameLastLaunchKey(id: GameId) = longPreferencesKey("game_last_launch_${id.storageKey}")
+        val LAST_CLOUD_RESTORED_UID = stringPreferencesKey("last_cloud_restored_uid")
+        fun cloudBestScoreKey(uid: String) = intPreferencesKey("cloud_best_score_$uid")
     }
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
@@ -413,6 +415,27 @@ class SettingsRepository(private val context: Context) {
             val current = prefs[key] ?: 0
             if (score > current) {
                 prefs[key] = score
+            }
+        }
+    }
+
+    suspend fun getLastCloudRestoredUid(): String? =
+        context.settingsDataStore.data.first()[Keys.LAST_CLOUD_RESTORED_UID]
+
+    suspend fun setLastCloudRestoredUid(uid: String) {
+        context.settingsDataStore.edit { it[Keys.LAST_CLOUD_RESTORED_UID] = uid }
+    }
+
+    suspend fun getCloudBestScore(uid: String): Int =
+        (context.settingsDataStore.data.first()[Keys.cloudBestScoreKey(uid)] ?: 0).coerceIn(0, 450)
+
+    suspend fun updateCloudBestScore(uid: String, score: Int) {
+        val clamped = score.coerceIn(0, 450)
+        val key = Keys.cloudBestScoreKey(uid)
+        context.settingsDataStore.edit { prefs ->
+            val current = prefs[key] ?: 0
+            if (clamped > current) {
+                prefs[key] = clamped
             }
         }
     }

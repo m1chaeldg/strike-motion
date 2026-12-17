@@ -23,6 +23,9 @@ import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
@@ -43,6 +46,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kodersoft.R
 import com.kodersoft.core.data.CareerStatsSummary
+import com.kodersoft.core.model.CloudSyncStatus
 import com.kodersoft.games.registry.DashboardBackgroundTheme
 import com.kodersoft.games.registry.DashboardLayoutMode
 import com.kodersoft.games.registry.DashboardPreferences
@@ -583,14 +588,24 @@ fun DashboardProfileAndQuickActions(
     hoveredTargetId: String?,
     onOpenProShop: () -> Unit,
     onOpenHallOfFame: () -> Unit,
-    onOpenPlayHistory: () -> Unit
+    onOpenPlayHistory: () -> Unit,
+    onRetryCloudSync: () -> Unit = {}
 ) {
     val titleName = CosmeticCatalog.byId(loadout.titleId)?.name ?: "Alley Rookie"
     val headingText = if (cloudAccount.displayName.isNotBlank() && cloudAccount.displayName != "Bowler") {
-        "${cloudAccount.displayName} â€¢ $titleName"
+        "${cloudAccount.displayName} \u2022 $titleName"
     } else {
         titleName
     }
+    val isSignedInCloudAccount = cloudAccount.userId.isNotBlank() &&
+        cloudAccount.displayName != "Local Player"
+    val (syncLabel, syncColor, syncIcon) = when {
+        !isSignedInCloudAccount -> Triple("Local Mode", Color.White.copy(alpha = 0.7f), Icons.Filled.CloudOff)
+        cloudAccount.syncStatus == CloudSyncStatus.SYNCED -> Triple("Cloud Synced", ArcadeMint, Icons.Filled.CloudDone)
+        cloudAccount.syncStatus == CloudSyncStatus.SYNCING -> Triple("Syncing...", ArcadeAqua, Icons.Filled.CloudSync)
+        else -> Triple("Sync Retry", ArcadeCoral, Icons.Filled.CloudOff)
+    }
+    val canTapRetry = isSignedInCloudAccount && cloudAccount.syncStatus == CloudSyncStatus.OFFLINE_OR_ERROR
 
     Surface(
         shape = RoundedCornerShape(22.dp),
@@ -623,13 +638,53 @@ fun DashboardProfileAndQuickActions(
                     ringColor = if (wallet.giftTokens > 0) ArcadeBerry else ArcadeGold
                 )
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = headingText,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = headingText,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = syncColor.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, syncColor.copy(alpha = 0.45f)),
+                            modifier = if (canTapRetry) {
+                                Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(onClick = onRetryCloudSync)
+                                    .testTag("home_cloud_sync_badge")
+                            } else {
+                                Modifier.testTag("home_cloud_sync_badge")
+                            }
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Icon(
+                                    imageVector = syncIcon,
+                                    contentDescription = syncLabel,
+                                    tint = syncColor,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Text(
+                                    text = syncLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = syncColor,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -647,7 +702,7 @@ fun DashboardProfileAndQuickActions(
                             )
                         }
                         Text(
-                            text = "â€¢ Best ${careerStats.highScore} â€¢ ${careerStats.totalMatches} Matches",
+                            text = "\u2022 Best ${careerStats.highScore} \u2022 ${careerStats.totalMatches} Matches",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.72f),
                             maxLines = 1,

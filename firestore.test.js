@@ -33,6 +33,7 @@ function validProfilePayload(uid, overrides = {}) {
     totalStars: 18,
     selectedLaneTheme: "SUNLIT_MAPLE",
     selectedPinSetTheme: "CLASSIC_RED",
+    selectedBallTheme: "CORAL_SWIRL",
     loadoutHatId: "hat_arcade_cap",
     loadoutCostumeId: "costume_classic_polo",
     loadoutEyewearId: "eye_none",
@@ -285,6 +286,54 @@ test("Owner profile supports legitimate gameplay progression and blocks coin/tok
         unlockedAchievementIds: ["CLUB_200"],
       })
     )
+  );
+});
+
+test("Arcade mini-games and Pro Shop wardrobe updates succeed with zero bowling careerMatches", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const aliceRef = aliceDb.collection("users").doc(ALICE_UID);
+  const epochDay = Math.floor(Date.now() / 86400000);
+
+  // Player starts with arcade coins, gift tokens, and daily streak before playing bowling
+  await assertSucceeds(
+    aliceRef.set(
+      validProfilePayload(ALICE_UID, {
+        bestScore: 0,
+        careerMatches: 0,
+        careerStrikes: 0,
+        strikeCoins: 600,
+        giftTokens: 2,
+        rewardMeterPoints: 75,
+        dailyStreak: 2,
+        lastPlayEpochDay: epochDay,
+        totalStars: 0,
+        loadoutHatId: "hat_none",
+        selectedBallTheme: "CORAL_SWIRL",
+        ownedCosmeticIds: [],
+        giftBoardUnlockKeys: [],
+        unlockedAchievementIds: [],
+      })
+    )
+  );
+
+  // Player earns more arcade rewards, buys/equips wardrobe cosmetics & ball/lane themes (matchDelta == 0)
+  await assertSucceeds(
+    aliceRef.update({
+      strikeCoins: 950,
+      giftTokens: 3,
+      rewardMeterPoints: 20,
+      dailyStreak: 3,
+      selectedLaneTheme: "COSMIC_GLOW",
+      selectedPinSetTheme: "NEON_CYBER",
+      selectedBallTheme: "AQUA_WAVE",
+      ownedCosmeticIds: ["hat_arcade_cap", "costume_retro_stripes", "ball_theme_AQUA_WAVE"],
+      giftBoardUnlockKeys: ["retro_lanes::hat_arcade_cap"],
+      loadoutHatId: "hat_arcade_cap",
+      loadoutCostumeId: "costume_retro_stripes",
+      loadoutSkinTone: 3,
+      loadoutHairColor: 4,
+      updatedAt: new Date(Date.now() - 1000),
+    })
   );
 });
 

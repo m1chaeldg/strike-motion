@@ -123,19 +123,35 @@ class CloudSyncRepository(
                 ?: LaneTheme.SUNLIT_MAPLE.name
             val pinName = PinSetTheme.entries.firstOrNull { it.name == profile.selectedPinSetTheme }?.name
                 ?: PinSetTheme.CLASSIC_RED.name
+            val ballName = BallTheme.entries.firstOrNull { it.name == profile.selectedBallTheme }?.name
+                ?: BallTheme.CORAL_SWIRL.name
 
-            val careerMatches = profile.careerMatches.coerceIn(0L, 100_000L)
-            val careerStrikes = profile.careerStrikes.coerceIn(0L, careerMatches * 72L)
-            val bestScore = if (careerMatches == 0L) 0L else profile.bestScore.coerceIn(0L, 450L)
-            val dailyStreak = if (careerMatches == 0L) 0L else profile.dailyStreak.coerceIn(0L, 3_650L)
+            val extMatches = if (existingSnap.exists()) (existingSnap.getLong("careerMatches") ?: 0L).coerceAtLeast(0L) else 0L
+            val extStrikes = if (existingSnap.exists()) (existingSnap.getLong("careerStrikes") ?: 0L).coerceAtLeast(0L) else 0L
+            val extBestScore = if (existingSnap.exists()) (existingSnap.getLong("bestScore") ?: 0L).coerceIn(0L, 450L) else 0L
+            val extTotalStars = if (existingSnap.exists()) (existingSnap.getLong("totalStars") ?: 0L).coerceAtLeast(0L) else 0L
+            val extOwned = if (existingSnap.exists()) {
+                (existingSnap.get("ownedCosmeticIds") as? List<*>)?.filterIsInstance<String>().orEmpty()
+            } else emptyList()
+            val extBoards = if (existingSnap.exists()) {
+                (existingSnap.get("giftBoardUnlockKeys") as? List<*>)?.filterIsInstance<String>().orEmpty()
+            } else emptyList()
+            val extAchs = if (existingSnap.exists()) {
+                (existingSnap.get("unlockedAchievementIds") as? List<*>)?.filterIsInstance<String>().orEmpty()
+            } else emptyList()
 
-            val safeOwned = sanitizeOwnedCosmetics(profile.ownedCosmeticIds)
+            val careerMatches = maxOf(profile.careerMatches, extMatches).coerceIn(0L, 100_000L)
+            val careerStrikes = maxOf(profile.careerStrikes, extStrikes).coerceIn(extStrikes, careerMatches * 72L)
+            val bestScore = if (careerMatches == 0L) 0L else maxOf(profile.bestScore, extBestScore).coerceIn(0L, 450L)
+            val dailyStreak = profile.dailyStreak.coerceIn(0L, 3_650L)
+
+            val safeOwned = sanitizeOwnedCosmetics(extOwned + profile.ownedCosmeticIds)
             val safeOwnedSet = safeOwned.toSet()
-            val safeBoardKeys = sanitizeGiftBoardKeys(profile.giftBoardUnlockKeys)
-            val safeAchievements = sanitizeAchievements(profile.unlockedAchievementIds, careerMatches)
+            val safeBoardKeys = sanitizeGiftBoardKeys(extBoards + profile.giftBoardUnlockKeys)
+            val safeAchievements = sanitizeAchievements(extAchs + profile.unlockedAchievementIds, careerMatches)
 
             val maxStars = careerMatches + (careerStrikes / 3L) + (safeAchievements.size * 6L)
-            val totalStars = profile.totalStars.coerceIn(0L, maxStars)
+            val totalStars = maxOf(profile.totalStars, extTotalStars).coerceIn(0L, maxStars)
             val nowEpochDay = System.currentTimeMillis() / 86_400_000L
             val safeEpochDay = if (profile.lastPlayEpochDay <= 0L) {
                 0L
@@ -156,6 +172,7 @@ class CloudSyncRepository(
                 "totalStars" to totalStars,
                 "selectedLaneTheme" to laneName,
                 "selectedPinSetTheme" to pinName,
+                "selectedBallTheme" to ballName,
                 "loadoutHatId" to sanitizeEquippedItem(profile.loadoutHatId, CosmeticCategory.HAT, "hat_none", safeOwnedSet),
                 "loadoutCostumeId" to sanitizeEquippedItem(profile.loadoutCostumeId, CosmeticCategory.COSTUME, "costume_classic_polo", safeOwnedSet),
                 "loadoutEyewearId" to sanitizeEquippedItem(profile.loadoutEyewearId, CosmeticCategory.EYEWEAR, "eye_none", safeOwnedSet),

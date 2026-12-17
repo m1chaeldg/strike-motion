@@ -45,7 +45,9 @@ class BowlingProfileDelegate(
 
     suspend fun seedDefaultPlayerName(trimmedName: String) {
         val p1 = scoreRepository.getBowlerProfile(1)
-        if (p1 != null && p1.name == "Player 1") {
+        if (p1 == null) {
+            scoreRepository.ensureDefaultProfilesInitialized(player1Name = trimmedName)
+        } else if (p1.name == "Player 1") {
             scoreRepository.saveBowlerProfile(p1.copy(name = trimmedName))
         }
     }

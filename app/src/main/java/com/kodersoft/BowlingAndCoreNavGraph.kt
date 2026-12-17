@@ -169,7 +169,8 @@ internal fun NavGraphBuilder.bowlingAndCoreRoutes(
                 onOpenHallOfFame = { navController.navigate(ROUTE_HALL_OF_FAME) },
                 onOpenPlayHistory = { navController.navigate(ROUTE_PLAY_HISTORY) },
                 onOpenTutorial = { navController.navigate(ROUTE_TUTORIAL) },
-                onQuickFlipCamera = viewModel::flipCameraLens
+                onQuickFlipCamera = viewModel::flipCameraLens,
+                onRetryCloudSync = { cloudViewModel?.syncNow() }
             )
         }
 
@@ -334,7 +335,10 @@ internal fun NavGraphBuilder.bowlingAndCoreRoutes(
                         signOutGoogle(
                             credentialManager = credentialManager,
                             scope = scope,
-                            onBeforeSignOut = { viewModel.stopMatchLoop() }
+                            onBeforeSignOut = {
+                                viewModel.stopMatchLoop()
+                                cloudViewModel.flushPendingSync()
+                            }
                         )
                     } else {
                         viewModel.stopMatchLoop()
