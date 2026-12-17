@@ -43,7 +43,8 @@ enum class GameId(val storageKey: String) {
     POSE_MIMIC("posemimic"),
     FLAME_HOP("flamehop"),
     FOUR_IN_A_ROW("fourinarow"),
-    CHOMP_FRENZY("chompfrenzy")
+    CHOMP_FRENZY("chompfrenzy"),
+    JUMP_TRIVIA("jumptrivia")
 }
 
 enum class DashboardLayoutMode(val label: String) {
@@ -425,6 +426,19 @@ object GameCatalog {
             contentColor = ArcadeNavy,
             icon = Icons.Filled.Celebration,
             featuredOrder = 22
+        ),
+        GameCatalogEntry(
+            id = GameId.JUMP_TRIVIA,
+            title = "Jump Trivia",
+            subtitle = "Active TV trivia show — step to A/B/C/D and jump to buzz in",
+            category = "Party & Mini-Games",
+            playerCapacityLabel = "1–4P",
+            controlHint = "Step & Jump Buzz",
+            primaryColor = ArcadeGold,
+            rimColor = ArcadeGoldDark,
+            contentColor = ArcadeNavy,
+            icon = Icons.Filled.Celebration,
+            featuredOrder = 23
         )
     )
 

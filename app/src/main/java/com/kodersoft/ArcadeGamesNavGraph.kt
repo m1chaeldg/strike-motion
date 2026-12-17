@@ -122,6 +122,9 @@ import com.kodersoft.games.fourinarow.FourInARowViewModel
 import com.kodersoft.games.chompfrenzy.ChompFrenzyArenaScreen
 import com.kodersoft.games.chompfrenzy.ChompFrenzySetupScreen
 import com.kodersoft.games.chompfrenzy.ChompFrenzyViewModel
+import com.kodersoft.games.jumptrivia.JumpTriviaArenaScreen
+import com.kodersoft.games.jumptrivia.JumpTriviaSetupScreen
+import com.kodersoft.games.jumptrivia.JumpTriviaViewModel
 import com.kodersoft.games.mazechomper.MazeChomperArenaScreen
 import com.kodersoft.games.mazechomper.MazeChomperSetupScreen
 import com.kodersoft.games.mazechomper.MazeChomperViewModel
@@ -204,6 +207,7 @@ import com.kodersoft.games.posemimic.PoseMimicUiState
 import com.kodersoft.games.flamehop.FlameHopUiState
 import com.kodersoft.games.fourinarow.FourInARowUiState
 import com.kodersoft.games.chompfrenzy.ChompFrenzyUiState
+import com.kodersoft.games.jumptrivia.JumpTriviaUiState
 import com.kodersoft.games.soccer.SoccerSetupConfig
 import com.kodersoft.games.soccer.SoccerUiState
 
@@ -245,6 +249,7 @@ internal data class ArcadeNavUiState(
     val flameHopState: FlameHopUiState,
     val fourInARowState: FourInARowUiState,
     val chompFrenzyState: ChompFrenzyUiState,
+    val jumpTriviaState: JumpTriviaUiState,
     val airSlashSetupConfig: AirSlashSetupConfig,
     val airSlashState: AirSlashUiState
 )
@@ -274,6 +279,7 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
     flameHopViewModel: FlameHopViewModel,
     fourInARowViewModel: FourInARowViewModel,
     chompFrenzyViewModel: ChompFrenzyViewModel,
+    jumpTriviaViewModel: JumpTriviaViewModel,
     ui: ArcadeNavUiState
 ) {
     val settings = ui.settings
@@ -313,6 +319,7 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
     val flameHopState = ui.flameHopState
     val fourInARowState = ui.fourInARowState
     val chompFrenzyState = ui.chompFrenzyState
+    val jumpTriviaState = ui.jumpTriviaState
     val airSlashSetupConfig = ui.airSlashSetupConfig
     val airSlashState = ui.airSlashState
 
@@ -1086,6 +1093,36 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
                 onRematch = { chompFrenzyViewModel.startNewMatch(skipCalibration = true) },
                 onExitHome = {
                     chompFrenzyViewModel.stopGameLoop()
+                    navController.popBackStack(ROUTE_HOME, inclusive = false)
+                }
+            )
+        }
+
+        composable(ROUTE_JUMP_TRIVIA_SETUP) {
+            JumpTriviaSetupScreen(
+                setup = jumpTriviaState.setup,
+                onUpdateSetup = jumpTriviaViewModel::updateSetup,
+                onStartMatch = {
+                    jumpTriviaViewModel.startNewMatch()
+                    navController.navigate(ROUTE_JUMP_TRIVIA_ARENA)
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(ROUTE_JUMP_TRIVIA_ARENA) {
+            JumpTriviaArenaScreen(
+                state = jumpTriviaState,
+                cameraLens = settings.cameraLens,
+                mirrorTracking = settings.mirrorTracking,
+                onPoseDetected = jumpTriviaViewModel::onPoseDetected,
+                onTouchAnswerZone = jumpTriviaViewModel::onTouchAnswerZone,
+                onSkipCalibration = jumpTriviaViewModel::skipCalibration,
+                onTogglePause = jumpTriviaViewModel::togglePause,
+                onToggleSound = jumpTriviaViewModel::toggleSound,
+                onRematch = { jumpTriviaViewModel.startNewMatch(skipCalibration = true) },
+                onExitHome = {
+                    jumpTriviaViewModel.stopGameLoop()
                     navController.popBackStack(ROUTE_HOME, inclusive = false)
                 }
             )

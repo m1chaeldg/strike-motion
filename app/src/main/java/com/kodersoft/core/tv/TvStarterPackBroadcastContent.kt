@@ -59,6 +59,8 @@ import com.kodersoft.games.fourinarow.FourInARowArenaCanvas
 import com.kodersoft.games.fourinarow.FourInARowUiState
 import com.kodersoft.games.chompfrenzy.ChompFrenzyArenaCanvas
 import com.kodersoft.games.chompfrenzy.ChompFrenzyUiState
+import com.kodersoft.games.jumptrivia.JumpTriviaArenaCanvas
+import com.kodersoft.games.jumptrivia.JumpTriviaUiState
 
 @Composable
 private fun TvMiniGameBroadcastScaffold(
@@ -438,6 +440,26 @@ internal fun TvBroadcastChompFrenzyContent(
         displayName = displayName
     ) {
         ChompFrenzyArenaCanvas(
+            state = state,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
+@Composable
+internal fun TvBroadcastJumpTriviaContent(
+    state: JumpTriviaUiState,
+    displayName: String
+) {
+    TvMiniGameBroadcastScaffold(
+        backgroundColor = Color(0xFF1E1B4B),
+        statusText = "JUMP TRIVIA • Q${state.questionIndex + 1}/${state.totalQuestions} • SCORE ${state.score} • ${state.timeRemainingSec.toInt()}s",
+        statusColor = ArcadeGold,
+        tvIconColor = ArcadeAqua,
+        pillAlpha = 0.78f,
+        displayName = displayName
+    ) {
+        JumpTriviaArenaCanvas(
             state = state,
             modifier = Modifier.fillMaxSize()
         )

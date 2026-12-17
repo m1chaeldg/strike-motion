@@ -112,6 +112,7 @@ import com.kodersoft.games.posemimic.PoseMimicViewModel
 import com.kodersoft.games.flamehop.FlameHopViewModel
 import com.kodersoft.games.fourinarow.FourInARowViewModel
 import com.kodersoft.games.chompfrenzy.ChompFrenzyViewModel
+import com.kodersoft.games.jumptrivia.JumpTriviaViewModel
 import com.kodersoft.games.mazechomper.MazeChomperArenaScreen
 import com.kodersoft.games.mazechomper.MazeChomperSetupScreen
 import com.kodersoft.games.mazechomper.MazeChomperViewModel
@@ -254,6 +255,7 @@ private fun StrikeMotionSession(
         val flameHopViewModel: FlameHopViewModel = viewModel(key = "flamehop_$uid")
         val fourInARowViewModel: FourInARowViewModel = viewModel(key = "fourinarow_$uid")
         val chompFrenzyViewModel: ChompFrenzyViewModel = viewModel(key = "chompfrenzy_$uid")
+        val jumpTriviaViewModel: JumpTriviaViewModel = viewModel(key = "jumptrivia_$uid")
 
         val savedProfilesForBalloon by gameViewModel.savedBowlerProfiles.collectAsStateWithLifecycle()
         LaunchedEffect(uid, displayName, savedProfilesForBalloon) {
@@ -294,6 +296,7 @@ private fun StrikeMotionSession(
             flameHopViewModel = flameHopViewModel,
             fourInARowViewModel = fourInARowViewModel,
             chompFrenzyViewModel = chompFrenzyViewModel,
+            jumpTriviaViewModel = jumpTriviaViewModel,
             cloudViewModel = cloudViewModel,
             currentUserId = uid,
             onExitOfflineToSignIn = onExitOfflineToSignIn
@@ -327,6 +330,7 @@ fun StrikeMotionRoot(
     flameHopViewModel: FlameHopViewModel,
     fourInARowViewModel: FourInARowViewModel,
     chompFrenzyViewModel: ChompFrenzyViewModel,
+    jumpTriviaViewModel: JumpTriviaViewModel,
     cloudViewModel: CloudSyncViewModel?,
     currentUserId: String,
     onExitOfflineToSignIn: (() -> Unit)? = null
@@ -364,6 +368,7 @@ fun StrikeMotionRoot(
             flameHopViewModel = flameHopViewModel,
             fourInARowViewModel = fourInARowViewModel,
             chompFrenzyViewModel = chompFrenzyViewModel,
+            jumpTriviaViewModel = jumpTriviaViewModel,
             cloudViewModel = cloudViewModel,
             currentUserId = currentUserId,
             onExitOfflineToSignIn = onExitOfflineToSignIn
