@@ -134,6 +134,9 @@ import com.kodersoft.games.constellationmatch.ConstellationViewModel
 import com.kodersoft.games.skyalphabet.SkyAlphabetArenaScreen
 import com.kodersoft.games.skyalphabet.SkyAlphabetSetupScreen
 import com.kodersoft.games.skyalphabet.SkyAlphabetViewModel
+import com.kodersoft.games.puddlehopper.PuddleHopperArenaScreen
+import com.kodersoft.games.puddlehopper.PuddleHopperSetupScreen
+import com.kodersoft.games.puddlehopper.PuddleHopperViewModel
 import com.kodersoft.games.mazechomper.MazeChomperArenaScreen
 import com.kodersoft.games.mazechomper.MazeChomperSetupScreen
 import com.kodersoft.games.mazechomper.MazeChomperViewModel
@@ -220,6 +223,7 @@ import com.kodersoft.games.jumptrivia.JumpTriviaUiState
 import com.kodersoft.games.swipe2048.Swipe2048UiState
 import com.kodersoft.games.constellationmatch.ConstellationUiState
 import com.kodersoft.games.skyalphabet.SkyAlphabetUiState
+import com.kodersoft.games.puddlehopper.PuddleHopperUiState
 import com.kodersoft.games.soccer.SoccerSetupConfig
 import com.kodersoft.games.soccer.SoccerUiState
 
@@ -265,6 +269,7 @@ internal data class ArcadeNavUiState(
     val swipe2048State: Swipe2048UiState,
     val constellationState: ConstellationUiState,
     val skyAlphabetState: SkyAlphabetUiState,
+    val puddleHopperState: PuddleHopperUiState,
     val airSlashSetupConfig: AirSlashSetupConfig,
     val airSlashState: AirSlashUiState
 )
@@ -298,6 +303,7 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
     swipe2048ViewModel: Swipe2048ViewModel,
     constellationViewModel: ConstellationViewModel,
     skyAlphabetViewModel: SkyAlphabetViewModel,
+    puddleHopperViewModel: PuddleHopperViewModel,
     ui: ArcadeNavUiState
 ) {
     val settings = ui.settings
@@ -341,6 +347,7 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
     val swipe2048State = ui.swipe2048State
     val constellationState = ui.constellationState
     val skyAlphabetState = ui.skyAlphabetState
+    val puddleHopperState = ui.puddleHopperState
     val airSlashSetupConfig = ui.airSlashSetupConfig
     val airSlashState = ui.airSlashState
 
@@ -1235,6 +1242,36 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
                 onRematch = { skyAlphabetViewModel.startNewMatch(skipCalibration = true) },
                 onExitHome = {
                     skyAlphabetViewModel.stopGameLoop()
+                    navController.popBackStack(ROUTE_HOME, inclusive = false)
+                }
+            )
+        }
+
+        composable(ROUTE_PUDDLE_HOPPER_SETUP) {
+            PuddleHopperSetupScreen(
+                setup = puddleHopperState.setup,
+                onUpdateSetup = puddleHopperViewModel::updateSetup,
+                onStartMatch = {
+                    puddleHopperViewModel.startNewMatch()
+                    navController.navigate(ROUTE_PUDDLE_HOPPER_ARENA)
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(ROUTE_PUDDLE_HOPPER_ARENA) {
+            PuddleHopperArenaScreen(
+                state = puddleHopperState,
+                cameraLens = settings.cameraLens,
+                mirrorTracking = settings.mirrorTracking,
+                onPoseDetected = puddleHopperViewModel::onPoseDetected,
+                onTouchSplash = puddleHopperViewModel::onTouchSplash,
+                onSkipCalibration = puddleHopperViewModel::skipCalibration,
+                onTogglePause = puddleHopperViewModel::togglePause,
+                onToggleSound = puddleHopperViewModel::toggleSound,
+                onRematch = { puddleHopperViewModel.startNewMatch(skipCalibration = true) },
+                onExitHome = {
+                    puddleHopperViewModel.stopGameLoop()
                     navController.popBackStack(ROUTE_HOME, inclusive = false)
                 }
             )

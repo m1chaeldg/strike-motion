@@ -67,6 +67,8 @@ import com.kodersoft.games.constellationmatch.ConstellationArenaCanvas
 import com.kodersoft.games.constellationmatch.ConstellationUiState
 import com.kodersoft.games.skyalphabet.SkyAlphabetArenaCanvas
 import com.kodersoft.games.skyalphabet.SkyAlphabetUiState
+import com.kodersoft.games.puddlehopper.PuddleHopperArenaCanvas
+import com.kodersoft.games.puddlehopper.PuddleHopperUiState
 
 @Composable
 private fun TvMiniGameBroadcastScaffold(
@@ -527,6 +529,26 @@ internal fun TvBroadcastSkyAlphabetContent(
         displayName = displayName
     ) {
         SkyAlphabetArenaCanvas(
+            state = state,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
+@Composable
+internal fun TvBroadcastPuddleHopperContent(
+    state: PuddleHopperUiState,
+    displayName: String
+) {
+    TvMiniGameBroadcastScaffold(
+        backgroundColor = Color(0xFF0284C7),
+        statusText = "PUDDLE HOPPER • SCORE ${state.score} • SPLASHES ${state.splashCount} • ${state.timeRemainingSec.toInt()}s",
+        statusColor = ArcadeGold,
+        tvIconColor = ArcadeMint,
+        pillAlpha = 0.78f,
+        displayName = displayName
+    ) {
+        PuddleHopperArenaCanvas(
             state = state,
             modifier = Modifier.fillMaxSize()
         )

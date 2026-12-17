@@ -34,7 +34,8 @@ enum class TvLobbyGame(val title: String, val subtitle: String, val accent: Colo
     JUMP_TRIVIA("Jump Trivia", "1-4P Active TV Quiz Show", ArcadeGold),
     SWIPE_2048("Swipe 2048", "Arm-Swipe 2048 Puzzle", ArcadeAqua),
     CONSTELLATION_MATCH("Constellation Match", "Star-Linking Speed Puzzle", ArcadeAqua),
-    SKY_ALPHABET("Sky Alphabet", "Flap & Pop Letter Clouds", ArcadeGold)
+    SKY_ALPHABET("Sky Alphabet", "Flap & Pop Letter Clouds", ArcadeGold),
+    PUDDLE_HOPPER("Puddle Hopper", "Splash & Pop Kids Party", ArcadeMint)
 }
 
 data class TvLobbyUiState(

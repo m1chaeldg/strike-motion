@@ -33,6 +33,7 @@ import com.kodersoft.games.jumptrivia.JumpTriviaUiState
 import com.kodersoft.games.swipe2048.Swipe2048UiState
 import com.kodersoft.games.constellationmatch.ConstellationUiState
 import com.kodersoft.games.skyalphabet.SkyAlphabetUiState
+import com.kodersoft.games.puddlehopper.PuddleHopperUiState
 import com.kodersoft.games.mazechomper.MazeUiState
 import com.kodersoft.games.sketchinvaders.SketchUiState
 import com.kodersoft.games.reflexlab.ReflexUiState
@@ -122,6 +123,8 @@ class ExternalTvDisplayManager(
     private val isInConstellationArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
     private val skyAlphabetStateFlow: StateFlow<SkyAlphabetUiState> = MutableStateFlow(SkyAlphabetUiState()),
     private val isInSkyAlphabetArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
+    private val puddleHopperStateFlow: StateFlow<PuddleHopperUiState> = MutableStateFlow(PuddleHopperUiState()),
+    private val isInPuddleHopperArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
     private val dashboardTvStateFlow: StateFlow<DashboardTvState> = MutableStateFlow(DashboardTvState()),
     private val tvLobbyStateFlow: StateFlow<TvLobbyUiState> = MutableStateFlow(TvLobbyUiState())
 ) {
@@ -276,6 +279,8 @@ class ExternalTvDisplayManager(
                 isInConstellationArenaFlow = isInConstellationArenaFlow,
                 skyAlphabetStateFlow = skyAlphabetStateFlow,
                 isInSkyAlphabetArenaFlow = isInSkyAlphabetArenaFlow,
+                puddleHopperStateFlow = puddleHopperStateFlow,
+                isInPuddleHopperArenaFlow = isInPuddleHopperArenaFlow,
                 dashboardTvStateFlow = dashboardTvStateFlow,
                 tvLobbyStateFlow = tvLobbyStateFlow
             )

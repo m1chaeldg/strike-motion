@@ -47,7 +47,8 @@ enum class GameId(val storageKey: String) {
     JUMP_TRIVIA("jumptrivia"),
     SWIPE_2048("swipe2048"),
     CONSTELLATION_MATCH("constellationmatch"),
-    SKY_ALPHABET("skyalphabet")
+    SKY_ALPHABET("skyalphabet"),
+    PUDDLE_HOPPER("puddlehopper")
 }
 
 enum class DashboardLayoutMode(val label: String) {
@@ -481,6 +482,19 @@ object GameCatalog {
             contentColor = ArcadeNavy,
             icon = Icons.Filled.Celebration,
             featuredOrder = 26
+        ),
+        GameCatalogEntry(
+            id = GameId.PUDDLE_HOPPER,
+            title = "Puddle Hopper",
+            subtitle = "Jump in muddy puddles, pop bubbles & paint rainbows",
+            category = "Kids & Preschool",
+            playerCapacityLabel = "1–2P",
+            controlHint = "Jump & Wave",
+            primaryColor = ArcadeMint,
+            rimColor = Color(0xFF0A8F5E),
+            contentColor = ArcadeNavy,
+            icon = Icons.Filled.Celebration,
+            featuredOrder = 27
         )
     )
 

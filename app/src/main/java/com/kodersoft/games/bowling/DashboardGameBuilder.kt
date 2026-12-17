@@ -37,7 +37,8 @@ object DashboardGameBuilder {
         GameId.JUMP_TRIVIA to "Trivia Show",
         GameId.SWIPE_2048 to "Number Puzzle",
         GameId.CONSTELLATION_MATCH to "Star Puzzle",
-        GameId.SKY_ALPHABET to "Letter Hunt"
+        GameId.SKY_ALPHABET to "Letter Hunt",
+        GameId.PUDDLE_HOPPER to "Splash & Pop"
     )
 
     fun build(

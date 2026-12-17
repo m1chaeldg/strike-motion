@@ -116,6 +116,7 @@ import com.kodersoft.games.jumptrivia.JumpTriviaViewModel
 import com.kodersoft.games.swipe2048.Swipe2048ViewModel
 import com.kodersoft.games.constellationmatch.ConstellationViewModel
 import com.kodersoft.games.skyalphabet.SkyAlphabetViewModel
+import com.kodersoft.games.puddlehopper.PuddleHopperViewModel
 import com.kodersoft.games.mazechomper.MazeChomperArenaScreen
 import com.kodersoft.games.mazechomper.MazeChomperSetupScreen
 import com.kodersoft.games.mazechomper.MazeChomperViewModel
@@ -262,6 +263,7 @@ private fun StrikeMotionSession(
         val swipe2048ViewModel: Swipe2048ViewModel = viewModel(key = "swipe2048_$uid")
         val constellationViewModel: ConstellationViewModel = viewModel(key = "constellation_$uid")
         val skyAlphabetViewModel: SkyAlphabetViewModel = viewModel(key = "skyalphabet_$uid")
+        val puddleHopperViewModel: PuddleHopperViewModel = viewModel(key = "puddlehopper_$uid")
 
         val savedProfilesForBalloon by gameViewModel.savedBowlerProfiles.collectAsStateWithLifecycle()
         LaunchedEffect(uid, displayName, savedProfilesForBalloon) {
@@ -306,6 +308,7 @@ private fun StrikeMotionSession(
             swipe2048ViewModel = swipe2048ViewModel,
             constellationViewModel = constellationViewModel,
             skyAlphabetViewModel = skyAlphabetViewModel,
+            puddleHopperViewModel = puddleHopperViewModel,
             cloudViewModel = cloudViewModel,
             currentUserId = uid,
             onExitOfflineToSignIn = onExitOfflineToSignIn
@@ -343,6 +346,7 @@ fun StrikeMotionRoot(
     swipe2048ViewModel: Swipe2048ViewModel,
     constellationViewModel: ConstellationViewModel,
     skyAlphabetViewModel: SkyAlphabetViewModel,
+    puddleHopperViewModel: PuddleHopperViewModel,
     cloudViewModel: CloudSyncViewModel?,
     currentUserId: String,
     onExitOfflineToSignIn: (() -> Unit)? = null
@@ -384,6 +388,7 @@ fun StrikeMotionRoot(
             swipe2048ViewModel = swipe2048ViewModel,
             constellationViewModel = constellationViewModel,
             skyAlphabetViewModel = skyAlphabetViewModel,
+            puddleHopperViewModel = puddleHopperViewModel,
             cloudViewModel = cloudViewModel,
             currentUserId = currentUserId,
             onExitOfflineToSignIn = onExitOfflineToSignIn
