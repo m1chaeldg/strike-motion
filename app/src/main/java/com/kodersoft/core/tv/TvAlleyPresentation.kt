@@ -112,6 +112,8 @@ import com.kodersoft.games.barnyardblitz.BarnyardBlitzArenaCanvas
 import com.kodersoft.games.barnyardblitz.BarnyardUiState
 import com.kodersoft.games.quiverquest.QuiverQuestArenaCanvas
 import com.kodersoft.games.quiverquest.QuiverUiState
+import com.kodersoft.games.clankbrawlers.ClankBrawlersArenaCanvas
+import com.kodersoft.games.clankbrawlers.ClankUiState
 import com.kodersoft.games.mazechomper.MazeChomperArenaCanvas
 import com.kodersoft.games.mazechomper.MazeUiState
 import com.kodersoft.games.sketchinvaders.SketchInvadersArenaCanvas
@@ -157,7 +159,8 @@ enum class TvLobbyGame(val title: String, val subtitle: String, val accent: Colo
     REFLEX_LAB("Reflex Lab", "Box Touch, Laser Dodge & Cone Sprint", ArcadeAqua),
     QUIVER_QUEST("Quiver Quest", "Two-Handed Bow Archery", ArcadeMint),
     SKETCH_INVADERS("Sketch Invaders", "Notebook Doodle Arcade Shooter", ArcadeCoral),
-    MAZE_CHOMPER("Maze Chomper", "Neon Maze Arm-Joystick Chase", ArcadeGold)
+    MAZE_CHOMPER("Maze Chomper", "Neon Maze Arm-Joystick Chase", ArcadeGold),
+    CLANK_BRAWLERS("Clank Brawlers", "1v1 Robot Physics Brawler", ArcadeAqua)
 }
 
 data class TvLobbyUiState(
@@ -231,6 +234,8 @@ class TvAlleyPresentation(
     private val sketchInvadersLiveArFrameFlow: StateFlow<ImageBitmap?> = MutableStateFlow(null),
     private val mazeChomperStateFlow: StateFlow<MazeUiState> = MutableStateFlow(MazeUiState()),
     private val isInMazeChomperArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
+    private val clankBrawlersStateFlow: StateFlow<ClankUiState> = MutableStateFlow(ClankUiState()),
+    private val isInClankBrawlersArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
     private val dashboardTvStateFlow: StateFlow<DashboardTvState> = MutableStateFlow(DashboardTvState()),
     private val tvLobbyStateFlow: StateFlow<TvLobbyUiState> = MutableStateFlow(TvLobbyUiState())
 ) : Presentation(outerContext, display), LifecycleOwner, SavedStateRegistryOwner {
@@ -276,6 +281,7 @@ class TvAlleyPresentation(
                 val isInQuiverQuestArena by isInQuiverQuestArenaFlow.collectAsStateWithLifecycle()
                 val isInSketchInvadersArena by isInSketchInvadersArenaFlow.collectAsStateWithLifecycle()
                 val isInMazeChomperArena by isInMazeChomperArenaFlow.collectAsStateWithLifecycle()
+                val isInClankBrawlersArena by isInClankBrawlersArenaFlow.collectAsStateWithLifecycle()
                 val gameState by gameStateFlow.collectAsStateWithLifecycle()
                 val courtState by courtStateFlow.collectAsStateWithLifecycle()
                 val soccerState by soccerStateFlow.collectAsStateWithLifecycle()
@@ -301,6 +307,7 @@ class TvAlleyPresentation(
                 val sketchInvadersState by sketchInvadersStateFlow.collectAsStateWithLifecycle()
                 val sketchInvadersLiveArFrame by sketchInvadersLiveArFrameFlow.collectAsStateWithLifecycle()
                 val mazeChomperState by mazeChomperStateFlow.collectAsStateWithLifecycle()
+                val clankBrawlersState by clankBrawlersStateFlow.collectAsStateWithLifecycle()
                 val tvLobbyState by tvLobbyStateFlow.collectAsStateWithLifecycle()
                 val kickerLoadout by kickerLoadoutFlow.collectAsStateWithLifecycle()
                 val obstaclePhase by obstacleAnimPhaseFlow.collectAsStateWithLifecycle()
@@ -316,6 +323,12 @@ class TvAlleyPresentation(
 
                 StrikeMotionTheme(darkTheme = useDarkTheme) {
                     when {
+                        isInClankBrawlersArena -> {
+                            TvBroadcastClankBrawlersContent(
+                                state = clankBrawlersState,
+                                displayName = display.name ?: "External TV"
+                            )
+                        }
                         isInMazeChomperArena -> {
                             TvBroadcastMazeChomperContent(
                                 state = mazeChomperState,
@@ -2519,6 +2532,41 @@ private fun TvBroadcastMazeChomperContent(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     Icon(Icons.Filled.Tv, contentDescription = null, tint = ArcadeGold, modifier = Modifier.size(18.dp))
+                    Text(text = displayName, style = MaterialTheme.typography.labelMedium, color = Color.White)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvBroadcastClankBrawlersContent(
+    state: ClankUiState,
+    displayName: String
+) {
+    Box(modifier = Modifier.fillMaxSize().background(Color(0xFF1B1F2E))) {
+        ClankBrawlersArenaCanvas(state = state, modifier = Modifier.fillMaxSize())
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(shape = RoundedCornerShape(14.dp), color = Color.Black.copy(alpha = 0.78f)) {
+                Text(
+                    text = "CLANK BRAWLERS • ${state.setup.player1Name} ${state.p1Wins} (${state.bot1.hp}%) – (${state.bot2.hp}%) ${state.p2Wins} ${state.setup.player2Name}",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = ArcadeAqua,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            }
+            Surface(shape = RoundedCornerShape(14.dp), color = Color.Black.copy(alpha = 0.72f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Icon(Icons.Filled.Tv, contentDescription = null, tint = ArcadeAqua, modifier = Modifier.size(18.dp))
                     Text(text = displayName, style = MaterialTheme.typography.labelMedium, color = Color.White)
                 }
             }

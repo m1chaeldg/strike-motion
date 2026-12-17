@@ -35,7 +35,8 @@ enum class GameId(val storageKey: String) {
     REFLEX_LAB("reflexlab"),
     QUIVER_QUEST("quiverquest"),
     SKETCH_INVADERS("sketchinvaders"),
-    MAZE_CHOMPER("mazechomper")
+    MAZE_CHOMPER("mazechomper"),
+    CLANK_BRAWLERS("clankbrawlers")
 }
 
 enum class DashboardLayoutMode(val label: String) {
@@ -313,6 +314,19 @@ object GameCatalog {
             contentColor = ArcadeNavy,
             icon = Icons.Filled.SportsScore,
             featuredOrder = 14
+        ),
+        GameCatalogEntry(
+            id = GameId.CLANK_BRAWLERS,
+            title = "Clank Brawlers",
+            subtitle = "1v1 robot physics brawler & bot soccer driven by arm angles",
+            category = "Arcade & Classic Action",
+            playerCapacityLabel = "1–2P Brawler",
+            controlHint = "Arm Angles & Lean",
+            primaryColor = ArcadeAqua,
+            rimColor = ArcadeAquaDark,
+            contentColor = Color.White,
+            icon = Icons.Filled.AccessibilityNew,
+            featuredOrder = 15
         )
     )
 
