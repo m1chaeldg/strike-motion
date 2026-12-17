@@ -61,6 +61,8 @@ import com.kodersoft.games.chompfrenzy.ChompFrenzyArenaCanvas
 import com.kodersoft.games.chompfrenzy.ChompFrenzyUiState
 import com.kodersoft.games.jumptrivia.JumpTriviaArenaCanvas
 import com.kodersoft.games.jumptrivia.JumpTriviaUiState
+import com.kodersoft.games.swipe2048.Swipe2048ArenaCanvas
+import com.kodersoft.games.swipe2048.Swipe2048UiState
 
 @Composable
 private fun TvMiniGameBroadcastScaffold(
@@ -460,6 +462,26 @@ internal fun TvBroadcastJumpTriviaContent(
         displayName = displayName
     ) {
         JumpTriviaArenaCanvas(
+            state = state,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
+@Composable
+internal fun TvBroadcastSwipe2048Content(
+    state: Swipe2048UiState,
+    displayName: String
+) {
+    TvMiniGameBroadcastScaffold(
+        backgroundColor = Color(0xFF0F172A),
+        statusText = "SWIPE 2048 • SCORE ${state.score} • MAX TILE ${state.maxTile}",
+        statusColor = ArcadeGold,
+        tvIconColor = ArcadeAqua,
+        pillAlpha = 0.78f,
+        displayName = displayName
+    ) {
+        Swipe2048ArenaCanvas(
             state = state,
             modifier = Modifier.fillMaxSize()
         )

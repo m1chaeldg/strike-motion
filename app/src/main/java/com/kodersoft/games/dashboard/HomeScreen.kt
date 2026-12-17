@@ -140,6 +140,7 @@ fun HomeScreen(
     onPlayFourInARow: () -> Unit = {},
     onPlayChompFrenzy: () -> Unit = {},
     onPlayJumpTrivia: () -> Unit = {},
+    onPlaySwipe2048: () -> Unit = {},
     onOpenProShop: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenHallOfFame: () -> Unit,
@@ -210,6 +211,7 @@ fun HomeScreen(
             GameId.FOUR_IN_A_ROW -> onPlayFourInARow()
             GameId.CHOMP_FRENZY -> onPlayChompFrenzy()
             GameId.JUMP_TRIVIA -> onPlayJumpTrivia()
+            GameId.SWIPE_2048 -> onPlaySwipe2048()
         }
     }
 

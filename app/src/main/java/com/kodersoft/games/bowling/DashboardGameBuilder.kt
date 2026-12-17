@@ -34,7 +34,8 @@ object DashboardGameBuilder {
         GameId.FLAME_HOP to "Jump Survival",
         GameId.FOUR_IN_A_ROW to "Tabletop Toss",
         GameId.CHOMP_FRENZY to "Marble Pit",
-        GameId.JUMP_TRIVIA to "Trivia Show"
+        GameId.JUMP_TRIVIA to "Trivia Show",
+        GameId.SWIPE_2048 to "Number Puzzle"
     )
 
     fun build(

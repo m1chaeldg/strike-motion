@@ -113,6 +113,7 @@ import com.kodersoft.games.flamehop.FlameHopViewModel
 import com.kodersoft.games.fourinarow.FourInARowViewModel
 import com.kodersoft.games.chompfrenzy.ChompFrenzyViewModel
 import com.kodersoft.games.jumptrivia.JumpTriviaViewModel
+import com.kodersoft.games.swipe2048.Swipe2048ViewModel
 import com.kodersoft.games.mazechomper.MazeChomperArenaScreen
 import com.kodersoft.games.mazechomper.MazeChomperSetupScreen
 import com.kodersoft.games.mazechomper.MazeChomperViewModel
@@ -256,6 +257,7 @@ private fun StrikeMotionSession(
         val fourInARowViewModel: FourInARowViewModel = viewModel(key = "fourinarow_$uid")
         val chompFrenzyViewModel: ChompFrenzyViewModel = viewModel(key = "chompfrenzy_$uid")
         val jumpTriviaViewModel: JumpTriviaViewModel = viewModel(key = "jumptrivia_$uid")
+        val swipe2048ViewModel: Swipe2048ViewModel = viewModel(key = "swipe2048_$uid")
 
         val savedProfilesForBalloon by gameViewModel.savedBowlerProfiles.collectAsStateWithLifecycle()
         LaunchedEffect(uid, displayName, savedProfilesForBalloon) {
@@ -297,6 +299,7 @@ private fun StrikeMotionSession(
             fourInARowViewModel = fourInARowViewModel,
             chompFrenzyViewModel = chompFrenzyViewModel,
             jumpTriviaViewModel = jumpTriviaViewModel,
+            swipe2048ViewModel = swipe2048ViewModel,
             cloudViewModel = cloudViewModel,
             currentUserId = uid,
             onExitOfflineToSignIn = onExitOfflineToSignIn
@@ -331,6 +334,7 @@ fun StrikeMotionRoot(
     fourInARowViewModel: FourInARowViewModel,
     chompFrenzyViewModel: ChompFrenzyViewModel,
     jumpTriviaViewModel: JumpTriviaViewModel,
+    swipe2048ViewModel: Swipe2048ViewModel,
     cloudViewModel: CloudSyncViewModel?,
     currentUserId: String,
     onExitOfflineToSignIn: (() -> Unit)? = null
@@ -369,6 +373,7 @@ fun StrikeMotionRoot(
             fourInARowViewModel = fourInARowViewModel,
             chompFrenzyViewModel = chompFrenzyViewModel,
             jumpTriviaViewModel = jumpTriviaViewModel,
+            swipe2048ViewModel = swipe2048ViewModel,
             cloudViewModel = cloudViewModel,
             currentUserId = currentUserId,
             onExitOfflineToSignIn = onExitOfflineToSignIn

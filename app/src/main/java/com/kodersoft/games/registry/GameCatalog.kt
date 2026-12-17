@@ -44,7 +44,8 @@ enum class GameId(val storageKey: String) {
     FLAME_HOP("flamehop"),
     FOUR_IN_A_ROW("fourinarow"),
     CHOMP_FRENZY("chompfrenzy"),
-    JUMP_TRIVIA("jumptrivia")
+    JUMP_TRIVIA("jumptrivia"),
+    SWIPE_2048("swipe2048")
 }
 
 enum class DashboardLayoutMode(val label: String) {
@@ -439,6 +440,19 @@ object GameCatalog {
             contentColor = ArcadeNavy,
             icon = Icons.Filled.Celebration,
             featuredOrder = 23
+        ),
+        GameCatalogEntry(
+            id = GameId.SWIPE_2048,
+            title = "Swipe 2048",
+            subtitle = "Crisp directional arm-swipe sliding number puzzle",
+            category = "Puzzle & Brain",
+            playerCapacityLabel = "1P",
+            controlHint = "Arm Swipe",
+            primaryColor = ArcadeAqua,
+            rimColor = ArcadeAquaDark,
+            contentColor = Color.White,
+            icon = Icons.Filled.ViewModule,
+            featuredOrder = 24
         )
     )
 
