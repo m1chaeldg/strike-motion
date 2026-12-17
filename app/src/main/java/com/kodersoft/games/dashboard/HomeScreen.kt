@@ -127,6 +127,7 @@ fun HomeScreen(
     onPlayBonkBurrow: () -> Unit = {},
     onPlayNetGuardian: () -> Unit = {},
     onPlayBarnyardBlitz: () -> Unit = {},
+    onPlayReflexLab: () -> Unit = {},
     onOpenProShop: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenHallOfFame: () -> Unit,
@@ -184,6 +185,7 @@ fun HomeScreen(
             GameId.BONK_BURROW -> onPlayBonkBurrow()
             GameId.NET_GUARDIAN -> onPlayNetGuardian()
             GameId.BARNYARD_BLITZ -> onPlayBarnyardBlitz()
+            GameId.REFLEX_LAB -> onPlayReflexLab()
         }
     }
 

@@ -31,7 +31,8 @@ enum class GameId(val storageKey: String) {
     BLADE_ORCHARD("bladeorchard"),
     BONK_BURROW("bonkburrow"),
     NET_GUARDIAN("netguardian"),
-    BARNYARD_BLITZ("barnyardblitz")
+    BARNYARD_BLITZ("barnyardblitz"),
+    REFLEX_LAB("reflexlab")
 }
 
 enum class DashboardLayoutMode(val label: String) {
@@ -257,6 +258,19 @@ object GameCatalog {
             contentColor = ArcadeNavy,
             icon = Icons.Filled.Celebration,
             featuredOrder = 10
+        ),
+        GameCatalogEntry(
+            id = GameId.REFLEX_LAB,
+            title = "Reflex Lab",
+            subtitle = "Active Arcade drills: Box Touch, Laser Dodge & Cone Sprint",
+            category = "Arcade & Classic Action",
+            playerCapacityLabel = "1–2P",
+            controlHint = "Full-Body Drills",
+            primaryColor = ArcadeAqua,
+            rimColor = ArcadeAquaDark,
+            contentColor = Color.White,
+            icon = Icons.Filled.AccessibilityNew,
+            featuredOrder = 11
         )
     )
 

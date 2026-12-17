@@ -337,6 +337,11 @@ class StrikeMotionViewModel(application: Application) : AndroidViewModel(applica
                 playCount = prefs.launchCounts[GameId.BARNYARD_BLITZ] ?: 0,
                 lastPlayedMs = prefs.lastLaunchMs[GameId.BARNYARD_BLITZ] ?: 0L,
                 highlightStat = "2P Party"
+            ),
+            GameId.REFLEX_LAB to GameUsageRecord(
+                playCount = prefs.launchCounts[GameId.REFLEX_LAB] ?: 0,
+                lastPlayedMs = prefs.lastLaunchMs[GameId.REFLEX_LAB] ?: 0L,
+                highlightStat = "Reaction Drills"
             )
         )
         GameCatalog.buildSortedItems(usageMap, prefs.sortMode)
