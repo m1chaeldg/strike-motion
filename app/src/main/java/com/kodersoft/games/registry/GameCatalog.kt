@@ -46,7 +46,8 @@ enum class GameId(val storageKey: String) {
     CHOMP_FRENZY("chompfrenzy"),
     JUMP_TRIVIA("jumptrivia"),
     SWIPE_2048("swipe2048"),
-    CONSTELLATION_MATCH("constellationmatch")
+    CONSTELLATION_MATCH("constellationmatch"),
+    SKY_ALPHABET("skyalphabet")
 }
 
 enum class DashboardLayoutMode(val label: String) {
@@ -467,6 +468,19 @@ object GameCatalog {
             contentColor = Color.White,
             icon = Icons.Filled.Celebration,
             featuredOrder = 25
+        ),
+        GameCatalogEntry(
+            id = GameId.SKY_ALPHABET,
+            title = "Sky Alphabet",
+            subtitle = "Flap arms to fly and pop floating letter clouds to spell words",
+            category = "Kids & Preschool",
+            playerCapacityLabel = "1–2P",
+            controlHint = "Arm Flap & Steer",
+            primaryColor = ArcadeGold,
+            rimColor = ArcadeGoldDark,
+            contentColor = ArcadeNavy,
+            icon = Icons.Filled.Celebration,
+            featuredOrder = 26
         )
     )
 

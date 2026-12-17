@@ -296,6 +296,7 @@ internal fun NavGraphBuilder.bowlingAndCoreRoutes(
                 onPlayJumpTrivia = { navController.navigate(ROUTE_JUMP_TRIVIA_SETUP) },
                 onPlaySwipe2048 = { navController.navigate(ROUTE_SWIPE_2048_SETUP) },
                 onPlayConstellationMatch = { navController.navigate(ROUTE_CONSTELLATION_SETUP) },
+                onPlaySkyAlphabet = { navController.navigate(ROUTE_SKY_ALPHABET_SETUP) },
                 onOpenProShop = { navController.navigate(ROUTE_PRO_SHOP) },
                 onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
                 onOpenHallOfFame = { navController.navigate(ROUTE_HALL_OF_FAME) },

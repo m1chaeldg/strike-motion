@@ -65,6 +65,8 @@ import com.kodersoft.games.swipe2048.Swipe2048ArenaCanvas
 import com.kodersoft.games.swipe2048.Swipe2048UiState
 import com.kodersoft.games.constellationmatch.ConstellationArenaCanvas
 import com.kodersoft.games.constellationmatch.ConstellationUiState
+import com.kodersoft.games.skyalphabet.SkyAlphabetArenaCanvas
+import com.kodersoft.games.skyalphabet.SkyAlphabetUiState
 
 @Composable
 private fun TvMiniGameBroadcastScaffold(
@@ -504,6 +506,27 @@ internal fun TvBroadcastConstellationContent(
         displayName = displayName
     ) {
         ConstellationArenaCanvas(
+            state = state,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
+@Composable
+internal fun TvBroadcastSkyAlphabetContent(
+    state: SkyAlphabetUiState,
+    displayName: String
+) {
+    val targetChar = state.targetWord.getOrElse(state.letterProgressIndex) { 'A' }
+    TvMiniGameBroadcastScaffold(
+        backgroundColor = Color(0xFF0284C7),
+        statusText = "SKY ALPHABET • TARGET '$targetChar' • SCORE ${state.score} • ${state.timeRemainingSec.toInt()}s",
+        statusColor = ArcadeGold,
+        tvIconColor = ArcadeAqua,
+        pillAlpha = 0.78f,
+        displayName = displayName
+    ) {
+        SkyAlphabetArenaCanvas(
             state = state,
             modifier = Modifier.fillMaxSize()
         )

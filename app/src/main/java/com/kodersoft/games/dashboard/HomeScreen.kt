@@ -142,6 +142,7 @@ fun HomeScreen(
     onPlayJumpTrivia: () -> Unit = {},
     onPlaySwipe2048: () -> Unit = {},
     onPlayConstellationMatch: () -> Unit = {},
+    onPlaySkyAlphabet: () -> Unit = {},
     onOpenProShop: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenHallOfFame: () -> Unit,
@@ -214,6 +215,7 @@ fun HomeScreen(
             GameId.JUMP_TRIVIA -> onPlayJumpTrivia()
             GameId.SWIPE_2048 -> onPlaySwipe2048()
             GameId.CONSTELLATION_MATCH -> onPlayConstellationMatch()
+            GameId.SKY_ALPHABET -> onPlaySkyAlphabet()
         }
     }
 

@@ -126,6 +126,7 @@ import com.kodersoft.games.chompfrenzy.ChompFrenzyUiState
 import com.kodersoft.games.jumptrivia.JumpTriviaUiState
 import com.kodersoft.games.swipe2048.Swipe2048UiState
 import com.kodersoft.games.constellationmatch.ConstellationUiState
+import com.kodersoft.games.skyalphabet.SkyAlphabetUiState
 import com.kodersoft.games.mazechomper.MazeChomperArenaCanvas
 import com.kodersoft.games.mazechomper.MazeUiState
 import com.kodersoft.games.sketchinvaders.SketchInvadersArenaCanvas
@@ -233,6 +234,8 @@ class TvAlleyPresentation(
     private val isInSwipe2048ArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
     private val constellationStateFlow: StateFlow<ConstellationUiState> = MutableStateFlow(ConstellationUiState()),
     private val isInConstellationArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
+    private val skyAlphabetStateFlow: StateFlow<SkyAlphabetUiState> = MutableStateFlow(SkyAlphabetUiState()),
+    private val isInSkyAlphabetArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
     private val dashboardTvStateFlow: StateFlow<DashboardTvState> = MutableStateFlow(DashboardTvState()),
     private val tvLobbyStateFlow: StateFlow<TvLobbyUiState> = MutableStateFlow(TvLobbyUiState())
 ) : Presentation(outerContext, display), LifecycleOwner, SavedStateRegistryOwner {
@@ -289,6 +292,7 @@ class TvAlleyPresentation(
                 val isInJumpTriviaArena by isInJumpTriviaArenaFlow.collectAsStateWithLifecycle()
                 val isInSwipe2048Arena by isInSwipe2048ArenaFlow.collectAsStateWithLifecycle()
                 val isInConstellationArena by isInConstellationArenaFlow.collectAsStateWithLifecycle()
+                val isInSkyAlphabetArena by isInSkyAlphabetArenaFlow.collectAsStateWithLifecycle()
                 val gameState by gameStateFlow.collectAsStateWithLifecycle()
                 val courtState by courtStateFlow.collectAsStateWithLifecycle()
                 val soccerState by soccerStateFlow.collectAsStateWithLifecycle()
@@ -325,6 +329,7 @@ class TvAlleyPresentation(
                 val jumpTriviaState by jumpTriviaStateFlow.collectAsStateWithLifecycle()
                 val swipe2048State by swipe2048StateFlow.collectAsStateWithLifecycle()
                 val constellationState by constellationStateFlow.collectAsStateWithLifecycle()
+                val skyAlphabetState by skyAlphabetStateFlow.collectAsStateWithLifecycle()
                 val tvLobbyState by tvLobbyStateFlow.collectAsStateWithLifecycle()
                 val kickerLoadout by kickerLoadoutFlow.collectAsStateWithLifecycle()
                 val obstaclePhase by obstacleAnimPhaseFlow.collectAsStateWithLifecycle()
@@ -340,6 +345,12 @@ class TvAlleyPresentation(
 
                 StrikeMotionTheme(darkTheme = useDarkTheme) {
                     when {
+                        isInSkyAlphabetArena -> {
+                            TvBroadcastSkyAlphabetContent(
+                                state = skyAlphabetState,
+                                displayName = display.name ?: "External TV"
+                            )
+                        }
                         isInConstellationArena -> {
                             TvBroadcastConstellationContent(
                                 state = constellationState,
