@@ -219,6 +219,7 @@ class PaddleSmashViewModel(application: Application) : AndroidViewModel(applicat
     fun stopMatchLoop() {
         loopJob?.cancel()
         loopJob = null
+        _liveArFrame.value = null
     }
 
     fun stopGameLoop() = stopMatchLoop()

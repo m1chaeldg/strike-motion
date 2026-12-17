@@ -33,6 +33,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -48,6 +52,8 @@ import com.kodersoft.core.model.Handedness
 import com.kodersoft.core.model.PoseSnapshot
 import com.kodersoft.core.model.TrackingPhase
 import com.kodersoft.core.motion.PoseCameraView
+import com.kodersoft.core.motion.rememberCameraPermissionState
+import com.kodersoft.core.ui.screens.CameraPermissionOverlay
 import com.kodersoft.core.ui.theme.ArcadeAqua
 import com.kodersoft.core.ui.theme.ArcadeCoral
 import com.kodersoft.core.ui.theme.ArcadeGold
@@ -71,6 +77,9 @@ fun BonkBurrowArenaScreen(
     onRematch: () -> Unit,
     onExitHome: () -> Unit
 ) {
+    val cameraPermission = rememberCameraPermissionState()
+    var permissionDismissedForTouch by remember { mutableStateOf(false) }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -86,25 +95,27 @@ fun BonkBurrowArenaScreen(
                 }
             }
     ) {
-        PoseCameraView(
-            cameraLens = cameraLens,
-            mirrorTracking = mirrorTracking,
-            activeHandedness = Handedness.RIGHT,
-            trackingPhase = TrackingPhase.READY_POSE,
-            poseSnapshot = state.p1Pose,
-            onPoseDetected = { pose -> onPoseDetected(pose, null) },
-            dualPlayerSplitTracking = state.setup.gameMode == BonkBurrowGameMode.COMPETITIVE_2P,
-            p2Handedness = Handedness.RIGHT,
-            p2TrackingPhase = TrackingPhase.READY_POSE,
-            p2PoseSnapshot = state.p2Pose,
-            onDualPoseDetected = onPoseDetected,
-            showSkeletonOverlay = false,
-            emitLiveFrames = state.setup.backdrop == BonkBurrowBackdrop.LIVE_AR,
-            onLiveFrame = onLiveArFrame,
-            modifier = Modifier
-                .size(1.dp)
-                .alpha(0f)
-        )
+        if (cameraPermission.hasPermission) {
+            PoseCameraView(
+                cameraLens = cameraLens,
+                mirrorTracking = mirrorTracking,
+                activeHandedness = Handedness.RIGHT,
+                trackingPhase = TrackingPhase.READY_POSE,
+                poseSnapshot = state.p1Pose,
+                onPoseDetected = { pose -> onPoseDetected(pose, null) },
+                dualPlayerSplitTracking = state.setup.gameMode == BonkBurrowGameMode.COMPETITIVE_2P,
+                p2Handedness = Handedness.RIGHT,
+                p2TrackingPhase = TrackingPhase.READY_POSE,
+                p2PoseSnapshot = state.p2Pose,
+                onDualPoseDetected = onPoseDetected,
+                showSkeletonOverlay = false,
+                emitLiveFrames = state.setup.backdrop == BonkBurrowBackdrop.LIVE_AR,
+                onLiveFrame = onLiveArFrame,
+                modifier = Modifier
+                    .size(1.dp)
+                    .alpha(0f)
+            )
+        }
 
         BonkBurrowArenaCanvas(
             state = state,
@@ -192,8 +203,16 @@ fun BonkBurrowArenaScreen(
             }
         }
 
-        // Calibration overlay
-        if (state.phase == BonkBurrowPhase.CALIBRATING) {
+        // Camera permission / Calibration overlay
+        if (!cameraPermission.hasPermission && !permissionDismissedForTouch && state.phase == BonkBurrowPhase.CALIBRATING) {
+            CameraPermissionOverlay(
+                onRequestCamera = { cameraPermission.requestPermission() },
+                onUseTouchFallback = {
+                    permissionDismissedForTouch = true
+                    onSkipCalibration()
+                }
+            )
+        } else if (state.phase == BonkBurrowPhase.CALIBRATING) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Surface(
                     shape = RoundedCornerShape(22.dp),

@@ -43,6 +43,7 @@ fun SoccerArenaCanvas(
     Canvas(modifier = modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
+        if (w <= 1f || h <= 1f) return@Canvas
         val shakeX = if (state.cameraShake > 0.01f) sin(state.cameraShake * 42f) * 9f * state.cameraShake else 0f
         val shakeY = if (state.cameraShake > 0.01f) cos(state.cameraShake * 35f) * 7f * state.cameraShake else 0f
 

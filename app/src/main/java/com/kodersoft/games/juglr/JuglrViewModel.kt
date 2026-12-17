@@ -1,6 +1,7 @@
 package com.kodersoft.games.juglr
 
 import android.app.Application
+import android.util.Log
 import com.kodersoft.core.util.HapticFeedbackHelper
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -25,6 +26,7 @@ import com.kodersoft.core.ui.theme.ArcadeBerry
 import com.kodersoft.core.ui.theme.ArcadeCoral
 import com.kodersoft.core.ui.theme.ArcadeGold
 import com.kodersoft.core.ui.theme.ArcadeMint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -86,6 +88,9 @@ class JuglrViewModel(application: Application) : AndroidViewModel(application) {
     private var lastCountdownBeep = 0
     private var matchResultsPersisted = false
     private var lastVoiceAnnouncementMs = 0L
+    private var lastBounceSfxMs = 0L
+    private var lastTrampolineSfxMs = 0L
+    private var lastHapticMs = 0L
 
     init {
         viewModelScope.launch {
@@ -574,7 +579,8 @@ class JuglrViewModel(application: Application) : AndroidViewModel(application) {
             if (settings.value.soundEnabled) {
                 if (goldenPopped) {
                     soundEngine.playJuglrStarPop()
-                } else {
+                } else if (nowMs - lastBounceSfxMs >= 40L) {
+                    lastBounceSfxMs = nowMs
                     soundEngine.playJuglrBounce(
                         multiplier = bodyMult,
                         isHeavy = bouncedObj.type == JuglrObjectType.HEAVY_BALL,
@@ -693,7 +699,7 @@ class JuglrViewModel(application: Application) : AndroidViewModel(application) {
         _juglrState.update { st ->
             st.copy(
                 players = playersUpdated,
-                objects = updatedObjects + spawnedVersusAttacks,
+                objects = (updatedObjects + spawnedVersusAttacks).take(12),
                 powerUps = remainingPowerUps,
                 particles = (st.particles + newParticles).takeLast(110),
                 rings = (st.rings + newRings).takeLast(22),
@@ -719,54 +725,67 @@ class JuglrViewModel(application: Application) : AndroidViewModel(application) {
 
             while (isActive) {
                 delay(16L)
-                val now = System.currentTimeMillis()
-                val rawDtMs = (now - lastTickMs).coerceIn(8L, 48L)
-                lastTickMs = now
-                val dt = rawDtMs / 1000f
+                try {
+                    val now = System.currentTimeMillis()
+                    val rawDtMs = (now - lastTickMs).coerceIn(8L, 48L)
+                    lastTickMs = now
+                    val dt = rawDtMs / 1000f
 
-                val st = _juglrState.value
-                if (st.isPaused) continue
+                    val st = _juglrState.value
+                    if (st.isPaused) continue
 
-                when (st.phase) {
-                    JuglrMatchPhase.COUNTDOWN -> {
-                        countdownAccumMs += rawDtMs
-                        if (countdownAccumMs >= 850L) {
-                            countdownAccumMs = 0L
-                            val nextCd = st.countdownSeconds - 1
-                            if (nextCd <= 0) {
-                                if (settings.value.soundEnabled) soundEngine.playReadyLock()
+                    when (st.phase) {
+                        JuglrMatchPhase.COUNTDOWN -> {
+                            countdownAccumMs += rawDtMs
+                            if (countdownAccumMs >= 850L) {
+                                countdownAccumMs = 0L
+                                val nextCd = st.countdownSeconds - 1
+                                if (nextCd <= 0) {
+                                    if (settings.value.soundEnabled) soundEngine.playReadyLock()
+                                    _juglrState.update { cur ->
+                                        cur.copy(
+                                            phase = JuglrMatchPhase.PLAYING,
+                                            countdownSeconds = 0,
+                                            statusBanner = "GO! Keep every ball in the air!"
+                                        )
+                                    }
+                                } else {
+                                    if (settings.value.soundEnabled && nextCd != lastCountdownBeep) {
+                                        lastCountdownBeep = nextCd
+                                        soundEngine.playCountdownTick(finalThree = nextCd == 1)
+                                    }
+                                    _juglrState.update { it.copy(countdownSeconds = nextCd) }
+                                }
+                            }
+                        }
+
+                        JuglrMatchPhase.PLAYING -> {
+                            stepPlayingTick(dt, rawDtMs, now)
+                        }
+
+                        JuglrMatchPhase.MATCH_COMPLETE -> {
+                            val hasFx = st.particles.isNotEmpty() ||
+                                st.rings.isNotEmpty() ||
+                                st.popups.isNotEmpty() ||
+                                st.confetti.isNotEmpty() ||
+                                st.screenShake > 0f
+                            if (hasFx) {
                                 _juglrState.update { cur ->
                                     cur.copy(
-                                        phase = JuglrMatchPhase.PLAYING,
-                                        countdownSeconds = 0,
-                                        statusBanner = "GO! Keep every ball in the air!"
+                                        particles = stepParticles(cur.particles, dt),
+                                        rings = stepRings(cur.rings, dt),
+                                        popups = stepPopups(cur.popups, dt),
+                                        confetti = stepConfetti(cur.confetti, dt),
+                                        screenShake = (cur.screenShake - dt * 3f).coerceAtLeast(0f)
                                     )
                                 }
-                            } else {
-                                if (settings.value.soundEnabled && nextCd != lastCountdownBeep) {
-                                    lastCountdownBeep = nextCd
-                                    soundEngine.playCountdownTick(finalThree = nextCd == 1)
-                                }
-                                _juglrState.update { it.copy(countdownSeconds = nextCd) }
                             }
                         }
                     }
-
-                    JuglrMatchPhase.PLAYING -> {
-                        stepPlayingTick(dt, rawDtMs, now)
-                    }
-
-                    JuglrMatchPhase.MATCH_COMPLETE -> {
-                        _juglrState.update { cur ->
-                            cur.copy(
-                                particles = stepParticles(cur.particles, dt),
-                                rings = stepRings(cur.rings, dt),
-                                popups = stepPopups(cur.popups, dt),
-                                confetti = stepConfetti(cur.confetti, dt),
-                                screenShake = (cur.screenShake - dt * 3f).coerceAtLeast(0f)
-                            )
-                        }
-                    }
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (t: Throwable) {
+                    Log.e("JuglrViewModel", "Loop tick error", t)
                 }
             }
         }
@@ -814,7 +833,10 @@ class JuglrViewModel(application: Application) : AndroidViewModel(application) {
                 isSplitScreen = cfg.mode.isSplitScreen,
                 trampolineActive = trampolineActive,
                 onTrampolineBounce = { bounced ->
-                    if (settings.value.soundEnabled) soundEngine.playJuglrTrampoline()
+                    if (settings.value.soundEnabled && nowMs - lastTrampolineSfxMs >= 60L) {
+                        lastTrampolineSfxMs = nowMs
+                        soundEngine.playJuglrTrampoline()
+                    }
                     newRings.add(
                         JuglrRingEffect(
                             x = bounced.x,
@@ -977,11 +999,11 @@ class JuglrViewModel(application: Application) : AndroidViewModel(application) {
                 currentSpeedScale = speedScale,
                 currentGravityScale = gravityScale,
                 players = playersUpdated,
-                objects = steppedObjects,
-                powerUps = steppedPowerUps,
-                particles = stepParticles(cur.particles + newParticles, dt),
-                rings = stepRings(cur.rings + newRings, dt),
-                popups = stepPopups(cur.popups + newPopups, dt),
+                objects = steppedObjects.take(12),
+                powerUps = steppedPowerUps.take(3),
+                particles = stepParticles((cur.particles + newParticles).takeLast(110), dt),
+                rings = stepRings((cur.rings + newRings).takeLast(22), dt),
+                popups = stepPopups((cur.popups + newPopups).takeLast(18), dt),
                 confetti = stepConfetti(cur.confetti, dt),
                 slowMoRemainingSec = nextSlowMo,
                 giantHandsRemainingSec = nextGiantHands,
@@ -1304,6 +1326,9 @@ class JuglrViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun triggerHaptic(durationMs: Long) {
+        val now = System.currentTimeMillis()
+        if (now - lastHapticMs < 40L) return
+        lastHapticMs = now
         HapticFeedbackHelper.triggerOneShot(getApplication(), durationMs)
     }
 

@@ -1,4 +1,4 @@
-﻿package com.kodersoft.core.tv
+package com.kodersoft.core.tv
 
 import android.app.Presentation
 import android.content.Context
@@ -142,6 +142,7 @@ import com.kodersoft.games.juglr.JuglrUiState
 import com.kodersoft.games.paddlesmash.PaddleSmashArenaCanvas
 import com.kodersoft.games.paddlesmash.PaddleSmashUiState
 import com.kodersoft.games.registry.DashboardTvState
+import com.kodersoft.games.registry.GameCatalog
 import com.kodersoft.games.soccer.SoccerArenaCanvas
 import com.kodersoft.games.soccer.SoccerMatchCompleteOverlay
 import com.kodersoft.games.soccer.SoccerMatchPhase
@@ -230,12 +231,19 @@ internal fun TvLobbyStandbyContent(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = if (lobbyState.isOnSetupScreen) {
+                        val tvCategoryLabel = dashboardState.selectedCategory?.uppercase()
+                        val showcaseHeader = when {
+                            lobbyState.isOnSetupScreen ->
                                 "CHECK-IN LOBBY: ${lobbyState.setupGameTitle.uppercase()} Ã¢â‚¬Â¢ Raise Both Hands to Check In!"
-                            } else {
+                            tvCategoryLabel != null ->
+                                "CHOOSE A GAME Ã¢â‚¬Â¢ CATEGORY: $tvCategoryLabel"
+                            dashboardState.groupByCategory ->
+                                "CHOOSE A GAME Ã¢â‚¬Â¢ GROUPED BY CATEGORY (${dashboardState.sortMode.label.uppercase()})"
+                            else ->
                                 "CHOOSE A GAME Ã¢â‚¬Â¢ SORTED BY ${dashboardState.sortMode.label.uppercase()}"
-                            },
+                        }
+                        Text(
+                            text = showcaseHeader,
                             style = MaterialTheme.typography.labelLarge,
                             color = ArcadeGold,
                             fontWeight = FontWeight.ExtraBold
@@ -255,16 +263,18 @@ internal fun TvLobbyStandbyContent(
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        dashboardState.items.take(6).forEach { item ->
-                            val isHovered = dashboardState.hoveredGameId == item.entry.id
-                            GameGridTileCard(
-                                item = item,
-                                isHovered = isHovered,
-                                dwellProgress = if (isHovered) dashboardState.dwellProgress else 0f,
-                                onClick = {},
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
+                        GameCatalog.filterItemsByCategory(dashboardState.items, dashboardState.selectedCategory)
+                            .take(6)
+                            .forEach { item ->
+                                val isHovered = dashboardState.hoveredGameId == item.entry.id
+                                GameGridTileCard(
+                                    item = item,
+                                    isHovered = isHovered,
+                                    dwellProgress = if (isHovered) dashboardState.dwellProgress else 0f,
+                                    onClick = {},
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                     }
                 }
             }

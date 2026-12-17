@@ -34,6 +34,7 @@ fun ReflexLabArenaCanvas(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
+            if (w <= 1f || h <= 1f) return@Canvas
 
             if (state.setup.backdrop == ReflexBackdrop.NEON_LAB || liveArFrame == null) {
                 drawRect(Brush.verticalGradient(listOf(Color(0xFF0B1020), Color(0xFF141E36))))

@@ -1,4 +1,4 @@
-﻿package com.kodersoft.games.bowling
+package com.kodersoft.games.bowling
 
 import android.Manifest
 import android.app.Activity
@@ -405,6 +405,7 @@ internal fun TouchBowlingControllerPad(
         ) {
             // Subtle tactile trackpad lane guides
             Canvas(modifier = Modifier.fillMaxSize()) {
+                if (size.width <= 1f || size.height <= 1f) return@Canvas
                 val laneLeft = size.width * 0.12f
                 val laneRight = size.width * 0.88f
                 val laneWidth = laneRight - laneLeft

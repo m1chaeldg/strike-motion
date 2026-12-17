@@ -145,6 +145,7 @@ class NetGuardianViewModel(application: Application) : AndroidViewModel(applicat
     fun stopGameLoop() {
         gameLoopJob?.cancel(); gameLoopJob = null
         countdownJob?.cancel(); countdownJob = null
+        _liveArFrame.value = null
     }
 
     fun onTouchDive(normX: Float, normY: Float) {

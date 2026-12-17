@@ -10,6 +10,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Semaphore
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
@@ -20,6 +22,9 @@ class ArcadeSoundEngine {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val sampleRate = 22050
     private val pcmCache = ConcurrentHashMap<String, ShortArray>()
+    private val lastPlayedAtMs = ConcurrentHashMap<String, Long>()
+    private val activeTracks = Semaphore(6)
+    private val isReleased = AtomicBoolean(false)
 
     @Volatile
     var sfxVolume: Float = 0.85f
@@ -226,21 +231,34 @@ class ArcadeSoundEngine {
     }
 
     fun release() {
+        isReleased.set(true)
         scope.cancel()
         pcmCache.clear()
+        lastPlayedAtMs.clear()
     }
 
     private fun playCached(key: String, generator: () -> ShortArray) {
+        if (isReleased.get()) return
         val currentVol = sfxVolume.coerceIn(0f, 1f)
         if (currentVol <= 0.01f) return
+        val nowMs = System.currentTimeMillis()
+        val prevMs = lastPlayedAtMs[key] ?: 0L
+        if (nowMs - prevMs < 28L) return
+        lastPlayedAtMs[key] = nowMs
+
+        if (!activeTracks.tryAcquire()) return
+
         scope.launch {
             try {
+                if (isReleased.get()) return@launch
                 val pcm = pcmCache.getOrPut(key) { generator() }
+                if (pcm.isEmpty()) return@launch
                 val minBuf = AudioTrack.getMinBufferSize(
                     sampleRate,
                     AudioFormat.CHANNEL_OUT_MONO,
                     AudioFormat.ENCODING_PCM_16BIT
                 )
+                if (minBuf <= 0) return@launch
                 val bufferBytes = maxOf(minBuf, pcm.size * 2)
                 val track = AudioTrack.Builder()
                     .setAudioAttributes(
@@ -261,19 +279,30 @@ class ArcadeSoundEngine {
                     .build()
 
                 try {
-                    track.write(pcm, 0, pcm.size)
+                    if (track.state != AudioTrack.STATE_INITIALIZED) return@launch
+                    val written = track.write(pcm, 0, pcm.size)
+                    if (written <= 0) return@launch
                     track.setVolume(currentVol)
                     track.play()
                     val durationMs = (pcm.size * 1000L) / sampleRate + 60L
                     delay(durationMs)
                 } finally {
                     try {
-                        track.stop()
+                        if (track.state == AudioTrack.STATE_INITIALIZED &&
+                            track.playState == AudioTrack.PLAYSTATE_PLAYING
+                        ) {
+                            track.stop()
+                        }
                     } catch (_: Throwable) {
                     }
-                    track.release()
+                    try {
+                        track.release()
+                    } catch (_: Throwable) {
+                    }
                 }
             } catch (_: Throwable) {
+            } finally {
+                activeTracks.release()
             }
         }
     }

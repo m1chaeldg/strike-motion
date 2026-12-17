@@ -23,6 +23,7 @@ fun SkyGliderArenaCanvas(
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
+        if (w <= 1f || h <= 1f) return@Canvas
 
         // Sky-to-canyon gradient backdrop
         drawRect(

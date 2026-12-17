@@ -21,6 +21,7 @@ fun FlameHopArenaCanvas(
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
+        if (w <= 1f || h <= 1f) return@Canvas
         val floorY = h * 0.78f
 
         drawRect(

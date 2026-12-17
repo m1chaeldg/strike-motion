@@ -32,6 +32,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -45,6 +49,8 @@ import com.kodersoft.core.model.Handedness
 import com.kodersoft.core.model.PoseSnapshot
 import com.kodersoft.core.model.TrackingPhase
 import com.kodersoft.core.motion.PoseCameraView
+import com.kodersoft.core.motion.rememberCameraPermissionState
+import com.kodersoft.core.ui.screens.CameraPermissionOverlay
 import com.kodersoft.core.ui.theme.ArcadeAqua
 import com.kodersoft.core.ui.theme.ArcadeGold
 import com.kodersoft.core.ui.theme.ArcadeNavy
@@ -62,6 +68,9 @@ fun HoopStreakArenaScreen(
     onRematch: () -> Unit,
     onExitHome: () -> Unit
 ) {
+    val cameraPermission = rememberCameraPermissionState()
+    var permissionDismissedForTouch by remember { mutableStateOf(false) }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -73,16 +82,18 @@ fun HoopStreakArenaScreen(
                 }
             }
     ) {
-        PoseCameraView(
-            cameraLens = cameraLens,
-            mirrorTracking = mirrorTracking,
-            activeHandedness = Handedness.RIGHT,
-            trackingPhase = TrackingPhase.READY_POSE,
-            poseSnapshot = state.p1Pose,
-            onPoseDetected = onPoseDetected,
-            showSkeletonOverlay = false,
-            modifier = Modifier.size(1.dp).alpha(0f)
-        )
+        if (cameraPermission.hasPermission) {
+            PoseCameraView(
+                cameraLens = cameraLens,
+                mirrorTracking = mirrorTracking,
+                activeHandedness = Handedness.RIGHT,
+                trackingPhase = TrackingPhase.READY_POSE,
+                poseSnapshot = state.p1Pose,
+                onPoseDetected = onPoseDetected,
+                showSkeletonOverlay = false,
+                modifier = Modifier.size(1.dp).alpha(0f)
+            )
+        }
 
         HoopStreakArenaCanvas(state = state, modifier = Modifier.fillMaxSize())
 
@@ -117,7 +128,15 @@ fun HoopStreakArenaScreen(
             }
         }
 
-        if (state.phase == HoopPhase.CALIBRATING) {
+        if (!cameraPermission.hasPermission && !permissionDismissedForTouch && state.phase == HoopPhase.CALIBRATING) {
+            CameraPermissionOverlay(
+                onRequestCamera = { cameraPermission.requestPermission() },
+                onUseTouchFallback = {
+                    permissionDismissedForTouch = true
+                    onSkipCalibration()
+                }
+            )
+        } else if (state.phase == HoopPhase.CALIBRATING) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Surface(shape = RoundedCornerShape(22.dp), color = Color.Black.copy(alpha = 0.85f), border = BorderStroke(2.dp, ArcadeAqua), modifier = Modifier.padding(24.dp)) {
                     Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {

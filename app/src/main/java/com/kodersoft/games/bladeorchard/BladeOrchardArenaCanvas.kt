@@ -1,8 +1,11 @@
 package com.kodersoft.games.bladeorchard
 
+import android.graphics.Paint
+import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -16,11 +19,8 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.sp
@@ -33,12 +33,18 @@ fun BladeOrchardArenaCanvas(
     liveArFrame: ImageBitmap? = null,
     modifier: Modifier = Modifier
 ) {
-    val textMeasurer = rememberTextMeasurer()
+    val calloutPaint = remember {
+        Paint().apply {
+            isAntiAlias = true
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+    }
 
     Canvas(modifier = modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
-        if (w <= 0f || h <= 0f) return@Canvas
+        if (w <= 1f || h <= 1f) return@Canvas
 
         // Screen shake offset on bomb hit
         val shakeX = if (state.screenShakeMagnitude > 0.2f) {
@@ -53,7 +59,7 @@ fun BladeOrchardArenaCanvas(
             drawImage(
                 image = liveArFrame,
                 dstOffset = IntOffset.Zero,
-                dstSize = IntSize(w.toInt(), h.toInt())
+                dstSize = IntSize(w.toInt().coerceAtLeast(1), h.toInt().coerceAtLeast(1))
             )
             drawRect(
                 color = Color(0xFF0A0E17).copy(alpha = 0.30f),
@@ -113,7 +119,7 @@ fun BladeOrchardArenaCanvas(
 
         // 6. Floating Score & Combo Blitz Callouts
         for (callout in state.callouts) {
-            drawFloatingCallout(callout, textMeasurer, w, h)
+            drawFloatingCallout(callout, calloutPaint, w, h)
         }
 
         // 7. Bomb Flash Overlay
@@ -333,22 +339,19 @@ private fun DrawScope.drawBladeTrail(cursor: BladeCursor, w: Float, h: Float) {
 
 private fun DrawScope.drawFloatingCallout(
     callout: FloatingCallout,
-    textMeasurer: TextMeasurer,
+    paint: Paint,
     w: Float,
     h: Float
 ) {
-    val measured = textMeasurer.measure(
-        text = callout.text,
-        style = TextStyle(
-            color = callout.color.copy(alpha = callout.alpha),
-            fontSize = (20f * callout.scale).sp,
-            fontWeight = FontWeight.Black
-        )
-    )
-    val tx = (callout.x * w - measured.size.width * 0.5f).coerceIn(8f, (w - measured.size.width - 8f).coerceAtLeast(8f))
-    val ty = (callout.y * h - measured.size.height * 0.5f).coerceIn(8f, (h - measured.size.height - 8f).coerceAtLeast(8f))
-    drawText(
-        textLayoutResult = measured,
-        topLeft = Offset(tx, ty)
+    paint.textSize = (20f * callout.scale).sp.toPx().coerceAtLeast(12f)
+    paint.color = callout.color.toArgb()
+    paint.alpha = (callout.alpha.coerceIn(0f, 1f) * 255f).toInt().coerceIn(0, 255)
+    val tx = (callout.x * w).coerceIn(24f, (w - 24f).coerceAtLeast(24f))
+    val ty = (callout.y * h).coerceIn(24f, (h - 24f).coerceAtLeast(24f))
+    drawContext.canvas.nativeCanvas.drawText(
+        callout.text,
+        tx,
+        ty,
+        paint
     )
 }

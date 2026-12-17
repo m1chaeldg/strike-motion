@@ -86,6 +86,7 @@ class SettingsRepository(private val context: Context) {
 
         val DASHBOARD_LAYOUT_MODE = stringPreferencesKey("dashboard_layout_mode")
         val DASHBOARD_SORT_MODE = stringPreferencesKey("dashboard_sort_mode")
+        val DASHBOARD_GROUP_BY_CATEGORY = booleanPreferencesKey("dashboard_group_by_category")
         val DASHBOARD_BG_THEME = stringPreferencesKey("dashboard_bg_theme")
         val DASHBOARD_MOTION_NAV = booleanPreferencesKey("dashboard_motion_nav")
         val PADDLE_SMASH_HIGHEST_STAGE = intPreferencesKey("paddle_smash_highest_stage")
@@ -187,6 +188,7 @@ class SettingsRepository(private val context: Context) {
             sortMode = prefs[Keys.DASHBOARD_SORT_MODE]?.let { name ->
                 DashboardSortMode.entries.firstOrNull { it.name == name }
             } ?: DashboardSortMode.MOST_PLAYED,
+            groupByCategory = prefs[Keys.DASHBOARD_GROUP_BY_CATEGORY] ?: false,
             backgroundTheme = prefs[Keys.DASHBOARD_BG_THEME]?.let { name ->
                 DashboardBackgroundTheme.entries.firstOrNull { it.name == name }
             } ?: DashboardBackgroundTheme.ARCADE_LOUNGE,
@@ -348,6 +350,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setDashboardSortMode(mode: DashboardSortMode) {
         context.settingsDataStore.edit { it[Keys.DASHBOARD_SORT_MODE] = mode.name }
+    }
+
+    suspend fun setDashboardGroupByCategory(enabled: Boolean) {
+        context.settingsDataStore.edit { it[Keys.DASHBOARD_GROUP_BY_CATEGORY] = enabled }
     }
 
     suspend fun setDashboardBackgroundTheme(theme: DashboardBackgroundTheme) {

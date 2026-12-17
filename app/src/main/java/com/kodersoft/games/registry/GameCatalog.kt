@@ -61,7 +61,8 @@ enum class DashboardSortMode(val label: String) {
     MOST_PLAYED("Most Played"),
     RECENTLY_PLAYED("Recent"),
     FEATURED("Featured"),
-    ALPHABETICAL("A–Z")
+    ALPHABETICAL("A–Z"),
+    CATEGORY("Category")
 }
 
 enum class DashboardBackgroundTheme(val label: String, val subtitle: String) {
@@ -104,16 +105,25 @@ data class GameDashboardItem(
 data class DashboardPreferences(
     val layoutMode: DashboardLayoutMode = DashboardLayoutMode.TILE,
     val sortMode: DashboardSortMode = DashboardSortMode.MOST_PLAYED,
+    val groupByCategory: Boolean = false,
+    val selectedCategory: String? = null,
     val backgroundTheme: DashboardBackgroundTheme = DashboardBackgroundTheme.ARCADE_LOUNGE,
     val motionNavEnabled: Boolean = false,
     val launchCounts: Map<GameId, Int> = emptyMap(),
     val lastLaunchMs: Map<GameId, Long> = emptyMap()
 )
 
+data class DashboardCategoryGroup(
+    val category: String,
+    val items: List<GameDashboardItem>
+)
+
 data class DashboardTvState(
     val items: List<GameDashboardItem> = emptyList(),
     val layoutMode: DashboardLayoutMode = DashboardLayoutMode.TILE,
     val sortMode: DashboardSortMode = DashboardSortMode.MOST_PLAYED,
+    val groupByCategory: Boolean = false,
+    val selectedCategory: String? = null,
     val backgroundTheme: DashboardBackgroundTheme = DashboardBackgroundTheme.ARCADE_LOUNGE,
     val motionNavEnabled: Boolean = false,
     val hoveredGameId: GameId? = null,
@@ -131,12 +141,25 @@ data class DashboardTvState(
  */
 object GameCatalog {
 
+    val categoryOrder: List<String> = listOf(
+        "Sports",
+        "Action & Reflex",
+        "Arcade & Rhythm",
+        "Party & Board",
+        "Puzzle & Kids"
+    )
+
+    fun categorySortRank(category: String): Int {
+        val index = categoryOrder.indexOf(category)
+        return if (index >= 0) index else categoryOrder.size
+    }
+
     val entries: List<GameCatalogEntry> = listOf(
         GameCatalogEntry(
             id = GameId.BOWLING,
             title = "Bowling Alley",
             subtitle = "10-frame arcade lanes, Special Lanes, spin & AI matches",
-            category = "Lane Sports",
+            category = "Sports",
             playerCapacityLabel = "1–6P & AI",
             controlHint = "Arm Swing & Spin",
             primaryColor = ArcadeCoral,
@@ -149,7 +172,7 @@ object GameCatalog {
             id = GameId.COURT,
             title = "Tennis & Badminton",
             subtitle = "Real-time rally physics, power smashes & 2P split-screen TV",
-            category = "Racket Sports",
+            category = "Sports",
             playerCapacityLabel = "1–2P & AI",
             controlHint = "Forehand & Smash",
             primaryColor = ArcadeMint,
@@ -162,7 +185,7 @@ object GameCatalog {
             id = GameId.SOCCER,
             title = "Soccer Shootout",
             subtitle = "Penalty kicks with curve spin, top-bin targets & goalie AI",
-            category = "Goal Sports",
+            category = "Sports",
             playerCapacityLabel = "1–2P & AI",
             controlHint = "Leg Kick Motion",
             primaryColor = ArcadeAqua,
@@ -175,7 +198,7 @@ object GameCatalog {
             id = GameId.BALLOON,
             title = "Pop the Balloon",
             subtitle = "Dual-hand reflex party mode with Live Room AR & Zen mode",
-            category = "Party Reflex",
+            category = "Action & Reflex",
             playerCapacityLabel = "1–4P Party",
             controlHint = "Dual-Hand Swat",
             primaryColor = ArcadeGold,
@@ -188,7 +211,7 @@ object GameCatalog {
             id = GameId.JUGLR,
             title = "Juglr",
             subtitle = "Full-body silhouette physics — keep balls aloft with hands, head & knees",
-            category = "Body Physics",
+            category = "Arcade & Rhythm",
             playerCapacityLabel = "1–2P Body",
             controlHint = "Hands, Head & Knees",
             primaryColor = com.kodersoft.core.ui.theme.ArcadeBerry,
@@ -201,7 +224,7 @@ object GameCatalog {
             id = GameId.AIR_SLASH,
             title = "AirSlash Rhythm",
             subtitle = "Beat-locked 3D Slash & 2D Catch motion rhythm tracks",
-            category = "Rhythm Arcade",
+            category = "Arcade & Rhythm",
             playerCapacityLabel = "1–2P Rhythm",
             controlHint = "Slash & Catch",
             primaryColor = ArcadeCoral,
@@ -214,7 +237,7 @@ object GameCatalog {
             id = GameId.PADDLE_SMASH,
             title = "Paddle Smash",
             subtitle = "Breakout-style neon brick buster with Multi-Ball, Wide Paddle & Twin Lasers",
-            category = "Arcade & Classic Action",
+            category = "Arcade & Rhythm",
             playerCapacityLabel = "1–2P",
             controlHint = "Hip or Wrist X",
             primaryColor = ArcadeAqua,
@@ -227,7 +250,7 @@ object GameCatalog {
             id = GameId.BLADE_ORCHARD,
             title = "Blade Orchard",
             subtitle = "Katana fruit slicing, Combo Blitz & Arcade Freeze/Frenzy bananas",
-            category = "Action Slicer",
+            category = "Action & Reflex",
             playerCapacityLabel = "1–2P Co-op / Split",
             controlHint = "Wrist & Index Swipe",
             primaryColor = ArcadeCoral,
@@ -240,7 +263,7 @@ object GameCatalog {
             id = GameId.BONK_BURROW,
             title = "Bonk Burrow",
             subtitle = "Whac-a-Mole reflex burrows, Golden 2x moles & 2P showdown",
-            category = "Starter Pack",
+            category = "Action & Reflex",
             playerCapacityLabel = "1–2P",
             controlHint = "Dual-Hand Mallet",
             primaryColor = ArcadeGold,
@@ -253,7 +276,7 @@ object GameCatalog {
             id = GameId.NET_GUARDIAN,
             title = "Net Guardian",
             subtitle = "Full-body goalkeeper saves, curveballs & 2P shared goal",
-            category = "Starter Pack",
+            category = "Sports",
             playerCapacityLabel = "1–2P Keeper",
             controlHint = "Full-Body Dive",
             primaryColor = ArcadeMint,
@@ -266,7 +289,7 @@ object GameCatalog {
             id = GameId.BARNYARD_BLITZ,
             title = "Barnyard Blitz",
             subtitle = "2P rapid-fire 15s party micro-games: squats, mud wipe & balance",
-            category = "Starter Pack",
+            category = "Party & Board",
             playerCapacityLabel = "2P Party",
             controlHint = "Full-Body Party",
             primaryColor = ArcadeGold,
@@ -279,7 +302,7 @@ object GameCatalog {
             id = GameId.REFLEX_LAB,
             title = "Reflex Lab",
             subtitle = "Active Arcade drills: Box Touch, Laser Dodge & Cone Sprint",
-            category = "Arcade & Classic Action",
+            category = "Action & Reflex",
             playerCapacityLabel = "1–2P",
             controlHint = "Full-Body Drills",
             primaryColor = ArcadeAqua,
@@ -292,7 +315,7 @@ object GameCatalog {
             id = GameId.QUIVER_QUEST,
             title = "Quiver Quest",
             subtitle = "Two-handed bow draw & release archery with crosswinds",
-            category = "Arcade & Classic Action",
+            category = "Action & Reflex",
             playerCapacityLabel = "1–2P",
             controlHint = "Bow Draw & Release",
             primaryColor = ArcadeMint,
@@ -305,7 +328,7 @@ object GameCatalog {
             id = GameId.SKETCH_INVADERS,
             title = "Sketch Invaders",
             subtitle = "Notebook doodle arcade shooter — dodge & raise hands to blast",
-            category = "Arcade & Classic Action",
+            category = "Action & Reflex",
             playerCapacityLabel = "1–2P",
             controlHint = "Head Dodge & Hands Up",
             primaryColor = ArcadeCoral,
@@ -318,7 +341,7 @@ object GameCatalog {
             id = GameId.MAZE_CHOMPER,
             title = "Maze Chomper",
             subtitle = "Neon maze-chase steered by arm joystick & jump-to-hop",
-            category = "Arcade & Classic Action",
+            category = "Arcade & Rhythm",
             playerCapacityLabel = "1–2P",
             controlHint = "Arm Joystick & Jump",
             primaryColor = ArcadeGold,
@@ -331,7 +354,7 @@ object GameCatalog {
             id = GameId.CLANK_BRAWLERS,
             title = "Clank Brawlers",
             subtitle = "1v1 robot physics brawler & bot soccer driven by arm angles",
-            category = "Arcade & Classic Action",
+            category = "Arcade & Rhythm",
             playerCapacityLabel = "1–2P Brawler",
             controlHint = "Arm Angles & Lean",
             primaryColor = ArcadeAqua,
@@ -344,7 +367,7 @@ object GameCatalog {
             id = GameId.HOOP_STREAK,
             title = "Hoop Streak",
             subtitle = "Arc-based basketball shootout with On Fire 2x streaks",
-            category = "Sports & Active Competition",
+            category = "Sports",
             playerCapacityLabel = "1–2P",
             controlHint = "Upward Shot & Flick",
             primaryColor = ArcadeCoral,
@@ -357,7 +380,7 @@ object GameCatalog {
             id = GameId.SLUGGER_DERBY,
             title = "Slugger Derby",
             subtitle = "Two-handed baseball batting derby — crush 400+ ft home runs",
-            category = "Sports & Active Competition",
+            category = "Sports",
             playerCapacityLabel = "1–2P",
             controlHint = "Two-Hand Bat Swing",
             primaryColor = ArcadeMint,
@@ -370,7 +393,7 @@ object GameCatalog {
             id = GameId.SKY_GLIDER,
             title = "Sky Glider",
             subtitle = "Aerial ring-flying racer — spread wings to bank & pitch",
-            category = "Adventure & Racing",
+            category = "Arcade & Rhythm",
             playerCapacityLabel = "1–2P",
             controlHint = "Wing Bank & Pitch",
             primaryColor = ArcadeAqua,
@@ -383,7 +406,7 @@ object GameCatalog {
             id = GameId.POSE_MIMIC,
             title = "Pose Mimic",
             subtitle = "Fit your body into glowing silhouettes before time runs out",
-            category = "Party & Mini-Games",
+            category = "Party & Board",
             playerCapacityLabel = "1–2P",
             controlHint = "Full-Body Pose",
             primaryColor = ArcadeMint,
@@ -396,7 +419,7 @@ object GameCatalog {
             id = GameId.FLAME_HOP,
             title = "Flame Hop",
             subtitle = "1–4P survival jumper — hop over sweeping flame bars",
-            category = "Party & Mini-Games",
+            category = "Party & Board",
             playerCapacityLabel = "1–4P",
             controlHint = "Vertical Jump",
             primaryColor = ArcadeGold,
@@ -409,7 +432,7 @@ object GameCatalog {
             id = GameId.FOUR_IN_A_ROW,
             title = "Four-in-a-Row Toss",
             subtitle = "Step left/right to aim & flick wrist to bounce discs into the grid",
-            category = "Party & Mini-Games",
+            category = "Party & Board",
             playerCapacityLabel = "1–2P",
             controlHint = "Side-Step & Flick",
             primaryColor = ArcadeCoral,
@@ -422,7 +445,7 @@ object GameCatalog {
             id = GameId.CHOMP_FRENZY,
             title = "Chomp Frenzy",
             subtitle = "Frantic arm-chomp marble pit showdown for 1–4 players",
-            category = "Party & Mini-Games",
+            category = "Party & Board",
             playerCapacityLabel = "1–4P",
             controlHint = "Clap & Chomp",
             primaryColor = ArcadeMint,
@@ -435,7 +458,7 @@ object GameCatalog {
             id = GameId.JUMP_TRIVIA,
             title = "Jump Trivia",
             subtitle = "Active TV trivia show — step to A/B/C/D and jump to buzz in",
-            category = "Party & Mini-Games",
+            category = "Party & Board",
             playerCapacityLabel = "1–4P",
             controlHint = "Step & Jump Buzz",
             primaryColor = ArcadeGold,
@@ -448,7 +471,7 @@ object GameCatalog {
             id = GameId.SWIPE_2048,
             title = "Swipe 2048",
             subtitle = "Crisp directional arm-swipe sliding number puzzle",
-            category = "Puzzle & Brain",
+            category = "Puzzle & Kids",
             playerCapacityLabel = "1P",
             controlHint = "Arm Swipe",
             primaryColor = ArcadeAqua,
@@ -461,7 +484,7 @@ object GameCatalog {
             id = GameId.CONSTELLATION_MATCH,
             title = "Constellation Match",
             subtitle = "Touch & link glowing star nodes into geometric constellations",
-            category = "Puzzle & Brain",
+            category = "Puzzle & Kids",
             playerCapacityLabel = "1–2P",
             controlHint = "Hand & Head Anchors",
             primaryColor = ArcadeAqua,
@@ -474,7 +497,7 @@ object GameCatalog {
             id = GameId.SKY_ALPHABET,
             title = "Sky Alphabet",
             subtitle = "Flap arms to fly and pop floating letter clouds to spell words",
-            category = "Kids & Preschool",
+            category = "Puzzle & Kids",
             playerCapacityLabel = "1–2P",
             controlHint = "Arm Flap & Steer",
             primaryColor = ArcadeGold,
@@ -487,7 +510,7 @@ object GameCatalog {
             id = GameId.PUDDLE_HOPPER,
             title = "Puddle Hopper",
             subtitle = "Jump in muddy puddles, pop bubbles & paint rainbows",
-            category = "Kids & Preschool",
+            category = "Puzzle & Kids",
             playerCapacityLabel = "1–2P",
             controlHint = "Jump & Wave",
             primaryColor = ArcadeMint,
@@ -539,6 +562,49 @@ object GameCatalog {
             )
             DashboardSortMode.FEATURED -> unsorted.sortedBy { it.entry.featuredOrder }
             DashboardSortMode.ALPHABETICAL -> unsorted.sortedBy { it.entry.title.lowercase() }
+            DashboardSortMode.CATEGORY -> unsorted.sortedWith(
+                compareBy<GameDashboardItem> { categorySortRank(it.entry.category) }
+                    .thenBy { it.entry.category.lowercase() }
+                    .thenByDescending { it.playCount }
+                    .thenByDescending { it.lastPlayedMs }
+                    .thenBy { it.entry.featuredOrder }
+            )
+        }
+    }
+
+    fun filterItemsByCategory(
+        items: List<GameDashboardItem>,
+        selectedCategory: String?
+    ): List<GameDashboardItem> {
+        if (selectedCategory.isNullOrBlank()) return items
+        return items.filter { it.entry.category == selectedCategory }
+    }
+
+    fun groupItemsByCategory(
+        items: List<GameDashboardItem>,
+        sortMode: DashboardSortMode,
+        selectedCategory: String? = null
+    ): List<DashboardCategoryGroup> {
+        val filtered = filterItemsByCategory(items, selectedCategory)
+        if (filtered.isEmpty()) return emptyList()
+
+        val grouped = filtered.groupBy { it.entry.category }
+        val orderedCategories = grouped.keys.sortedWith(
+            compareBy<String> { categorySortRank(it) }.thenBy { it.lowercase() }
+        )
+
+        return orderedCategories.map { category ->
+            val groupItems = grouped[category].orEmpty()
+            val orderedItems = if (sortMode == DashboardSortMode.CATEGORY) {
+                groupItems.sortedWith(
+                    compareByDescending<GameDashboardItem> { it.playCount }
+                        .thenByDescending { it.lastPlayedMs }
+                        .thenBy { it.entry.featuredOrder }
+                )
+            } else {
+                groupItems
+            }
+            DashboardCategoryGroup(category = category, items = orderedItems)
         }
     }
 }

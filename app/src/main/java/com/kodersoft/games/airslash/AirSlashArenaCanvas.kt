@@ -5,6 +5,7 @@ import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -42,9 +43,18 @@ fun AirSlashArenaCanvas(
     p2: AirSlashPlayerState?,
     modifier: Modifier = Modifier
 ) {
+    val labelPaint = remember {
+        Paint().apply {
+            isAntiAlias = true
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+        }
+    }
+
     Canvas(modifier = modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
+        if (w <= 1f || h <= 1f) return@Canvas
 
         // Stage background
         drawRect(
@@ -64,15 +74,16 @@ fun AirSlashArenaCanvas(
                 vh = h,
                 setup = setup,
                 songTimeSec = songTimeSec,
-                player = p1
+                player = p1,
+                labelPaint = labelPaint
             )
         } else {
             val halfW = w * 0.5f
             clipRect(left = 0f, top = 0f, right = halfW, bottom = h) {
-                drawPlayerViewport(0f, 0f, halfW, h, setup, songTimeSec, p1)
+                drawPlayerViewport(0f, 0f, halfW, h, setup, songTimeSec, p1, labelPaint)
             }
             clipRect(left = halfW, top = 0f, right = w, bottom = h) {
-                drawPlayerViewport(halfW, 0f, halfW, h, setup, songTimeSec, p2)
+                drawPlayerViewport(halfW, 0f, halfW, h, setup, songTimeSec, p2, labelPaint)
             }
             // Center split divider
             drawLine(
@@ -123,7 +134,8 @@ private fun DrawScope.drawPlayerViewport(
     vh: Float,
     setup: AirSlashSetupConfig,
     songTimeSec: Float,
-    player: AirSlashPlayerState
+    player: AirSlashPlayerState,
+    labelPaint: Paint
 ) {
     val effectiveTime = songTimeSec + setup.avOffsetMs / 1000f
     val approachWindowSec = (1.65f * setup.noteDistanceMultiplier /
@@ -222,7 +234,7 @@ private fun DrawScope.drawPlayerViewport(
         val alpha = (1f - fb.ageSec / 0.75f).coerceIn(0f, 1f)
         val fx = gridLeft + fb.x * gridW
         val fy = gridTop + fb.y * gridH
-        drawFloatingLabel(fx, fy, fb.text, fb.subText, fb.color.copy(alpha = alpha))
+        drawFloatingLabel(fx, fy, fb.text, fb.subText, fb.color.copy(alpha = alpha), labelPaint)
     }
 }
 
@@ -567,14 +579,9 @@ private fun DrawScope.drawHandCursor(
     drawCircle(color = Color.White, radius = 8f, center = Offset(cx, cy))
 }
 
-private fun DrawScope.drawFloatingLabel(x: Float, y: Float, text: String, subText: String, color: Color) {
-    val paint = Paint().apply {
-        isAntiAlias = true
-        textSize = 38f
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        textAlign = Paint.Align.CENTER
-        this.color = color.toArgb()
-    }
+private fun DrawScope.drawFloatingLabel(x: Float, y: Float, text: String, subText: String, color: Color, paint: Paint) {
+    paint.textSize = 38f
+    paint.color = color.toArgb()
     drawContext.canvas.nativeCanvas.drawText(text, x, y, paint)
     if (subText.isNotEmpty()) {
         paint.textSize = 24f

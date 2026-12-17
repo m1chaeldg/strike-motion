@@ -24,6 +24,7 @@ fun HoopStreakArenaCanvas(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
+            if (w <= 1f || h <= 1f) return@Canvas
 
             drawRect(Brush.verticalGradient(listOf(Color(0xFF1D1E33), Color(0xFF2B223C), Color(0xFF4A2E1B))))
             // Hardwood court floor

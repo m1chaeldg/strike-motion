@@ -1,5 +1,7 @@
 package com.kodersoft.core.motion
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.util.Log
@@ -115,13 +117,32 @@ fun PoseCameraView(
     }
     previewView.scaleX = desiredPreviewScaleX
 
-    DisposableEffect(lifecycleOwner, cameraLens) {
+    val hasCameraPermission = ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.CAMERA
+    ) == PackageManager.PERMISSION_GRANTED
+
+    DisposableEffect(lifecycleOwner, cameraLens, hasCameraPermission) {
+        if (!hasCameraPermission) {
+            latestOnError("Camera permission required")
+            return@DisposableEffect onDispose { }
+        }
         val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
+        var effectCancelled = false
         var boundProvider: ProcessCameraProvider? = null
+        var boundPreview: Preview? = null
+        var boundAnalysis: ImageAnalysis? = null
 
         cameraProviderFuture.addListener({
+            if (effectCancelled ||
+                isDisposed.get() ||
+                lifecycleOwner.lifecycle.currentState == androidx.lifecycle.Lifecycle.State.DESTROYED
+            ) {
+                return@addListener
+            }
             try {
                 val cameraProvider = cameraProviderFuture.get()
+                if (effectCancelled || isDisposed.get()) return@addListener
                 boundProvider = cameraProvider
 
                 val preview = Preview.Builder().build().also {
@@ -133,7 +154,7 @@ fun PoseCameraView(
                     .build()
                     .also { analysis ->
                         analysis.setAnalyzer(analysisExecutor) { imageProxy ->
-                            if (isDisposed.get()) {
+                            if (effectCancelled || isDisposed.get()) {
                                 imageProxy.close()
                                 return@setAnalyzer
                             }
@@ -156,6 +177,7 @@ fun PoseCameraView(
                                     p1Detector = poseDetector,
                                     p2Detector = secondaryPoseDetector,
                                     mirrorX = latestMirror,
+                                    isDisposed = isDisposed,
                                     onDualPose = dualCb,
                                     onLiveFrame = frameCb
                                 )
@@ -164,6 +186,7 @@ fun PoseCameraView(
                                     imageProxy = imageProxy,
                                     poseDetector = poseDetector,
                                     mirrorX = latestMirror,
+                                    isDisposed = isDisposed,
                                     onPose = latestOnPose,
                                     onLiveFrame = frameCb
                                 )
@@ -180,16 +203,23 @@ fun PoseCameraView(
                     preview,
                     imageAnalysis
                 )
-            } catch (e: Exception) {
-                Log.e("PoseCameraView", "Failed to bind CameraX", e)
-                latestOnError(e.localizedMessage ?: "Camera unavailable")
+                boundPreview = preview
+                boundAnalysis = imageAnalysis
+            } catch (t: Throwable) {
+                Log.e("PoseCameraView", "Failed to bind CameraX", t)
+                latestOnError(t.localizedMessage ?: "Camera unavailable")
             }
         }, ContextCompat.getMainExecutor(context))
 
         onDispose {
+            effectCancelled = true
             try {
-                boundProvider?.unbindAll()
-            } catch (_: Exception) {
+                boundAnalysis?.clearAnalyzer()
+                val toUnbind = listOfNotNull(boundPreview, boundAnalysis)
+                if (toUnbind.isNotEmpty()) {
+                    boundProvider?.unbind(*toUnbind.toTypedArray())
+                }
+            } catch (_: Throwable) {
             }
         }
     }
@@ -253,9 +283,11 @@ private fun selectCameraWithFallback(
     } else {
         CameraSelector.DEFAULT_FRONT_CAMERA
     }
+    val hasPrimary = runCatching { cameraProvider.hasCamera(primary) }.getOrDefault(false)
+    val hasFallback = runCatching { cameraProvider.hasCamera(fallback) }.getOrDefault(false)
     return when {
-        cameraProvider.hasCamera(primary) -> primary to desiredLens
-        cameraProvider.hasCamera(fallback) -> fallback to fallbackLens
+        hasPrimary -> primary to desiredLens
+        hasFallback -> fallback to fallbackLens
         else -> primary to desiredLens
     }
 }
@@ -265,9 +297,14 @@ private fun analyzeFrame(
     imageProxy: ImageProxy,
     poseDetector: com.google.mlkit.vision.pose.PoseDetector,
     mirrorX: Boolean,
+    isDisposed: java.util.concurrent.atomic.AtomicBoolean,
     onPose: (PoseSnapshot?) -> Unit,
     onLiveFrame: ((ImageBitmap?) -> Unit)? = null
 ) {
+    if (isDisposed.get()) {
+        imageProxy.close()
+        return
+    }
     val mediaImage = imageProxy.image
     if (mediaImage == null) {
         imageProxy.close()
@@ -275,16 +312,20 @@ private fun analyzeFrame(
     }
     val rotationDegrees = imageProxy.imageInfo.rotationDegrees
 
-    if (onLiveFrame != null) {
+    if (onLiveFrame != null && !isDisposed.get()) {
         runCatching {
             val rawBmp = imageProxy.toBitmap()
-            val frameBmp = buildUprightPreviewBitmap(
-                source = rawBmp,
-                rotationDegrees = rotationDegrees,
-                mirrorX = mirrorX
-            )
+            val frameBmp = if (!rawBmp.isRecycled && rawBmp.width > 0 && rawBmp.height > 0) {
+                buildUprightPreviewBitmap(
+                    source = rawBmp,
+                    rotationDegrees = rotationDegrees,
+                    mirrorX = mirrorX
+                )
+            } else null
             if (frameBmp !== rawBmp) rawBmp.recycle()
-            onLiveFrame(frameBmp.asImageBitmap())
+            if (frameBmp != null && !frameBmp.isRecycled && !isDisposed.get()) {
+                onLiveFrame(frameBmp.asImageBitmap())
+            }
         }
     }
 
@@ -304,16 +345,20 @@ private fun analyzeFrame(
     try {
         poseDetector.process(inputImage)
             .addOnSuccessListener { pose ->
-                onPose(pose.toSnapshot(imageProxy, rotationDegrees, effectiveWidth, effectiveHeight, mirrorX))
+                if (!isDisposed.get()) {
+                    onPose(pose.toSnapshot(imageProxy, rotationDegrees, effectiveWidth, effectiveHeight, mirrorX))
+                }
             }
             .addOnFailureListener {
-                onPose(null)
+                if (!isDisposed.get()) {
+                    onPose(null)
+                }
             }
             .addOnCompleteListener {
-                imageProxy.close()
+                runCatching { imageProxy.close() }
             }
     } catch (_: Throwable) {
-        imageProxy.close()
+        runCatching { imageProxy.close() }
     }
 }
 
@@ -322,9 +367,14 @@ private fun analyzeDualZoneFrame(
     p1Detector: PoseDetector,
     p2Detector: PoseDetector,
     mirrorX: Boolean,
+    isDisposed: java.util.concurrent.atomic.AtomicBoolean,
     onDualPose: (PoseSnapshot?, PoseSnapshot?) -> Unit,
     onLiveFrame: ((ImageBitmap?) -> Unit)? = null
 ) {
+    if (isDisposed.get()) {
+        imageProxy.close()
+        return
+    }
     val rawBitmap = try {
         imageProxy.toBitmap()
     } catch (_: Throwable) {
@@ -332,7 +382,7 @@ private fun analyzeDualZoneFrame(
     }
     if (rawBitmap == null) {
         imageProxy.close()
-        onDualPose(null, null)
+        if (!isDisposed.get()) onDualPose(null, null)
         return
     }
 
@@ -346,23 +396,25 @@ private fun analyzeDualZoneFrame(
         rawBitmap
     }
 
-    if (onLiveFrame != null) {
+    if (onLiveFrame != null && !isDisposed.get()) {
         runCatching {
             val previewBmp = buildUprightPreviewBitmap(
                 source = uprightBitmap,
                 rotationDegrees = 0,
                 mirrorX = mirrorX
             )
-            onLiveFrame(previewBmp.asImageBitmap())
+            if (previewBmp != null && !previewBmp.isRecycled && !isDisposed.get()) {
+                onLiveFrame(previewBmp.asImageBitmap())
+            }
         }
     }
 
     val fullW = uprightBitmap.width
     val fullH = uprightBitmap.height
-    if (fullW < 8 || fullH < 4) {
+    if (fullW < 8 || fullH < 4 || isDisposed.get()) {
         uprightBitmap.recycle()
         imageProxy.close()
-        onDualPose(null, null)
+        if (!isDisposed.get()) onDualPose(null, null)
         return
     }
 
@@ -375,48 +427,57 @@ private fun analyzeDualZoneFrame(
     val p2Bmp = if (mirrorX) rawLeftBmp else rawRightBmp
     val fullAspect = (fullW.toFloat() / fullH.toFloat()).coerceIn(0.3f, 3.0f)
 
-    val p1Task = p1Detector.process(InputImage.fromBitmap(p1Bmp, 0))
-    val p2Task = p2Detector.process(InputImage.fromBitmap(p2Bmp, 0))
+    try {
+        val p1Task = p1Detector.process(InputImage.fromBitmap(p1Bmp, 0))
+        val p2Task = p2Detector.process(InputImage.fromBitmap(p2Bmp, 0))
 
-    Tasks.whenAllComplete(p1Task, p2Task)
-        .addOnCompleteListener {
-            try {
-                val p1Pose = if (p1Task.isSuccessful) {
-                    p1Task.result?.toZoneSnapshot(
-                        cropWidth = p1Bmp.width.toFloat(),
-                        cropHeight = p1Bmp.height.toFloat(),
-                        fullAspectRatio = fullAspect,
-                        mirrorX = mirrorX,
-                        zoneOffsetX = 0f,
-                        zoneScaleX = 0.5f
-                    )
-                } else null
+        Tasks.whenAllComplete(p1Task, p2Task)
+            .addOnCompleteListener {
+                try {
+                    if (!isDisposed.get()) {
+                        val p1Pose = if (p1Task.isSuccessful) {
+                            p1Task.result?.toZoneSnapshot(
+                                cropWidth = p1Bmp.width.toFloat(),
+                                cropHeight = p1Bmp.height.toFloat(),
+                                fullAspectRatio = fullAspect,
+                                mirrorX = mirrorX,
+                                zoneOffsetX = 0f,
+                                zoneScaleX = 0.5f
+                            )
+                        } else null
 
-                val p2Pose = if (p2Task.isSuccessful) {
-                    p2Task.result?.toZoneSnapshot(
-                        cropWidth = p2Bmp.width.toFloat(),
-                        cropHeight = p2Bmp.height.toFloat(),
-                        fullAspectRatio = fullAspect,
-                        mirrorX = mirrorX,
-                        zoneOffsetX = 0.5f,
-                        zoneScaleX = 0.5f
-                    )
-                } else null
+                        val p2Pose = if (p2Task.isSuccessful) {
+                            p2Task.result?.toZoneSnapshot(
+                                cropWidth = p2Bmp.width.toFloat(),
+                                cropHeight = p2Bmp.height.toFloat(),
+                                fullAspectRatio = fullAspect,
+                                mirrorX = mirrorX,
+                                zoneOffsetX = 0.5f,
+                                zoneScaleX = 0.5f
+                            )
+                        } else null
 
-                onDualPose(p1Pose, p2Pose)
-            } finally {
-                rawLeftBmp.recycle()
-                rawRightBmp.recycle()
-                imageProxy.close()
+                        onDualPose(p1Pose, p2Pose)
+                    }
+                } finally {
+                    rawLeftBmp.recycle()
+                    rawRightBmp.recycle()
+                    runCatching { imageProxy.close() }
+                }
             }
-        }
+    } catch (_: Throwable) {
+        rawLeftBmp.recycle()
+        rawRightBmp.recycle()
+        runCatching { imageProxy.close() }
+    }
 }
 
 private fun buildUprightPreviewBitmap(
     source: Bitmap,
     rotationDegrees: Int,
     mirrorX: Boolean
-): Bitmap {
+): Bitmap? {
+    if (source.isRecycled || source.width <= 0 || source.height <= 0) return null
     val maxDim = 560f
     val w = source.width.coerceAtLeast(1)
     val h = source.height.coerceAtLeast(1)
@@ -428,7 +489,13 @@ private fun buildUprightPreviewBitmap(
         if (rotationDegrees != 0) postRotate(rotationDegrees.toFloat())
         postScale(if (mirrorX) -scale else scale, scale)
     }
-    return Bitmap.createBitmap(source, 0, 0, w, h, matrix, true)
+    val created = Bitmap.createBitmap(source, 0, 0, w, h, matrix, true)
+    // Guarantee an independent bitmap so callers can always safely recycle `source`.
+    return if (created === source) {
+        source.copy(source.config ?: Bitmap.Config.ARGB_8888, false)
+    } else {
+        created
+    }
 }
 
 private fun Pose.toZoneSnapshot(
@@ -443,14 +510,18 @@ private fun Pose.toZoneSnapshot(
 
     fun lm(type: Int): JointPoint? {
         val landmark = getPoseLandmark(type) ?: return null
-        val localNormX = (landmark.position.x / cropWidth).coerceIn(0f, 1f)
+        val px = landmark.position.x
+        val py = landmark.position.y
+        if (!px.isFinite() || !py.isFinite()) return null
+        val localNormX = (px / cropWidth).coerceIn(0f, 1f)
         val localDisplayX = if (mirrorX) 1f - localNormX else localNormX
         val fullX = (zoneOffsetX + localDisplayX * zoneScaleX).coerceIn(0f, 1f)
-        val fullY = (landmark.position.y / cropHeight).coerceIn(0f, 1f)
+        val fullY = (py / cropHeight).coerceIn(0f, 1f)
+        val conf = landmark.inFrameLikelihood.takeIf { it.isFinite() } ?: 0f
         return JointPoint(
             x = fullX,
             y = fullY,
-            confidence = landmark.inFrameLikelihood
+            confidence = conf
         )
     }
 
@@ -475,7 +546,7 @@ private fun Pose.toZoneSnapshot(
         rightIndex = lm(PoseLandmark.RIGHT_INDEX),
         leftPinky = lm(PoseLandmark.LEFT_PINKY),
         rightPinky = lm(PoseLandmark.RIGHT_PINKY),
-        imageAspectRatio = fullAspectRatio,
+        imageAspectRatio = fullAspectRatio.takeIf { it.isFinite() } ?: 1f,
         torsoColorRgb = null
     )
 }
@@ -491,13 +562,17 @@ private fun Pose.toSnapshot(
 
     fun lm(type: Int): JointPoint? {
         val landmark = getPoseLandmark(type) ?: return null
-        val normX = (landmark.position.x / width).coerceIn(0f, 1f)
-        val normY = (landmark.position.y / height).coerceIn(0f, 1f)
+        val px = landmark.position.x
+        val py = landmark.position.y
+        if (!px.isFinite() || !py.isFinite()) return null
+        val normX = (px / width).coerceIn(0f, 1f)
+        val normY = (py / height).coerceIn(0f, 1f)
         val finalX = if (mirrorX) 1f - normX else normX
+        val conf = landmark.inFrameLikelihood.takeIf { it.isFinite() } ?: 0f
         return JointPoint(
             x = finalX,
             y = normY,
-            confidence = landmark.inFrameLikelihood
+            confidence = conf
         )
     }
 

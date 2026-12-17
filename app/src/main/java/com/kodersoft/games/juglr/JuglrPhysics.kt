@@ -46,10 +46,16 @@ object JuglrPhysics {
         x2: Float,
         y2: Float
     ): ClosestPointResult {
+        if (!px.isFinite() || !py.isFinite() ||
+            !x1.isFinite() || !y1.isFinite() ||
+            !x2.isFinite() || !y2.isFinite()
+        ) {
+            return ClosestPointResult(0f, 0f, Float.POSITIVE_INFINITY)
+        }
         val dx = x2 - x1
         val dy = y2 - y1
         val lenSq = dx * dx + dy * dy
-        if (lenSq <= 1e-6f) {
+        if (!lenSq.isFinite() || lenSq <= 1e-6f) {
             return ClosestPointResult(x1, y1, hypot(px - x1, py - y1))
         }
         val t = (((px - x1) * dx + (py - y1) * dy) / lenSq).coerceIn(0f, 1f)
@@ -72,28 +78,34 @@ object JuglrPhysics {
         onTrampolineBounce: (JuglrObjectEntity) -> Unit,
         onBottomCrossed: (JuglrObjectEntity) -> Unit
     ): JuglrObjectEntity? {
-        val profile = obj.type
-        val gravity = BASE_GRAVITY_NORM * profile.gravityScale * globalGravityScale
+        if (!physicsDt.isFinite() || physicsDt <= 0f) return obj
+        if (!obj.x.isFinite() || !obj.y.isFinite()) return null
+        val safeGravityScale = if (globalGravityScale.isFinite()) globalGravityScale else 1f
+        val safeSpeedScale = if (globalSpeedScale.isFinite()) globalSpeedScale else 1f
 
-        var vx = obj.vx
-        var vy = obj.vy + gravity * physicsDt
-        var nextDriftPhase = obj.driftPhase
+        val profile = obj.type
+        val gravity = BASE_GRAVITY_NORM * profile.gravityScale * safeGravityScale
+
+        var vx = if (obj.vx.isFinite()) obj.vx else 0f
+        var vy = (if (obj.vy.isFinite()) obj.vy else 0f) + gravity * physicsDt
+        var nextDriftPhase = if (obj.driftPhase.isFinite()) obj.driftPhase else 0f
 
         // Balloon air resistance & gentle lateral sway
         if (profile == JuglrObjectType.BALLOON) {
             val drag = exp(-1.55f * physicsDt)
             vx *= drag
             vy *= exp(-0.55f * physicsDt)
-            nextDriftPhase += physicsDt * 2.4f
+            nextDriftPhase = (nextDriftPhase + physicsDt * 2.4f) % (2f * kotlin.math.PI.toFloat())
             vx += sin(nextDriftPhase) * 0.14f * physicsDt
             vy = vy.coerceIn(-0.68f, 0.36f)
         } else {
-            vy = vy.coerceIn(-1.65f, 1.45f * globalSpeedScale)
+            vy = vy.coerceIn(-1.65f, 1.45f * safeSpeedScale)
         }
 
         var nx = obj.x + vx * physicsDt
         var ny = obj.y + vy * physicsDt
-        val r = obj.radiusNorm
+        if (!nx.isFinite() || !ny.isFinite()) return null
+        val r = obj.radiusNorm.coerceIn(0.02f, 0.14f)
 
         // Horizontal bounds (full screen or Versus split-screen half)
         val minX = if (isSplitScreen && obj.zoneOwner == 2) 0.5f + r else r
@@ -219,8 +231,14 @@ object JuglrPhysics {
         isSplitScreen: Boolean
     ): JuglrObjectEntity {
         val profile = obj.type
-        val dx = obj.x - contact.closestX
-        val dy = obj.y - contact.closestY
+        val safeObjX = if (obj.x.isFinite()) obj.x else 0.5f
+        val safeObjY = if (obj.y.isFinite()) obj.y else 0.5f
+        val safeContactX = if (contact.closestX.isFinite()) contact.closestX else safeObjX
+        val safeContactY = if (contact.closestY.isFinite()) contact.closestY else safeObjY
+        val safeGlobalSpeed = if (globalSpeedScale.isFinite()) globalSpeedScale else 1f
+
+        val dx = safeObjX - safeContactX
+        val dy = safeObjY - safeContactY
         val len = sqrt(dx * dx + dy * dy).coerceAtLeast(0.001f)
 
         var nx = dx / len
@@ -236,13 +254,15 @@ object JuglrPhysics {
             ny /= normLen
         }
 
-        val limbSpeed = collider.speedNorm
-        val upwardLimbBoost = (-collider.vy).coerceAtLeast(0f)
+        val limbSpeed = if (collider.speedNorm.isFinite()) collider.speedNorm.coerceIn(0f, 5f) else 0f
+        val safeColliderVx = if (collider.vx.isFinite()) collider.vx.coerceIn(-3.5f, 3.5f) else 0f
+        val safeColliderVy = if (collider.vy.isFinite()) collider.vy.coerceIn(-3.5f, 3.5f) else 0f
+        val upwardLimbBoost = (-safeColliderVy).coerceAtLeast(0f)
 
         val launchSpeed = when (profile) {
             JuglrObjectType.STANDARD_BALL -> {
                 (0.76f * profile.restitution + upwardLimbBoost * 0.34f + limbSpeed * 0.14f)
-                    .coerceIn(0.68f, 1.15f) * globalSpeedScale.coerceAtMost(1.30f)
+                    .coerceIn(0.68f, 1.15f) * safeGlobalSpeed.coerceAtMost(1.30f)
             }
             JuglrObjectType.BALLOON -> {
                 (0.42f * profile.restitution + upwardLimbBoost * 0.18f)
@@ -255,7 +275,9 @@ object JuglrPhysics {
                 (baseHop + strikePower + 0.26f).coerceIn(0.52f, 1.24f)
             }
             JuglrObjectType.SUPER_BALL -> {
-                val curSpd = hypot(obj.vx, obj.vy).coerceAtLeast(0.55f)
+                val safeVx = if (obj.vx.isFinite()) obj.vx else 0f
+                val safeVy = if (obj.vy.isFinite()) obj.vy else 0f
+                val curSpd = hypot(safeVx, safeVy).coerceAtLeast(0.55f)
                 (curSpd * profile.restitution + upwardLimbBoost * 0.18f)
                     .coerceIn(0.82f, MAX_SUPER_BALL_SPEED)
             }
@@ -266,12 +288,12 @@ object JuglrPhysics {
             JuglrObjectType.BOMB -> 0f
         }
 
-        var newVx = (nx * launchSpeed + collider.vx * 0.32f).coerceIn(-0.92f, 0.92f)
+        var newVx = (nx * launchSpeed + safeColliderVx * 0.32f).coerceIn(-0.92f, 0.92f)
         var newVy = (-abs(ny) * launchSpeed).coerceIn(-1.45f, -0.34f)
 
         if (profile == JuglrObjectType.SUPER_BALL) {
             val spd = hypot(newVx, newVy)
-            if (spd > MAX_SUPER_BALL_SPEED) {
+            if (spd > MAX_SUPER_BALL_SPEED && spd.isFinite()) {
                 val s = MAX_SUPER_BALL_SPEED / spd
                 newVx *= s
                 newVy *= s
@@ -280,21 +302,22 @@ object JuglrPhysics {
 
         // Push object cleanly outside collider radius to avoid sticking
         val pushDist = obj.radiusNorm + collider.radiusNorm + 0.012f
-        val pushedX = (contact.closestX + nx * pushDist).let { px ->
+        val pushedX = (safeContactX + nx * pushDist).let { px ->
             val minX = if (isSplitScreen && obj.zoneOwner == 2) 0.5f + obj.radiusNorm else obj.radiusNorm
             val maxX = if (isSplitScreen && obj.zoneOwner == 1) 0.5f - obj.radiusNorm else 1f - obj.radiusNorm
             px.coerceIn(minX, maxX)
         }
-        val pushedY = (contact.closestY + ny * pushDist).coerceIn(0.10f, 0.92f)
+        val pushedY = (safeContactY + ny * pushDist).coerceIn(0.10f, 0.92f)
 
-        val newSpin = ((newVx - obj.vx) * 320f).coerceIn(-420f, 420f)
+        val safePrevVx = if (obj.vx.isFinite()) obj.vx else 0f
+        val newSpin = ((newVx - safePrevVx) * 320f).coerceIn(-420f, 420f)
         val nextGoldenBounces = if (profile == JuglrObjectType.GOLDEN_STAR) obj.goldenBounces + 1 else obj.goldenBounces
 
         return obj.copy(
             x = pushedX,
             y = pushedY,
-            vx = newVx,
-            vy = newVy,
+            vx = if (newVx.isFinite()) newVx else 0f,
+            vy = if (newVy.isFinite()) newVy else -0.65f,
             angularVelDeg = newSpin,
             goldenBounces = nextGoldenBounces,
             lastTouchPlayerSlot = collider.playerSlot,

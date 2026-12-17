@@ -1,6 +1,7 @@
 package com.kodersoft.games.balloon
 
 import android.app.Application
+import android.util.Log
 import com.kodersoft.core.util.HapticFeedbackHelper
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.AndroidViewModel
@@ -24,6 +25,7 @@ import com.kodersoft.core.ui.theme.ArcadeBerry
 import com.kodersoft.core.ui.theme.ArcadeCoral
 import com.kodersoft.core.ui.theme.ArcadeGold
 import com.kodersoft.core.ui.theme.ArcadeMint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -77,6 +79,8 @@ class BalloonViewModel(application: Application) : AndroidViewModel(application)
     private var comboResetAtMs = 0L
     private var lastCountdownBeep = 0
     private var matchResultsPersisted = false
+    private var lastPopSfxMs = 0L
+    private var lastHapticMs = 0L
 
     init {
         viewModelScope.launch {
@@ -543,7 +547,10 @@ class BalloonViewModel(application: Application) : AndroidViewModel(application)
                 )
             }
             else -> {
-                if (settings.value.soundEnabled) soundEngine.playBalloonPop(nextCombo)
+                if (settings.value.soundEnabled && nowMs - lastPopSfxMs >= 40L) {
+                    lastPopSfxMs = nowMs
+                    soundEngine.playBalloonPop(nextCombo)
+                }
                 if (settings.value.hapticsEnabled) triggerHaptic(16L)
             }
         }
@@ -627,55 +634,66 @@ class BalloonViewModel(application: Application) : AndroidViewModel(application)
 
             while (isActive) {
                 delay(16L)
-                val now = System.currentTimeMillis()
-                val rawDtMs = (now - lastTickMs).coerceIn(8L, 50L)
-                lastTickMs = now
-                val dt = rawDtMs / 1000f
+                try {
+                    val now = System.currentTimeMillis()
+                    val rawDtMs = (now - lastTickMs).coerceIn(8L, 50L)
+                    lastTickMs = now
+                    val dt = rawDtMs / 1000f
 
-                val st = _balloonState.value
-                if (st.isPaused) continue
+                    val st = _balloonState.value
+                    if (st.isPaused) continue
 
-                when (st.phase) {
-                    BalloonMatchPhase.COUNTDOWN -> {
-                        countdownAccumMs += rawDtMs
-                        if (countdownAccumMs >= 900L) {
-                            countdownAccumMs = 0L
-                            val nextCd = st.countdownSeconds - 1
-                            if (nextCd <= 0) {
-                                if (settings.value.soundEnabled) soundEngine.playReadyLock()
+                    when (st.phase) {
+                        BalloonMatchPhase.COUNTDOWN -> {
+                            countdownAccumMs += rawDtMs
+                            if (countdownAccumMs >= 900L) {
+                                countdownAccumMs = 0L
+                                val nextCd = st.countdownSeconds - 1
+                                if (nextCd <= 0) {
+                                    if (settings.value.soundEnabled) soundEngine.playReadyLock()
+                                    _balloonState.update { cur ->
+                                        cur.copy(
+                                            phase = BalloonMatchPhase.PLAYING,
+                                            countdownSeconds = 0,
+                                            statusBanner = "GO! Pop those balloons!"
+                                        )
+                                    }
+                                } else {
+                                    if (settings.value.soundEnabled && nextCd != lastCountdownBeep) {
+                                        lastCountdownBeep = nextCd
+                                        soundEngine.playCountdownTick(finalThree = nextCd == 1)
+                                    }
+                                    _balloonState.update { it.copy(countdownSeconds = nextCd) }
+                                }
+                            }
+                        }
+
+                        BalloonMatchPhase.PLAYING -> {
+                            stepPlayingTick(dt, rawDtMs, now)
+                        }
+
+                        BalloonMatchPhase.TURN_TRANSITION,
+                        BalloonMatchPhase.MATCH_COMPLETE -> {
+                            val hasFx = st.particles.isNotEmpty() ||
+                                st.rings.isNotEmpty() ||
+                                st.popups.isNotEmpty() ||
+                                st.confetti.isNotEmpty()
+                            if (hasFx) {
                                 _balloonState.update { cur ->
                                     cur.copy(
-                                        phase = BalloonMatchPhase.PLAYING,
-                                        countdownSeconds = 0,
-                                        statusBanner = "GO! Pop those balloons!"
+                                        particles = stepParticles(cur.particles, dt),
+                                        rings = stepRings(cur.rings, dt),
+                                        popups = stepPopups(cur.popups, dt),
+                                        confetti = stepConfetti(cur.confetti, dt)
                                     )
                                 }
-                            } else {
-                                if (settings.value.soundEnabled && nextCd != lastCountdownBeep) {
-                                    lastCountdownBeep = nextCd
-                                    soundEngine.playCountdownTick(finalThree = nextCd == 1)
-                                }
-                                _balloonState.update { it.copy(countdownSeconds = nextCd) }
                             }
                         }
                     }
-
-                    BalloonMatchPhase.PLAYING -> {
-                        stepPlayingTick(dt, rawDtMs, now)
-                    }
-
-                    BalloonMatchPhase.TURN_TRANSITION,
-                    BalloonMatchPhase.MATCH_COMPLETE -> {
-                        // Still animate lingering particles & confetti smoothly
-                        _balloonState.update { cur ->
-                            cur.copy(
-                                particles = stepParticles(cur.particles, dt),
-                                rings = stepRings(cur.rings, dt),
-                                popups = stepPopups(cur.popups, dt),
-                                confetti = stepConfetti(cur.confetti, dt)
-                            )
-                        }
-                    }
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (t: Throwable) {
+                    Log.e("BalloonViewModel", "Loop tick error", t)
                 }
             }
         }
@@ -1103,6 +1121,9 @@ class BalloonViewModel(application: Application) : AndroidViewModel(application)
         settings.value.soundEnabled && settings.value.voiceAnnouncerEnabled
 
     private fun triggerHaptic(durationMs: Long) {
+        val now = System.currentTimeMillis()
+        if (now - lastHapticMs < 40L) return
+        lastHapticMs = now
         HapticFeedbackHelper.triggerOneShot(getApplication(), durationMs)
     }
 

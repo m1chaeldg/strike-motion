@@ -48,6 +48,7 @@ fun PaddleSmashArenaCanvas(
     Canvas(modifier = modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
+        if (w <= 1f || h <= 1f) return@Canvas
         val theme = state.config.theme
 
         // 1. Background (Live Room AR or Retro Neon Grid)
@@ -55,7 +56,7 @@ fun PaddleSmashArenaCanvas(
             drawImage(
                 image = liveArFrame,
                 dstOffset = IntOffset.Zero,
-                dstSize = IntSize(w.toInt(), h.toInt())
+                dstSize = IntSize(w.toInt().coerceAtLeast(1), h.toInt().coerceAtLeast(1))
             )
             drawRect(Color(0xFF060A18).copy(alpha = 0.42f))
         } else {

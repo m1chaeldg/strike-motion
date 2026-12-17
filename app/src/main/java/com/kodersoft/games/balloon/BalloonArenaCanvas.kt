@@ -1,5 +1,7 @@
 package com.kodersoft.games.balloon
 
+import android.graphics.Paint
+import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -14,11 +16,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.sp
 import com.kodersoft.core.ui.theme.ArcadeAqua
 import com.kodersoft.core.ui.theme.ArcadeBerry
@@ -35,7 +34,28 @@ fun BalloonArenaCanvas(
     state: BalloonUiState,
     modifier: Modifier = Modifier
 ) {
-    val textMeasurer = rememberTextMeasurer()
+    val popupPaint = remember {
+        Paint().apply {
+            isAntiAlias = true
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+    }
+    val popupShadowPaint = remember {
+        Paint().apply {
+            isAntiAlias = true
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+    }
+    val badgePaint = remember {
+        Paint().apply {
+            isAntiAlias = true
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            color = android.graphics.Color.WHITE
+        }
+    }
     val rainbowColors = remember {
         listOf(ArcadeCoral, ArcadeGold, ArcadeMint, ArcadeAqua, ArcadeBerry)
     }
@@ -43,7 +63,7 @@ fun BalloonArenaCanvas(
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        if (w <= 0f || h <= 0f) return@Canvas
+        if (w <= 1f || h <= 1f) return@Canvas
 
         val theme = state.config.theme
         val elapsed = state.totalElapsedSec
@@ -137,15 +157,17 @@ fun BalloonArenaCanvas(
 
         // 4. Pop Expansion Rings
         state.rings.forEach { ring ->
+            if (!ring.x.isFinite() || !ring.y.isFinite() || !ring.progress.isFinite()) return@forEach
+            val prog = ring.progress.coerceIn(0f, 1f)
             val cx = ring.x * w
             val cy = ring.y * h
-            val r = ring.maxRadiusNorm * size.minDimension * (0.35f + 0.65f * ring.progress)
-            val alpha = (1f - ring.progress).coerceIn(0f, 1f)
+            val r = (ring.maxRadiusNorm * size.minDimension * (0.35f + 0.65f * prog)).coerceAtLeast(1f)
+            val alpha = (1f - prog).coerceIn(0f, 1f)
             drawCircle(
                 color = ring.color.copy(alpha = alpha * 0.85f),
                 radius = r,
                 center = Offset(cx, cy),
-                style = Stroke(width = 7f * (1f - ring.progress * 0.7f))
+                style = Stroke(width = (7f * (1f - prog * 0.7f)).coerceAtLeast(1f))
             )
         }
 
@@ -158,71 +180,70 @@ fun BalloonArenaCanvas(
                 minDim = size.minDimension,
                 elapsed = elapsed,
                 rainbowColors = rainbowColors,
-                textMeasurer = textMeasurer
+                badgePaint = badgePaint
             )
         }
 
         // 6. Pop Shards & Confetti
         state.particles.forEach { p ->
+            if (!p.x.isFinite() || !p.y.isFinite() || !p.size.isFinite()) return@forEach
             val px = p.x * w
             val py = p.y * h
-            rotate(degrees = p.rotation, pivot = Offset(px, py)) {
+            val sz = p.size.coerceAtLeast(1f)
+            rotate(degrees = if (p.rotation.isFinite()) p.rotation else 0f, pivot = Offset(px, py)) {
                 drawRoundRect(
                     color = p.color.copy(alpha = p.alpha.coerceIn(0f, 1f)),
-                    topLeft = Offset(px - p.size * 0.5f, py - p.size * 0.35f),
-                    size = Size(p.size, p.size * 0.7f),
+                    topLeft = Offset(px - sz * 0.5f, py - sz * 0.35f),
+                    size = Size(sz, sz * 0.7f),
                     cornerRadius = CornerRadius(3f, 3f)
                 )
             }
         }
 
         state.confetti.forEach { c ->
+            if (!c.x.isFinite() || !c.y.isFinite() || !c.size.isFinite()) return@forEach
             val cx = c.x * w
             val cy = c.y * h
-            rotate(degrees = c.rotation, pivot = Offset(cx, cy)) {
+            val sz = c.size.coerceAtLeast(1f)
+            rotate(degrees = if (c.rotation.isFinite()) c.rotation else 0f, pivot = Offset(cx, cy)) {
                 drawRect(
                     color = c.color,
-                    topLeft = Offset(cx - c.size * 0.5f, cy - c.size * 0.3f),
-                    size = Size(c.size, c.size * 0.6f)
+                    topLeft = Offset(cx - sz * 0.5f, cy - sz * 0.3f),
+                    size = Size(sz, sz * 0.6f)
                 )
             }
         }
 
         // 7. Score Popups
         state.popups.forEach { popup ->
-            val alpha = (1f - popup.progress).coerceIn(0f, 1f)
-            val scale = 0.85f + 0.35f * sin(popup.progress * PI.toFloat()).coerceAtLeast(0f)
-            val style = TextStyle(
-                color = popup.color.copy(alpha = alpha),
-                fontSize = (20f * scale).sp,
-                fontWeight = FontWeight.ExtraBold
-            )
-            val measured = textMeasurer.measure(popup.text, style = style)
-            val maxTx = (w - measured.size.width - 8f).coerceAtLeast(8f)
-            val maxTy = (h - measured.size.height - 8f).coerceAtLeast(8f)
-            val tx = (popup.x * w - measured.size.width * 0.5f).coerceIn(8f, maxTx)
-            val ty = (popup.y * h - measured.size.height * 0.5f).coerceIn(8f, maxTy)
+            if (!popup.x.isFinite() || !popup.y.isFinite() || !popup.progress.isFinite()) return@forEach
+            val prog = popup.progress.coerceIn(0f, 1f)
+            val alpha = (1f - prog).coerceIn(0f, 1f)
+            if (alpha <= 0.01f) return@forEach
+            val scale = 0.85f + 0.35f * sin(prog * PI.toFloat()).coerceAtLeast(0f)
+            val textPx = (20f * scale).sp.toPx().coerceAtLeast(10f)
+            popupPaint.textSize = textPx
+            popupShadowPaint.textSize = textPx
+            val textWidth = popupPaint.measureText(popup.text)
+            val halfW = textWidth * 0.5f
+            val tx = (popup.x * w).coerceIn(halfW + 10f, (w - halfW - 10f).coerceAtLeast(halfW + 10f))
+            val ty = (popup.y * h).coerceIn(textPx + 8f, (h - 16f).coerceAtLeast(textPx + 8f))
+            val baselineY = ty - (popupPaint.descent() + popupPaint.ascent()) * 0.5f
 
-            // Crisp dark outline shadow for readability on bright skies
-            val shadowStyle = style.copy(color = ArcadeNavy.copy(alpha = alpha * 0.75f))
-            drawText(
-                textMeasurer = textMeasurer,
-                text = popup.text,
-                topLeft = Offset(tx + 2f, ty + 2f),
-                style = shadowStyle
-            )
-            drawText(
-                textMeasurer = textMeasurer,
-                text = popup.text,
-                topLeft = Offset(tx, ty),
-                style = style
-            )
+            popupShadowPaint.color = ArcadeNavy.copy(alpha = alpha * 0.75f).toArgb()
+            popupPaint.color = popup.color.copy(alpha = alpha).toArgb()
+
+            val nc = drawContext.canvas.nativeCanvas
+            nc.drawText(popup.text, tx + 2f, baselineY + 2f, popupShadowPaint)
+            nc.drawText(popup.text, tx, baselineY, popupPaint)
         }
 
         // 8. Live Hand-Tracking Wand Cursors (Camera Motion Mode)
         if (!state.motion.isTouchFallback) {
             state.motion.cursors.forEach { cursor ->
-                drawHandWandCursor(cursor = cursor, w = w, h = h, elapsed = elapsed)
+                if (cursor.x.isFinite() && cursor.y.isFinite()) {
+                    drawHandWandCursor(cursor = cursor, w = w, h = h, elapsed = elapsed)
+                }
             }
         }
     }
@@ -311,12 +332,13 @@ private fun DrawScope.drawBalloon(
     minDim: Float,
     elapsed: Float,
     rainbowColors: List<Color>,
-    textMeasurer: TextMeasurer
+    badgePaint: Paint
 ) {
+    if (!balloon.x.isFinite() || !balloon.y.isFinite() || !balloon.radiusNorm.isFinite()) return
     val cx = balloon.x * w
     val cy = balloon.y * h
     val popScale = 0.45f + 0.55f * balloon.spawnProgress.coerceIn(0f, 1f)
-    val rx = balloon.radiusNorm * minDim * popScale
+    val rx = (balloon.radiusNorm * minDim * popScale).coerceAtLeast(2f)
     val ry = rx * 1.18f
 
     // 1. Swaying curly string below knot
@@ -436,18 +458,9 @@ private fun DrawScope.drawBalloon(
             drawStarEmblem(cx, cy, rx * 0.48f, Color.White)
         }
         BalloonKind.RAINBOW_PINATA -> {
-            val badgeStyle = TextStyle(
-                color = Color.White,
-                fontSize = (rx * 0.44f).coerceIn(12f, 24f).sp,
-                fontWeight = FontWeight.ExtraBold
-            )
-            val m = textMeasurer.measure("x5", style = badgeStyle)
-            drawText(
-                textMeasurer = textMeasurer,
-                text = "x5",
-                topLeft = Offset(cx - m.size.width * 0.5f, cy - m.size.height * 0.5f),
-                style = badgeStyle
-            )
+            badgePaint.textSize = (rx * 0.44f).coerceIn(12f, 24f).sp.toPx()
+            val baselineY = cy - (badgePaint.descent() + badgePaint.ascent()) * 0.5f
+            drawContext.canvas.nativeCanvas.drawText("x5", cx, baselineY, badgePaint)
         }
         BalloonKind.CLOCK_FREEZE -> {
             drawCircle(

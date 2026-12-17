@@ -39,6 +39,10 @@ class TvBroadcastRegistry(
     private val _activeBroadcast = MutableStateFlow<TvBroadcastRegistration?>(null)
     val activeBroadcast: StateFlow<TvBroadcastRegistration?> = _activeBroadcast.asStateFlow()
 
+    private val _liveFrameConsumerCount = MutableStateFlow(0)
+    private val _hasLiveFrameConsumer = MutableStateFlow(false)
+    val hasLiveFrameConsumer: StateFlow<Boolean> = _hasLiveFrameConsumer.asStateFlow()
+
     fun register(route: String, content: @Composable (displayName: String) -> Unit) {
         _activeBroadcast.value = TvBroadcastRegistration(route = route, content = content)
     }
@@ -47,6 +51,24 @@ class TvBroadcastRegistry(
         val current = _activeBroadcast.value
         if (current != null && current.route == route) {
             _activeBroadcast.value = null
+        }
+    }
+
+    private val liveFrameLock = Any()
+
+    fun acquireLiveFrameConsumer() {
+        synchronized(liveFrameLock) {
+            val next = _liveFrameConsumerCount.value + 1
+            _liveFrameConsumerCount.value = next
+            _hasLiveFrameConsumer.value = next > 0
+        }
+    }
+
+    fun releaseLiveFrameConsumer() {
+        synchronized(liveFrameLock) {
+            val next = (_liveFrameConsumerCount.value - 1).coerceAtLeast(0)
+            _liveFrameConsumerCount.value = next
+            _hasLiveFrameConsumer.value = next > 0
         }
     }
 }
@@ -63,5 +85,13 @@ fun RegisterTvBroadcast(
     DisposableEffect(registry, route) {
         registry.register(route, content)
         onDispose { registry.unregister(route) }
+    }
+}
+
+@Composable
+fun TrackTvLiveFrameConsumer(registry: TvBroadcastRegistry) {
+    DisposableEffect(registry) {
+        registry.acquireLiveFrameConsumer()
+        onDispose { registry.releaseLiveFrameConsumer() }
     }
 }

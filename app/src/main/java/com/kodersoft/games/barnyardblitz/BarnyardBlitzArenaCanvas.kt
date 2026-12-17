@@ -41,6 +41,7 @@ fun BarnyardBlitzArenaCanvas(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
+            if (w <= 1f || h <= 1f) return@Canvas
 
             if (state.setup.backdrop == BarnyardBackdrop.BARN_PARTY || liveArFrame == null) {
                 drawRect(

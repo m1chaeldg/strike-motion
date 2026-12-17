@@ -1,4 +1,4 @@
-﻿package com.kodersoft.core.ui.components
+package com.kodersoft.core.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.CardGiftcard
+import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
@@ -59,6 +60,8 @@ import com.kodersoft.games.registry.DashboardBackgroundTheme
 import com.kodersoft.games.registry.DashboardLayoutMode
 import com.kodersoft.games.registry.DashboardPreferences
 import com.kodersoft.games.registry.DashboardSortMode
+import com.kodersoft.games.registry.GameCatalog
+import com.kodersoft.games.registry.GameDashboardItem
 import com.kodersoft.core.model.AppSettings
 import com.kodersoft.core.model.AvatarMood
 import com.kodersoft.core.model.BowlerLoadout
@@ -280,146 +283,290 @@ fun DashboardControlsRibbon(
     prefs: DashboardPreferences,
     targets: MutableMap<String, MotionHitTarget>,
     hoveredTargetId: String?,
+    allGames: List<GameDashboardItem> = emptyList(),
     onSelectLayoutMode: (DashboardLayoutMode) -> Unit,
     onSelectSortMode: (DashboardSortMode) -> Unit,
+    onToggleGroupByCategory: (Boolean) -> Unit = {},
+    onSelectCategoryFilter: (String?) -> Unit = {},
     onCycleBackgroundTheme: () -> Unit
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
-        // Layout Switcher: Tiles / Grid / List
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = ArcadeNavy.copy(alpha = 0.88f),
-            border = BorderStroke(1.2.dp, Color.White.copy(alpha = 0.18f))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
         ) {
+            // Layout Switcher: Tiles / Grid / List
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = ArcadeNavy.copy(alpha = 0.88f),
+                border = BorderStroke(1.2.dp, Color.White.copy(alpha = 0.18f))
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(4.dp)
+                ) {
+                    DashboardLayoutMode.entries.forEach { mode ->
+                        val selected = prefs.layoutMode == mode
+                        val targetId = "layout_${mode.name}"
+                        val isHovered = hoveredTargetId == targetId
+                        val icon = when (mode) {
+                            DashboardLayoutMode.TILE -> Icons.Filled.ViewAgenda
+                            DashboardLayoutMode.GRID -> Icons.Filled.GridView
+                            DashboardLayoutMode.LIST -> Icons.AutoMirrored.Filled.ViewList
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = when {
+                                selected -> ArcadeAqua
+                                isHovered -> ArcadeGold.copy(alpha = 0.3f)
+                                else -> Color.Transparent
+                            },
+                            border = if (isHovered && !selected) BorderStroke(1.5.dp, ArcadeGold) else null,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .registerMotionTarget(targetId, targets = targets) { onSelectLayoutMode(mode) }
+                                .clickable { onSelectLayoutMode(mode) }
+                                .testTag("dashboard_layout_${mode.name.lowercase()}")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = mode.label,
+                                    tint = if (selected) ArcadeNavy else Color.White.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = mode.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (selected) ArcadeNavy else Color.White.copy(alpha = 0.85f),
+                                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Scrollable Group Toggle, Sort Pills & Background Switcher
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState())
             ) {
-                DashboardLayoutMode.entries.forEach { mode ->
-                    val selected = prefs.layoutMode == mode
-                    val targetId = "layout_${mode.name}"
-                    val isHovered = hoveredTargetId == targetId
-                    val icon = when (mode) {
-                        DashboardLayoutMode.TILE -> Icons.Filled.ViewAgenda
-                        DashboardLayoutMode.GRID -> Icons.Filled.GridView
-                        DashboardLayoutMode.LIST -> Icons.AutoMirrored.Filled.ViewList
+                val isGrouped = prefs.groupByCategory
+                val isGroupHovered = hoveredTargetId == "toggle_group_category"
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (isGrouped) ArcadeMint else ArcadeNavy.copy(alpha = 0.86f),
+                    border = BorderStroke(
+                        1.5.dp,
+                        if (isGroupHovered) Color.White else if (isGrouped) ArcadeMint else ArcadeMint.copy(alpha = 0.45f)
+                    ),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .registerMotionTarget("toggle_group_category", targets = targets) {
+                            onToggleGroupByCategory(!isGrouped)
+                        }
+                        .clickable { onToggleGroupByCategory(!isGrouped) }
+                        .testTag("dashboard_group_category_toggle")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Category,
+                            contentDescription = "Group games by category",
+                            tint = if (isGrouped) ArcadeNavy else ArcadeMint,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = if (isGrouped) "Grouped" else "Group",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (isGrouped) ArcadeNavy else Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
+                }
+
+                DashboardSortMode.entries.forEach { sortMode ->
+                    val selected = prefs.sortMode == sortMode
+                    val targetId = "sort_${sortMode.name}"
+                    val isHovered = hoveredTargetId == targetId
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(14.dp),
                         color = when {
-                            selected -> ArcadeAqua
-                            isHovered -> ArcadeGold.copy(alpha = 0.3f)
-                            else -> Color.Transparent
+                            selected -> ArcadeGold
+                            else -> ArcadeNavy.copy(alpha = 0.86f)
                         },
-                        border = if (isHovered && !selected) BorderStroke(1.5.dp, ArcadeGold) else null,
+                        border = BorderStroke(
+                            1.5.dp,
+                            if (isHovered) Color.White else if (selected) ArcadeGold else Color.White.copy(alpha = 0.18f)
+                        ),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .registerMotionTarget(targetId, targets = targets) { onSelectLayoutMode(mode) }
-                            .clickable { onSelectLayoutMode(mode) }
-                            .testTag("dashboard_layout_${mode.name.lowercase()}")
+                            .clip(RoundedCornerShape(14.dp))
+                            .registerMotionTarget(targetId, targets = targets) { onSelectSortMode(sortMode) }
+                            .clickable { onSelectSortMode(sortMode) }
+                            .testTag("dashboard_sort_${sortMode.name.lowercase()}")
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                         ) {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = mode.label,
-                                tint = if (selected) ArcadeNavy else Color.White.copy(alpha = 0.85f),
-                                modifier = Modifier.size(16.dp)
-                            )
                             Text(
-                                text = mode.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (selected) ArcadeNavy else Color.White.copy(alpha = 0.85f),
-                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
+                                text = sortMode.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (selected) ArcadeNavy else Color.White,
+                                fontWeight = FontWeight.Bold
                             )
                         }
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = ArcadeNavy.copy(alpha = 0.86f),
+                    border = BorderStroke(
+                        1.5.dp,
+                        if (hoveredTargetId == "cycle_bg") ArcadeGold else ArcadeAqua.copy(alpha = 0.55f)
+                    ),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .registerMotionTarget("cycle_bg", targets = targets, onTrigger = onCycleBackgroundTheme)
+                        .clickable(onClick = onCycleBackgroundTheme)
+                        .testTag("dashboard_background_chip")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Wallpaper,
+                            contentDescription = "Cycle Dashboard Background",
+                            tint = ArcadeAqua,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = prefs.backgroundTheme.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
         }
 
-        // Scrollable Sort Pills & Background Switcher
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        if (prefs.groupByCategory || prefs.sortMode == DashboardSortMode.CATEGORY || prefs.selectedCategory != null) {
+            DashboardCategoryFilterStrip(
+                allGames = allGames,
+                selectedCategory = prefs.selectedCategory,
+                targets = targets,
+                hoveredTargetId = hoveredTargetId,
+                onSelectCategoryFilter = onSelectCategoryFilter
+            )
+        }
+    }
+}
+
+@Composable
+private fun DashboardCategoryFilterStrip(
+    allGames: List<GameDashboardItem>,
+    selectedCategory: String?,
+    targets: MutableMap<String, MotionHitTarget>,
+    hoveredTargetId: String?,
+    onSelectCategoryFilter: (String?) -> Unit
+) {
+    val countsByCategory = allGames.groupingBy { it.entry.category }.eachCount()
+    val totalCount = if (allGames.isNotEmpty()) allGames.size else GameCatalog.entries.size
+    val fallbackCounts = GameCatalog.entries.groupingBy { it.category }.eachCount()
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+    ) {
+        val allSelected = selectedCategory == null
+        val allHovered = hoveredTargetId == "cat_filter_all"
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = if (allSelected) ArcadeAqua else ArcadeNavy.copy(alpha = 0.84f),
+            border = BorderStroke(
+                1.5.dp,
+                if (allHovered) ArcadeGold else if (allSelected) ArcadeAqua else Color.White.copy(alpha = 0.22f)
+            ),
             modifier = Modifier
-                .weight(1f)
-                .horizontalScroll(rememberScrollState())
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .registerMotionTarget("cat_filter_all", targets = targets) { onSelectCategoryFilter(null) }
+                .clickable { onSelectCategoryFilter(null) }
+                .testTag("dashboard_category_filter_all")
         ) {
-            DashboardSortMode.entries.forEach { sortMode ->
-                val selected = prefs.sortMode == sortMode
-                val targetId = "sort_${sortMode.name}"
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                Text(
+                    text = "All ($totalCount)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (allSelected) ArcadeNavy else Color.White,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
+        GameCatalog.categoryOrder.forEach { category ->
+            val count = countsByCategory[category] ?: (fallbackCounts[category] ?: 0)
+            if (count > 0) {
+                val slug = category.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
+                val selected = selectedCategory == category
+                val targetId = "cat_filter_$slug"
                 val isHovered = hoveredTargetId == targetId
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = when {
-                        selected -> ArcadeGold
-                        else -> ArcadeNavy.copy(alpha = 0.86f)
-                    },
+                    color = if (selected) ArcadeGold else ArcadeNavy.copy(alpha = 0.84f),
                     border = BorderStroke(
                         1.5.dp,
-                        if (isHovered) Color.White else if (selected) ArcadeGold else Color.White.copy(alpha = 0.18f)
+                        if (isHovered) Color.White else if (selected) ArcadeGold else Color.White.copy(alpha = 0.20f)
                     ),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .registerMotionTarget(targetId, targets = targets) { onSelectSortMode(sortMode) }
-                        .clickable { onSelectSortMode(sortMode) }
-                        .testTag("dashboard_sort_${sortMode.name.lowercase()}")
+                        .registerMotionTarget(targetId, targets = targets) {
+                            onSelectCategoryFilter(if (selected) null else category)
+                        }
+                        .clickable { onSelectCategoryFilter(if (selected) null else category) }
+                        .testTag("dashboard_category_filter_$slug")
                 ) {
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                     ) {
                         Text(
-                            text = sortMode.label,
+                            text = "$category ($count)",
                             style = MaterialTheme.typography.labelMedium,
                             color = if (selected) ArcadeNavy else Color.White,
                             fontWeight = FontWeight.Bold
                         )
                     }
-                }
-            }
-
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = ArcadeNavy.copy(alpha = 0.86f),
-                border = BorderStroke(
-                    1.5.dp,
-                    if (hoveredTargetId == "cycle_bg") ArcadeGold else ArcadeAqua.copy(alpha = 0.55f)
-                ),
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .registerMotionTarget("cycle_bg", targets = targets, onTrigger = onCycleBackgroundTheme)
-                    .clickable(onClick = onCycleBackgroundTheme)
-                    .testTag("dashboard_background_chip")
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Wallpaper,
-                        contentDescription = "Cycle Dashboard Background",
-                        tint = ArcadeAqua,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = prefs.backgroundTheme.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold
-                    )
                 }
             }
         }

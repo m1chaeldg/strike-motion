@@ -1,4 +1,4 @@
-﻿package com.kodersoft
+package com.kodersoft
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -248,6 +248,9 @@ fun StrikeMotionApp(
     val setupGameForRoute = currentRoute?.let(SETUP_ROUTE_TO_GAME::get)
     val isSetupRoute = setupGameForRoute != null
     val isLobbyOrSetupRoute = currentRoute == ROUTE_HOME || isSetupRoute
+    val isHomeDashboardCameraActive = currentRoute == ROUTE_HOME &&
+        (dashboardPrefs.motionNavEnabled ||
+            dashboardPrefs.backgroundTheme == com.kodersoft.games.registry.DashboardBackgroundTheme.LIVE_CAMERA)
     val hasCameraPermission = remember(currentRoute) {
         ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
     }
@@ -324,7 +327,7 @@ fun StrikeMotionApp(
             )
         }
 
-        if (settings.handsFreeMode && isLobbyOrSetupRoute && hasCameraPermission) {
+        if (settings.handsFreeMode && isLobbyOrSetupRoute && hasCameraPermission && !isHomeDashboardCameraActive) {
             val onLobbyPoseDetected: (PoseSnapshot?) -> Unit = { pose ->
                 val now = System.currentTimeMillis()
                 val current = tvLobbyStateFlow.value

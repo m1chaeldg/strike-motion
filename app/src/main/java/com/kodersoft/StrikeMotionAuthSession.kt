@@ -1,4 +1,4 @@
-﻿package com.kodersoft
+package com.kodersoft
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
@@ -120,7 +120,17 @@ private fun StrikeMotionSession(
     onExitOfflineToSignIn: (() -> Unit)? = null
 ) {
     key(uid) {
-        val gameViewModel: StrikeMotionViewModel = viewModel(key = "game_$uid")
+        val gameViewModel: StrikeMotionViewModel = viewModel(
+            key = "game_$uid",
+            factory = viewModelFactory {
+                initializer {
+                    val app = checkNotNull(this[APPLICATION_KEY]) {
+                        "APPLICATION_KEY missing from CreationExtras"
+                    }
+                    StrikeMotionViewModel(app)
+                }
+            }
+        )
 
         LaunchedEffect(uid, displayName) {
             displayName?.takeIf { it.isNotBlank() }?.let { name ->

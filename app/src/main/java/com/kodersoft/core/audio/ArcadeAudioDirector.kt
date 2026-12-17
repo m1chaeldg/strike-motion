@@ -246,6 +246,7 @@ class ArcadeAudioDirector {
                 AudioFormat.CHANNEL_OUT_MONO,
                 AudioFormat.ENCODING_PCM_16BIT
             )
+            if (minBuf <= 0) return null
             val bufferBytes = maxOf(minBuf, pcm.size * 2)
             val track = AudioTrack.Builder()
                 .setAudioAttributes(
@@ -264,6 +265,10 @@ class ArcadeAudioDirector {
                 .setBufferSizeInBytes(bufferBytes)
                 .setTransferMode(AudioTrack.MODE_STATIC)
                 .build()
+            if (track.state != AudioTrack.STATE_INITIALIZED) {
+                runCatching { track.release() }
+                return null
+            }
             track.write(pcm, 0, pcm.size)
             track.setLoopPoints(0, pcm.size, -1)
             track

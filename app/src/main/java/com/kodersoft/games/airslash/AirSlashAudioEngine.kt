@@ -9,6 +9,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.pow
@@ -27,6 +29,7 @@ class AirSlashAudioEngine {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val sampleRate = 22050
     private val lock = Any()
+    private val sfxSemaphore = Semaphore(4)
 
     private var musicTrack: AudioTrack? = null
     private var totalFrames: Int = 0
@@ -39,7 +42,12 @@ class AirSlashAudioEngine {
         set(value) {
             field = value
             synchronized(lock) {
-                musicTrack?.setVolume(if (value) 0.72f else 0f)
+                runCatching {
+                    val t = musicTrack
+                    if (t != null && t.state == AudioTrack.STATE_INITIALIZED) {
+                        t.setVolume(if (value) 0.72f else 0f)
+                    }
+                }
             }
         }
 
@@ -49,29 +57,42 @@ class AirSlashAudioEngine {
             synchronized(lock) {
                 if (isReleased) return@launch
                 releaseMusicTrackLocked()
-                totalFrames = pcm.size
-                val byteSize = pcm.size * 2
-                val audioTrack = AudioTrack.Builder()
-                    .setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_GAME)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                            .build()
+                runCatching {
+                    val minBuf = AudioTrack.getMinBufferSize(
+                        sampleRate,
+                        AudioFormat.CHANNEL_OUT_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT
                     )
-                    .setAudioFormat(
-                        AudioFormat.Builder()
-                            .setSampleRate(sampleRate)
-                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                            .build()
-                    )
-                    .setTransferMode(AudioTrack.MODE_STATIC)
-                    .setBufferSizeInBytes(byteSize)
-                    .build()
+                    if (minBuf <= 0) return@runCatching
+                    val byteSize = maxOf(minBuf, pcm.size * 2)
+                    val audioTrack = AudioTrack.Builder()
+                        .setAudioAttributes(
+                            AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_GAME)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                                .build()
+                        )
+                        .setAudioFormat(
+                            AudioFormat.Builder()
+                                .setSampleRate(sampleRate)
+                                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                                .build()
+                        )
+                        .setTransferMode(AudioTrack.MODE_STATIC)
+                        .setBufferSizeInBytes(byteSize)
+                        .build()
 
-                audioTrack.write(pcm, 0, pcm.size)
-                audioTrack.setVolume(if (soundEnabled) 0.72f else 0f)
-                musicTrack = audioTrack
+                    if (audioTrack.state != AudioTrack.STATE_INITIALIZED) {
+                        runCatching { audioTrack.release() }
+                        return@runCatching
+                    }
+
+                    audioTrack.write(pcm, 0, pcm.size)
+                    audioTrack.setVolume(if (soundEnabled) 0.72f else 0f)
+                    totalFrames = pcm.size
+                    musicTrack = audioTrack
+                }
             }
             onReady()
         }
@@ -80,8 +101,11 @@ class AirSlashAudioEngine {
     fun playMusic() {
         synchronized(lock) {
             val t = musicTrack ?: return
-            if (t.playState != AudioTrack.PLAYSTATE_PLAYING) {
-                t.play()
+            if (t.state != AudioTrack.STATE_INITIALIZED) return
+            runCatching {
+                if (t.playState != AudioTrack.PLAYSTATE_PLAYING) {
+                    t.play()
+                }
             }
         }
     }
@@ -89,8 +113,11 @@ class AirSlashAudioEngine {
     fun pauseMusic() {
         synchronized(lock) {
             val t = musicTrack ?: return
-            if (t.playState == AudioTrack.PLAYSTATE_PLAYING) {
-                t.pause()
+            if (t.state != AudioTrack.STATE_INITIALIZED) return
+            runCatching {
+                if (t.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                    t.pause()
+                }
             }
         }
     }
@@ -98,8 +125,11 @@ class AirSlashAudioEngine {
     fun stopAndResetMusic() {
         synchronized(lock) {
             val t = musicTrack ?: return
+            if (t.state != AudioTrack.STATE_INITIALIZED) return
             runCatching {
-                t.pause()
+                if (t.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                    t.pause()
+                }
                 t.flush()
                 t.setPlaybackHeadPosition(0)
             }
@@ -112,7 +142,9 @@ class AirSlashAudioEngine {
     fun getSongTimeSec(): Float {
         synchronized(lock) {
             val t = musicTrack ?: return 0f
-            val headFrames = t.playbackHeadPosition.coerceIn(0, totalFrames.coerceAtLeast(1))
+            if (t.state != AudioTrack.STATE_INITIALIZED) return 0f
+            val headFrames = runCatching { t.playbackHeadPosition }.getOrDefault(0)
+                .coerceIn(0, totalFrames.coerceAtLeast(1))
             return headFrames.toFloat() / sampleRate.toFloat()
         }
     }
@@ -121,7 +153,9 @@ class AirSlashAudioEngine {
         synchronized(lock) {
             if (totalFrames <= 0) return false
             val t = musicTrack ?: return false
-            return t.playbackHeadPosition >= totalFrames - 256
+            if (t.state != AudioTrack.STATE_INITIALIZED) return false
+            val head = runCatching { t.playbackHeadPosition }.getOrDefault(0)
+            return head >= totalFrames - 256
         }
     }
 
@@ -166,7 +200,11 @@ class AirSlashAudioEngine {
     private fun releaseMusicTrackLocked() {
         musicTrack?.let { t ->
             runCatching {
-                t.stop()
+                if (t.state == AudioTrack.STATE_INITIALIZED && t.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                    t.stop()
+                }
+            }
+            runCatching {
                 t.release()
             }
         }
@@ -176,35 +214,55 @@ class AirSlashAudioEngine {
 
     private suspend fun playOneShotPcm(pcm: ShortArray, volume: Float) {
         if (isReleased || pcm.isEmpty()) return
-        runCatching {
-            val track = AudioTrack.Builder()
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_GAME)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build()
+        if (!sfxSemaphore.tryAcquire()) return
+        try {
+            runCatching {
+                val minBuf = AudioTrack.getMinBufferSize(
+                    sampleRate,
+                    AudioFormat.CHANNEL_OUT_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT
                 )
-                .setAudioFormat(
-                    AudioFormat.Builder()
-                        .setSampleRate(sampleRate)
-                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                        .build()
-                )
-                .setTransferMode(AudioTrack.MODE_STATIC)
-                .setBufferSizeInBytes(pcm.size * 2)
-                .build()
-            try {
-                track.write(pcm, 0, pcm.size)
-                track.setVolume(volume)
-                track.play()
-                delay((pcm.size * 1000L / sampleRate) + 40L)
-            } finally {
-                runCatching {
-                    track.stop()
-                    track.release()
+                if (minBuf <= 0) return@runCatching
+                val byteSize = maxOf(minBuf, pcm.size * 2)
+                val track = AudioTrack.Builder()
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_GAME)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setSampleRate(sampleRate)
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build()
+                    )
+                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .setBufferSizeInBytes(byteSize)
+                    .build()
+                if (track.state != AudioTrack.STATE_INITIALIZED) {
+                    runCatching { track.release() }
+                    return@runCatching
+                }
+                try {
+                    track.write(pcm, 0, pcm.size)
+                    track.setVolume(volume)
+                    track.play()
+                    delay((pcm.size * 1000L / sampleRate) + 40L)
+                } finally {
+                    runCatching {
+                        if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                            track.stop()
+                        }
+                    }
+                    runCatching {
+                        track.release()
+                    }
                 }
             }
+        } finally {
+            sfxSemaphore.release()
         }
     }
 

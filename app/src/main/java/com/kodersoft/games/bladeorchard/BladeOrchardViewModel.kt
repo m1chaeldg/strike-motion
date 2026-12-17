@@ -343,6 +343,7 @@ class BladeOrchardViewModel(application: Application) : AndroidViewModel(applica
     fun stopMatchLoop() {
         gameLoopJob?.cancel()
         gameLoopJob = null
+        _liveArFrame.value = null
     }
 
     private fun stepSimulation(dtSec: Float, nowMs: Long) {

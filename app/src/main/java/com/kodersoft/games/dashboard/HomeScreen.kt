@@ -106,6 +106,8 @@ fun HomeScreen(
     onLaunchGame: (GameId) -> Unit = {},
     onSelectLayoutMode: (DashboardLayoutMode) -> Unit = {},
     onSelectSortMode: (DashboardSortMode) -> Unit = {},
+    onToggleGroupByCategory: (Boolean) -> Unit = {},
+    onSelectCategoryFilter: (String?) -> Unit = {},
     onSelectBackgroundTheme: (DashboardBackgroundTheme) -> Unit = {},
     onToggleMotionNav: (Boolean) -> Unit = {},
     onUpdateTvMotionState: (
@@ -429,8 +431,11 @@ fun HomeScreen(
                             prefs = dashboardPrefs,
                             targets = hitTargets,
                             hoveredTargetId = hoveredTargetId,
+                            allGames = dashboardGames,
                             onSelectLayoutMode = onSelectLayoutMode,
                             onSelectSortMode = onSelectSortMode,
+                            onToggleGroupByCategory = onToggleGroupByCategory,
+                            onSelectCategoryFilter = onSelectCategoryFilter,
                             onCycleBackgroundTheme = cycleBackgroundTheme
                         )
 
@@ -445,6 +450,9 @@ fun HomeScreen(
                             DashboardGamesCollection(
                                 items = dashboardGames,
                                 layoutMode = dashboardPrefs.layoutMode,
+                                sortMode = dashboardPrefs.sortMode,
+                                groupByCategory = dashboardPrefs.groupByCategory,
+                                selectedCategory = dashboardPrefs.selectedCategory,
                                 gridColumns = 2,
                                 hoveredGameId = hoveredGameId,
                                 dwellProgress = dwellProgress,
@@ -480,14 +488,20 @@ fun HomeScreen(
                         prefs = dashboardPrefs,
                         targets = hitTargets,
                         hoveredTargetId = hoveredTargetId,
+                        allGames = dashboardGames,
                         onSelectLayoutMode = onSelectLayoutMode,
                         onSelectSortMode = onSelectSortMode,
+                        onToggleGroupByCategory = onToggleGroupByCategory,
+                        onSelectCategoryFilter = onSelectCategoryFilter,
                         onCycleBackgroundTheme = cycleBackgroundTheme
                     )
 
                     DashboardGamesCollection(
                         items = dashboardGames,
                         layoutMode = dashboardPrefs.layoutMode,
+                        sortMode = dashboardPrefs.sortMode,
+                        groupByCategory = dashboardPrefs.groupByCategory,
+                        selectedCategory = dashboardPrefs.selectedCategory,
                         gridColumns = 2,
                         hoveredGameId = hoveredGameId,
                         dwellProgress = dwellProgress,
@@ -559,6 +573,120 @@ fun HomeScreen(
 private fun DashboardGamesCollection(
     items: List<GameDashboardItem>,
     layoutMode: DashboardLayoutMode,
+    sortMode: DashboardSortMode,
+    groupByCategory: Boolean,
+    selectedCategory: String?,
+    gridColumns: Int,
+    hoveredGameId: GameId?,
+    dwellProgress: Float,
+    targets: MutableMap<String, MotionHitTarget>,
+    onLaunchGame: (GameId) -> Unit
+) {
+    if (groupByCategory) {
+        val groups = remember(items, sortMode, selectedCategory) {
+            GameCatalog.groupItemsByCategory(
+                items = items,
+                sortMode = sortMode,
+                selectedCategory = selectedCategory
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            groups.forEachIndexed { groupIndex, group ->
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    DashboardCategoryHeader(
+                        category = group.category,
+                        gameCount = group.items.size
+                    )
+                    DashboardFlatGamesBlock(
+                        items = group.items,
+                        layoutMode = layoutMode,
+                        allowHeroFirstItem = groupIndex == 0,
+                        gridColumns = gridColumns,
+                        hoveredGameId = hoveredGameId,
+                        dwellProgress = dwellProgress,
+                        targets = targets,
+                        onLaunchGame = onLaunchGame
+                    )
+                }
+            }
+        }
+    } else {
+        val visibleItems = remember(items, selectedCategory) {
+            GameCatalog.filterItemsByCategory(items, selectedCategory)
+        }
+        DashboardFlatGamesBlock(
+            items = visibleItems,
+            layoutMode = layoutMode,
+            allowHeroFirstItem = true,
+            gridColumns = gridColumns,
+            hoveredGameId = hoveredGameId,
+            dwellProgress = dwellProgress,
+            targets = targets,
+            onLaunchGame = onLaunchGame
+        )
+    }
+}
+
+@Composable
+private fun DashboardCategoryHeader(
+    category: String,
+    gameCount: Int
+) {
+    val slug = category.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
+    val accent = when (category) {
+        "Sports" -> ArcadeMint
+        "Action & Reflex" -> ArcadeGold
+        "Arcade & Rhythm" -> ArcadeAqua
+        "Party & Board" -> com.kodersoft.core.ui.theme.ArcadeCoral
+        else -> ArcadeGold
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 2.dp)
+            .testTag("dashboard_category_header_$slug")
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(5.dp)
+                    .height(20.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(accent)
+            )
+            Text(
+                text = category,
+                style = MaterialTheme.typography.titleMedium,
+                color = Color.White,
+                fontWeight = FontWeight.ExtraBold
+            )
+        }
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = accent.copy(alpha = 0.16f),
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.45f))
+        ) {
+            Text(
+                text = if (gameCount == 1) "1 game" else "$gameCount games",
+                style = MaterialTheme.typography.labelSmall,
+                color = accent,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun DashboardFlatGamesBlock(
+    items: List<GameDashboardItem>,
+    layoutMode: DashboardLayoutMode,
+    allowHeroFirstItem: Boolean,
     gridColumns: Int,
     hoveredGameId: GameId?,
     dwellProgress: Float,
@@ -572,7 +700,7 @@ private fun DashboardGamesCollection(
                     val isHovered = hoveredGameId == item.entry.id
                     GameSpotlightTileCard(
                         item = item,
-                        isHero = index == 0,
+                        isHero = allowHeroFirstItem && index == 0,
                         isHovered = isHovered,
                         dwellProgress = if (isHovered) dwellProgress else 0f,
                         onClick = { onLaunchGame(item.entry.id) },

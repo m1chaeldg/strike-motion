@@ -23,6 +23,7 @@ fun MazeChomperArenaCanvas(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
+            if (w <= 1f || h <= 1f || state.cols <= 0 || state.rows <= 0) return@Canvas
             val padX = w * 0.06f
             val padY = h * 0.14f
             val boardW = w - padX * 2f

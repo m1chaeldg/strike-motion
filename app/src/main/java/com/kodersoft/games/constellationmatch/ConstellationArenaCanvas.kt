@@ -19,6 +19,7 @@ fun ConstellationArenaCanvas(
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
+        if (w <= 1f || h <= 1f) return@Canvas
         drawRect(brush = Brush.verticalGradient(listOf(Color(0xFF030712), Color(0xFF0F172A), Color(0xFF1E1B4B))))
 
         val nodes = state.pattern.nodes

@@ -31,6 +31,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -44,6 +48,8 @@ import com.kodersoft.core.model.Handedness
 import com.kodersoft.core.model.PoseSnapshot
 import com.kodersoft.core.model.TrackingPhase
 import com.kodersoft.core.motion.PoseCameraView
+import com.kodersoft.core.motion.rememberCameraPermissionState
+import com.kodersoft.core.ui.screens.CameraPermissionOverlay
 import com.kodersoft.core.ui.theme.ArcadeCoral
 import com.kodersoft.core.ui.theme.ArcadeGold
 import com.kodersoft.core.ui.theme.ArcadeNavy
@@ -61,6 +67,9 @@ fun FlameHopArenaScreen(
     onRematch: () -> Unit,
     onExitHome: () -> Unit
 ) {
+    val cameraPermission = rememberCameraPermissionState()
+    var permissionDismissedForTouch by remember { mutableStateOf(false) }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -68,15 +77,17 @@ fun FlameHopArenaScreen(
                 detectTapGestures { if (state.phase == FlameHopPhase.PLAYING) onTouchJump() }
             }
     ) {
-        PoseCameraView(
-            cameraLens = cameraLens,
-            mirrorTracking = mirrorTracking,
-            activeHandedness = Handedness.RIGHT,
-            trackingPhase = TrackingPhase.READY_POSE,
-            poseSnapshot = state.p1Pose,
-            onPoseDetected = onPoseDetected,
-            modifier = Modifier.fillMaxSize().alpha(0.01f)
-        )
+        if (cameraPermission.hasPermission) {
+            PoseCameraView(
+                cameraLens = cameraLens,
+                mirrorTracking = mirrorTracking,
+                activeHandedness = Handedness.RIGHT,
+                trackingPhase = TrackingPhase.READY_POSE,
+                poseSnapshot = state.p1Pose,
+                onPoseDetected = onPoseDetected,
+                modifier = Modifier.fillMaxSize().alpha(0.01f)
+            )
+        }
 
         FlameHopArenaCanvas(state = state, modifier = Modifier.fillMaxSize())
 
@@ -125,17 +136,27 @@ fun FlameHopArenaScreen(
 
         when (state.phase) {
             FlameHopPhase.CALIBRATING -> {
-                Surface(
-                    modifier = Modifier.align(Alignment.Center).padding(24.dp),
-                    shape = RoundedCornerShape(22.dp),
-                    color = Color(0xFF1F0A0A).copy(alpha = 0.92f),
-                    border = BorderStroke(1.dp, ArcadeGold)
-                ) {
-                    Column(modifier = Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("JUMP BASELINE CALIBRATION", color = ArcadeGold, fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleMedium)
-                        Text(state.calibrationHint, color = Color.White)
-                        LinearProgressIndicator(progress = { state.calibrationProgress }, modifier = Modifier.fillMaxWidth())
-                        OutlinedButton(onClick = onSkipCalibration) { Text("Skip Calibration", color = Color.White) }
+                if (!cameraPermission.hasPermission && !permissionDismissedForTouch) {
+                    CameraPermissionOverlay(
+                        onRequestCamera = { cameraPermission.requestPermission() },
+                        onUseTouchFallback = {
+                            permissionDismissedForTouch = true
+                            onSkipCalibration()
+                        }
+                    )
+                } else {
+                    Surface(
+                        modifier = Modifier.align(Alignment.Center).padding(24.dp),
+                        shape = RoundedCornerShape(22.dp),
+                        color = Color(0xFF1F0A0A).copy(alpha = 0.92f),
+                        border = BorderStroke(1.dp, ArcadeGold)
+                    ) {
+                        Column(modifier = Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("JUMP BASELINE CALIBRATION", color = ArcadeGold, fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleMedium)
+                            Text(state.calibrationHint, color = Color.White)
+                            LinearProgressIndicator(progress = { state.calibrationProgress }, modifier = Modifier.fillMaxWidth())
+                            OutlinedButton(onClick = onSkipCalibration) { Text("Skip Calibration", color = Color.White) }
+                        }
                     }
                 }
             }

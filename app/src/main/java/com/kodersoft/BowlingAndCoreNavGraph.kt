@@ -1,4 +1,4 @@
-﻿package com.kodersoft
+package com.kodersoft
 
 import androidx.compose.runtime.Composable
 import androidx.credentials.CredentialManager
@@ -131,6 +131,8 @@ internal fun NavGraphBuilder.bowlingAndCoreRoutes(
                 onLaunchGame = viewModel::recordGameLaunch,
                 onSelectLayoutMode = viewModel::setDashboardLayoutMode,
                 onSelectSortMode = viewModel::setDashboardSortMode,
+                onToggleGroupByCategory = viewModel::setDashboardGroupByCategory,
+                onSelectCategoryFilter = viewModel::selectDashboardCategory,
                 onSelectBackgroundTheme = viewModel::setDashboardBackgroundTheme,
                 onToggleMotionNav = viewModel::setDashboardMotionNavEnabled,
                 onUpdateTvMotionState = viewModel::updateDashboardTvMotionState,

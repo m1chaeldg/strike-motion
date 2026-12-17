@@ -130,6 +130,7 @@ class BarnyardBlitzViewModel(application: Application) : AndroidViewModel(applic
     fun stopGameLoop() {
         loopJob?.cancel(); loopJob = null
         cardJob?.cancel(); cardJob = null
+        _liveArFrame.value = null
     }
 
     fun onTouchBoost(normX: Float) {

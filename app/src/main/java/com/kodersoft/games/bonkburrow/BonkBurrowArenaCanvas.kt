@@ -1,11 +1,14 @@
 package com.kodersoft.games.bonkburrow
 
+import android.graphics.Paint
+import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -16,13 +19,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.sp
 import com.kodersoft.core.ui.theme.ArcadeAqua
 import com.kodersoft.core.ui.theme.ArcadeCoral
@@ -38,7 +36,14 @@ fun BonkBurrowArenaCanvas(
     liveArFrame: ImageBitmap?,
     modifier: Modifier = Modifier
 ) {
-    val textMeasurer = rememberTextMeasurer()
+    val burstPaint = remember {
+        Paint().apply {
+            isAntiAlias = true
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            color = android.graphics.Color.WHITE
+        }
+    }
 
     Box(
         modifier = modifier
@@ -57,6 +62,7 @@ fun BonkBurrowArenaCanvas(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
+            if (w <= 1f || h <= 1f) return@Canvas
             val shakeOffset = if (state.screenShake > 0.01f) {
                 val mag = state.screenShake * h * 0.014f
                 Offset(
@@ -218,17 +224,13 @@ fun BonkBurrowArenaCanvas(
                     }
                     drawPath(starPath, color = burst.color.copy(alpha = alpha * 0.85f))
 
-                    val layout = textMeasurer.measure(
-                        text = burst.text,
-                        style = TextStyle(
-                            color = Color.White.copy(alpha = alpha),
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Black
-                        )
-                    )
-                    drawText(
-                        textLayoutResult = layout,
-                        topLeft = Offset(bx - layout.size.width / 2f, by - layout.size.height / 2f)
+                    burstPaint.textSize = 18.sp.toPx()
+                    burstPaint.alpha = (alpha * 255f).toInt().coerceIn(0, 255)
+                    drawContext.canvas.nativeCanvas.drawText(
+                        burst.text,
+                        bx,
+                        by + burstPaint.textSize * 0.35f,
+                        burstPaint
                     )
                 }
 

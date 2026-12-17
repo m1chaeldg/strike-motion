@@ -175,6 +175,7 @@ class BonkBurrowViewModel(application: Application) : AndroidViewModel(applicati
         gameLoopJob = null
         countdownJob?.cancel()
         countdownJob = null
+        _liveArFrame.value = null
     }
 
     fun onTouchBonk(normX: Float, normY: Float) {

@@ -23,8 +23,11 @@ class OneEuroFilter(
     }
 
     fun filter(value: Float, timestampMs: Long): Float {
+        if (!value.isFinite()) {
+            return if (prevFilteredX.isFinite()) prevFilteredX else 0f
+        }
         val lastTime = prevTimestampMs
-        if (lastTime == null) {
+        if (lastTime == null || !prevFilteredX.isFinite() || !prevFilteredDx.isFinite()) {
             prevTimestampMs = timestampMs
             prevFilteredX = value
             prevFilteredDx = 0f
@@ -48,6 +51,13 @@ class OneEuroFilter(
         val alphaX = smoothingAlpha(dtSec, adaptiveCutoff)
         val filteredX = lowPass(value, prevFilteredX, alphaX)
 
+        if (!filteredX.isFinite() || !filteredDx.isFinite()) {
+            prevTimestampMs = timestampMs
+            prevFilteredX = value
+            prevFilteredDx = 0f
+            return value
+        }
+
         prevTimestampMs = timestampMs
         prevFilteredX = filteredX
         prevFilteredDx = filteredDx
@@ -69,6 +79,7 @@ class OneEuroFilter(
  * so small pose jitter does not cause unintended aim drift or hook spin.
  */
 fun applyDeadZone(value: Float, deadZone: Float = 0.15f): Float {
+    if (!value.isFinite()) return 0f
     val clampedDz = deadZone.coerceIn(0f, 0.45f)
     val absVal = abs(value)
     if (absVal <= clampedDz) return 0f

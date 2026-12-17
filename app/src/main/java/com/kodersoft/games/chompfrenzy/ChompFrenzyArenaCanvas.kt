@@ -21,6 +21,7 @@ fun ChompFrenzyArenaCanvas(
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
+        if (w <= 1f || h <= 1f) return@Canvas
         val cx = w * 0.5f
         val cy = h * 0.5f
         val pitRadius = minOf(w, h) * 0.34f

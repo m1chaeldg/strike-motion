@@ -115,6 +115,7 @@ class SketchInvadersViewModel(application: Application) : AndroidViewModel(appli
     fun stopGameLoop() {
         loopJob?.cancel(); loopJob = null
         countdownJob?.cancel(); countdownJob = null
+        _liveArFrame.value = null
     }
 
     fun onTouchControl(normX: Float) {

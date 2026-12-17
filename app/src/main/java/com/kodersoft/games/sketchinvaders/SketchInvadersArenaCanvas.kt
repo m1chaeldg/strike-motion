@@ -31,6 +31,7 @@ fun SketchInvadersArenaCanvas(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
+            if (w <= 1f || h <= 1f) return@Canvas
 
             if (state.setup.backdrop == SketchBackdrop.NOTEBOOK || liveArFrame == null) {
                 drawRect(Color(0xFFFDF8E7))

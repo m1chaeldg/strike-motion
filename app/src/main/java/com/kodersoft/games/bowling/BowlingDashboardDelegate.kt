@@ -40,12 +40,19 @@ class BowlingDashboardDelegate(
     careerStats: StateFlow<CareerStatsSummary>,
     bladeOrchardMatches: StateFlow<List<BladeOrchardMatchRecordEntity>>
 ) {
-    val dashboardPreferences: StateFlow<DashboardPreferences> =
-        settingsRepository.dashboardPreferencesFlow.stateIn(
-            scope = scope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = DashboardPreferences()
-        )
+    private val _selectedCategory = MutableStateFlow<String?>(null)
+
+    val dashboardPreferences: StateFlow<DashboardPreferences> = combine(
+        settingsRepository.dashboardPreferencesFlow,
+        _selectedCategory
+    ) { prefs, selectedCategory ->
+        val validCategory = selectedCategory?.takeIf { it in GameCatalog.categoryOrder }
+        prefs.copy(selectedCategory = validCategory)
+    }.stateIn(
+        scope = scope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = DashboardPreferences()
+    )
 
     val dashboardGames: StateFlow<List<GameDashboardItem>> = combine(
         dashboardPreferences,
@@ -97,6 +104,8 @@ class BowlingDashboardDelegate(
             items = items,
             layoutMode = prefs.layoutMode,
             sortMode = prefs.sortMode,
+            groupByCategory = prefs.groupByCategory,
+            selectedCategory = prefs.selectedCategory,
             backgroundTheme = prefs.backgroundTheme,
             motionNavEnabled = prefs.motionNavEnabled
         )
@@ -112,6 +121,17 @@ class BowlingDashboardDelegate(
 
     fun setSortMode(mode: DashboardSortMode) {
         scope.launch { settingsRepository.setDashboardSortMode(mode) }
+    }
+
+    fun setGroupByCategory(enabled: Boolean) {
+        scope.launch { settingsRepository.setDashboardGroupByCategory(enabled) }
+        if (!enabled) {
+            _selectedCategory.value = null
+        }
+    }
+
+    fun selectCategoryFilter(category: String?) {
+        _selectedCategory.value = category?.takeIf { it in GameCatalog.categoryOrder }
     }
 
     fun setBackgroundTheme(theme: DashboardBackgroundTheme) {

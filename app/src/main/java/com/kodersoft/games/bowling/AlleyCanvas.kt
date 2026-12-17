@@ -123,7 +123,8 @@ fun BowlingAlleyCanvas(
         Modifier.pointerInput(touchControlsEnabled, showAimGuide) {
             detectDragGestures(
                 onDragStart = { start ->
-                    val startAim = (((start.x / size.width) - 0.5f) * 1.15f).coerceIn(-maxAimM, maxAimM)
+                    val safeW = size.width.coerceAtLeast(1).toFloat()
+                    val startAim = (((start.x / safeW) - 0.5f) * 1.15f).coerceIn(-maxAimM, maxAimM)
                     launchOriginAimM = startAim
                     currentAimM = startAim
                     isFlingingUp = 0f
@@ -133,11 +134,13 @@ fun BowlingAlleyCanvas(
                 },
                 onDrag = { change, dragAmount ->
                     change.consume()
+                    val safeW = size.width.coerceAtLeast(1).toFloat()
+                    val safeH = size.height.coerceAtLeast(1).toFloat()
                     dragDeltaY += dragAmount.y
                     val upwardDist = -dragDeltaY
                     if (isFlingingUp < 0.5f && upwardDist < 34f) {
                         // Horizontal slide adjusts stance offset cleanly without inducing accidental spin
-                        val aim = (((change.position.x / size.width) - 0.5f) * 1.10f).coerceIn(-maxAimM, maxAimM)
+                        val aim = (((change.position.x / safeW) - 0.5f) * 1.10f).coerceIn(-maxAimM, maxAimM)
                         currentAimM = aim
                         launchOriginAimM = aim
                         onTouchPreview(currentAimM, 0f, (upwardDist / 160f).coerceIn(0f, 0.25f))
@@ -145,20 +148,22 @@ fun BowlingAlleyCanvas(
                         // Once swiping upward, lock launch stance and use horizontal bend strictly for spin & angle
                         isFlingingUp = 1f
                         curveDragX += dragAmount.x
-                        val swipeUp = (upwardDist / (size.height * 0.35f)).coerceIn(0f, 1f)
-                        val spin = (curveDragX / (size.width * 0.28f)).coerceIn(-1f, 1f)
+                        val swipeUp = (upwardDist / (safeH * 0.35f)).coerceIn(0f, 1f)
+                        val spin = (curveDragX / (safeW * 0.28f)).coerceIn(-1f, 1f)
                         onTouchPreview(launchOriginAimM, spin, swipeUp)
                     }
                 },
                 onDragEnd = {
+                    val safeW = size.width.coerceAtLeast(1).toFloat()
+                    val safeH = size.height.coerceAtLeast(1).toFloat()
                     val upwardDist = -dragDeltaY
                     if (upwardDist > 42f && showAimGuide) {
-                        val speedRatio = (upwardDist / (size.height * 0.42f)).coerceIn(0.05f, 1f)
+                        val speedRatio = (upwardDist / (safeH * 0.42f)).coerceIn(0.05f, 1f)
                         val speedMps = (BowlingPhysicsEngine.MIN_SPEED_MPS +
                             speedRatio * (BowlingPhysicsEngine.MAX_SPEED_MPS - BowlingPhysicsEngine.MIN_SPEED_MPS))
                             .coerceIn(BowlingPhysicsEngine.MIN_SPEED_MPS, BowlingPhysicsEngine.MAX_SPEED_MPS)
-                        val spin = (curveDragX / (size.width * 0.28f)).coerceIn(-1f, 1f)
-                        val launchAngle = (curveDragX / (size.width * 5.2f)).coerceIn(-0.09f, 0.09f)
+                        val spin = (curveDragX / (safeW * 0.28f)).coerceIn(-1f, 1f)
+                        val launchAngle = (curveDragX / (safeW * 5.2f)).coerceIn(-0.09f, 0.09f)
                         onTouchRelease(
                             ThrowImpulse(
                                 aimOffsetMeters = launchOriginAimM,
@@ -183,6 +188,7 @@ fun BowlingAlleyCanvas(
     Canvas(modifier = modifier.fillMaxSize().then(pointerMod)) {
         val w = size.width
         val h = size.height
+        if (w <= 1f || h <= 1f) return@Canvas
         val shakeX = if (cameraShake > 0.01f) sin(cameraShake * 55f) * cameraShake * 13f else 0f
         val shakeY = if (cameraShake > 0.01f) cos(cameraShake * 48f) * cameraShake * 9f else 0f
 

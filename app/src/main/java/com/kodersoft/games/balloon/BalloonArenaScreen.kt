@@ -1,4 +1,4 @@
-﻿package com.kodersoft.games.balloon
+package com.kodersoft.games.balloon
 
 import android.Manifest
 import android.app.Activity
@@ -60,6 +60,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -107,6 +108,7 @@ fun BalloonArenaScreen(
     bowlerLoadout: BowlerLoadout,
     onPoseDetected: (PoseSnapshot?) -> Unit,
     onDualPoseDetected: (PoseSnapshot?, PoseSnapshot?) -> Unit,
+    emitLiveFrames: Boolean = false,
     onLiveCameraFrame: (ImageBitmap?) -> Unit = {},
     onTouchPop: (Float, Float) -> Unit,
     onStartNextRelayTurn: () -> Unit,
@@ -145,6 +147,7 @@ fun BalloonArenaScreen(
         window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose {
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            onLiveCameraFrame(null)
         }
     }
 
@@ -156,6 +159,12 @@ fun BalloonArenaScreen(
     val isSplit = state.config.playMode.isTwoPlayerSplit
     val p1Phase = if (state.motion.isBodyFramed) TrackingPhase.READY_POSE else TrackingPhase.NO_POSE
     val p2Phase = if (state.motion.p2BodyFramed) TrackingPhase.READY_POSE else TrackingPhase.NO_POSE
+
+    LaunchedEffect(isLiveRoomAr, emitLiveFrames) {
+        if (!isLiveRoomAr || !emitLiveFrames) {
+            onLiveCameraFrame(null)
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -177,7 +186,7 @@ fun BalloonArenaScreen(
                 p2PoseSnapshot = state.motion.p2Pose,
                 onDualPoseDetected = onDualPoseDetected,
                 showSkeletonOverlay = false,
-                emitLiveFrames = true,
+                emitLiveFrames = emitLiveFrames,
                 onLiveFrame = onLiveCameraFrame,
                 modifier = Modifier.fillMaxSize()
             )

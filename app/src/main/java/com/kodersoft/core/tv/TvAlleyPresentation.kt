@@ -1,4 +1,4 @@
-﻿package com.kodersoft.core.tv
+package com.kodersoft.core.tv
 
 import android.app.Presentation
 import android.content.Context
@@ -34,6 +34,9 @@ class TvAlleyPresentation(
 
     private val lifecycleRegistry = LifecycleRegistry(this)
     private val savedStateRegistryController = SavedStateRegistryController.create(this)
+    private val safeDisplayName: String =
+        runCatching { display.name?.takeIf { it.isNotBlank() } }.getOrNull() ?: "External TV"
+    private var composeView: ComposeView? = null
 
     override val lifecycle: Lifecycle
         get() = lifecycleRegistry
@@ -43,8 +46,10 @@ class TvAlleyPresentation(
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        savedStateRegistryController.performRestore(savedInstanceState)
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+        if (lifecycleRegistry.currentState == Lifecycle.State.INITIALIZED) {
+            savedStateRegistryController.performRestore(savedInstanceState)
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+        }
 
         window?.decorView?.let { decor ->
             decor.setViewTreeLifecycleOwner(this)
@@ -52,7 +57,7 @@ class TvAlleyPresentation(
             decor.setViewTreeViewModelStoreOwner(hostViewModelStoreOwner)
         }
 
-        val composeView = ComposeView(context).apply {
+        val view = ComposeView(context).apply {
             setViewTreeLifecycleOwner(this@TvAlleyPresentation)
             setViewTreeSavedStateRegistryOwner(this@TvAlleyPresentation)
             setViewTreeViewModelStoreOwner(hostViewModelStoreOwner)
@@ -67,7 +72,7 @@ class TvAlleyPresentation(
                 }
 
                 StrikeMotionTheme(darkTheme = useDarkTheme) {
-                    val tvDisplayName = display.name ?: "External TV"
+                    val tvDisplayName = safeDisplayName
                     val active = activeBroadcast
                     if (active != null) {
                         active.content(tvDisplayName)
@@ -88,28 +93,50 @@ class TvAlleyPresentation(
                 }
             }
         }
-
-        setContentView(composeView)
+        composeView = view
+        setContentView(view)
     }
 
     override fun onStart() {
         super.onStart()
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        if (lifecycleRegistry.currentState == Lifecycle.State.CREATED) {
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        }
+        if (lifecycleRegistry.currentState == Lifecycle.State.STARTED) {
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
     }
 
     override fun onStop() {
-        if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+        if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
             lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+        }
+        if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.STARTED)) {
             lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
         }
         super.onStop()
     }
 
     override fun dismiss() {
-        if (lifecycleRegistry.currentState != Lifecycle.State.DESTROYED) {
-            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        runCatching { composeView?.disposeComposition() }
+        composeView = null
+        if (lifecycleRegistry.currentState == Lifecycle.State.INITIALIZED) {
+            runCatching {
+                savedStateRegistryController.performRestore(null)
+                lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+            }
         }
-        super.dismiss()
+        if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            runCatching { lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE) }
+        }
+        if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            runCatching { lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP) }
+        }
+        if (lifecycleRegistry.currentState != Lifecycle.State.DESTROYED &&
+            lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.CREATED)
+        ) {
+            runCatching { lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY) }
+        }
+        runCatching { super.dismiss() }
     }
 }

@@ -117,6 +117,7 @@ class ReflexLabViewModel(application: Application) : AndroidViewModel(applicatio
     fun stopGameLoop() {
         loopJob?.cancel(); loopJob = null
         countdownJob?.cancel(); countdownJob = null
+        _liveArFrame.value = null
     }
 
     fun onTouchInput(normX: Float, normY: Float) {

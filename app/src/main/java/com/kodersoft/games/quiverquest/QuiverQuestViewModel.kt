@@ -133,6 +133,7 @@ class QuiverQuestViewModel(application: Application) : AndroidViewModel(applicat
     fun stopGameLoop() {
         loopJob?.cancel(); loopJob = null
         countdownJob?.cancel(); countdownJob = null
+        _liveArFrame.value = null
     }
 
     fun onTouchShoot(normX: Float, normY: Float) {

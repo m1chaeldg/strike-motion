@@ -80,7 +80,7 @@ class ExternalTvDisplayManager(
 
     private fun refreshDisplays() {
         val displays = getPresentationDisplays()
-        val targetDisplay = displays.firstOrNull()
+        val targetDisplay = displays.firstOrNull { runCatching { it.isValid }.getOrDefault(false) }
 
         if (!isStarted || !externalTvEnabled || targetDisplay == null || activity.isFinishing || activity.isDestroyed) {
             dismissPresentation()
@@ -88,7 +88,9 @@ class ExternalTvDisplayManager(
             return
         }
 
-        if (presentation != null && activeDisplayId == targetDisplay.displayId && presentation?.isShowing == true) {
+        val currentPres = presentation
+        val currentValid = runCatching { currentPres?.display?.isValid == true }.getOrDefault(false)
+        if (currentPres != null && currentValid && activeDisplayId == targetDisplay.displayId && currentPres.isShowing) {
             publishState(displays, active = targetDisplay)
             return
         }
@@ -99,6 +101,8 @@ class ExternalTvDisplayManager(
     }
 
     private fun showPresentationOn(display: Display): Boolean {
+        if (!runCatching { display.isValid }.getOrDefault(false)) return false
+        var createdPres: TvAlleyPresentation? = null
         return try {
             val pres = TvAlleyPresentation(
                 outerContext = activity,
@@ -106,14 +110,17 @@ class ExternalTvDisplayManager(
                 hostViewModelStoreOwner = activity,
                 tvBroadcastRegistry = tvBroadcastRegistry
             )
+            createdPres = pres
             pres.show()
             presentation = pres
             activeDisplayId = display.displayId
             true
         } catch (_: WindowManager.InvalidDisplayException) {
+            runCatching { createdPres?.dismiss() }
             dismissPresentation()
             false
         } catch (_: Throwable) {
+            runCatching { createdPres?.dismiss() }
             dismissPresentation()
             false
         }
@@ -129,22 +136,29 @@ class ExternalTvDisplayManager(
     }
 
     private fun publishState(displays: List<Display>, active: Display?) {
-        val infos = displays.map { d ->
-            @Suppress("DEPRECATION")
-            val mode = d.mode
-            ExternalDisplayInfo(
-                displayId = d.displayId,
-                name = d.name?.takeIf { it.isNotBlank() } ?: "External Display",
-                width = mode.physicalWidth,
-                height = mode.physicalHeight,
-                refreshRate = mode.refreshRate
-            )
+        val infos = displays.mapNotNull { d ->
+            runCatching {
+                @Suppress("DEPRECATION")
+                val mode = runCatching { d.mode }.getOrNull()
+                ExternalDisplayInfo(
+                    displayId = d.displayId,
+                    name = runCatching { d.name }.getOrNull()?.takeIf { it.isNotBlank() } ?: "External Display",
+                    width = mode?.physicalWidth ?: 1920,
+                    height = mode?.physicalHeight ?: 1080,
+                    refreshRate = mode?.refreshRate ?: 60f
+                )
+            }.getOrNull()
+        }
+        val activeName = if (active != null) {
+            runCatching { active.name }.getOrNull()?.takeIf { it.isNotBlank() } ?: "External TV"
+        } else {
+            null
         }
         _tvState.value = ExternalTvState(
             availableDisplays = infos,
             isExternalDisplayConnected = infos.isNotEmpty(),
             isTvModeActive = active != null,
-            activeDisplayName = active?.name?.takeIf { it.isNotBlank() } ?: if (active != null) "External TV" else null
+            activeDisplayName = activeName
         )
     }
 }

@@ -31,6 +31,7 @@ fun QuiverQuestArenaCanvas(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
+            if (w <= 1f || h <= 1f) return@Canvas
 
             if (state.setup.backdrop == QuiverBackdrop.FOREST_RANGE || liveArFrame == null) {
                 drawRect(Brush.verticalGradient(listOf(Color(0xFF153243), Color(0xFF1E4D32), Color(0xFF2E6B38))))

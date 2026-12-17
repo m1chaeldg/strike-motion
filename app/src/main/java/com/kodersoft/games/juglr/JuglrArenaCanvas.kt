@@ -1,7 +1,10 @@
 package com.kodersoft.games.juglr
 
+import android.graphics.Paint
+import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -15,11 +18,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.sp
 import com.kodersoft.core.ui.theme.ArcadeAqua
 import com.kodersoft.core.ui.theme.ArcadeBerry
@@ -36,12 +36,39 @@ fun JuglrArenaCanvas(
     state: JuglrUiState,
     modifier: Modifier = Modifier
 ) {
-    val textMeasurer = rememberTextMeasurer()
+    val popupPaint = remember {
+        Paint().apply {
+            isAntiAlias = true
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+    }
+    val popupSubPaint = remember {
+        Paint().apply {
+            isAntiAlias = true
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+    }
+    val shadowPaint = remember {
+        Paint().apply {
+            isAntiAlias = true
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+    }
+    val badgePaint = remember {
+        Paint().apply {
+            isAntiAlias = true
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+    }
 
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        if (w <= 0f || h <= 0f) return@Canvas
+        if (w <= 1f || h <= 1f) return@Canvas
 
         val minDim = size.minDimension
         val elapsed = state.totalElapsedSec
@@ -202,21 +229,23 @@ fun JuglrArenaCanvas(
                     h = h,
                     minDim = minDim,
                     elapsed = elapsed,
-                    textMeasurer = textMeasurer
+                    badgePaint = badgePaint
                 )
             }
 
             // 7. Expanding Rings
             state.rings.forEach { ring ->
+                if (!ring.x.isFinite() || !ring.y.isFinite() || !ring.progress.isFinite()) return@forEach
+                val prog = ring.progress.coerceIn(0f, 1f)
                 val cx = ring.x * w
                 val cy = ring.y * h
-                val r = ring.maxRadiusNorm * minDim * (0.35f + 0.65f * ring.progress)
-                val alpha = (1f - ring.progress).coerceIn(0f, 1f)
+                val r = (ring.maxRadiusNorm * minDim * (0.35f + 0.65f * prog)).coerceAtLeast(1f)
+                val alpha = (1f - prog).coerceIn(0f, 1f)
                 drawCircle(
                     color = ring.color.copy(alpha = alpha * 0.88f),
                     radius = r,
                     center = Offset(cx, cy),
-                    style = Stroke(width = 7f * (1f - ring.progress * 0.65f))
+                    style = Stroke(width = (7f * (1f - prog * 0.65f)).coerceAtLeast(1f))
                 )
             }
 
@@ -229,86 +258,76 @@ fun JuglrArenaCanvas(
                     h = h,
                     minDim = minDim,
                     elapsed = elapsed,
-                    textMeasurer = textMeasurer
+                    badgePaint = badgePaint
                 )
             }
 
             // 9. Particles & Confetti
             state.particles.forEach { p ->
+                if (!p.x.isFinite() || !p.y.isFinite() || !p.size.isFinite()) return@forEach
                 val px = p.x * w
                 val py = p.y * h
-                rotate(degrees = p.rotation, pivot = Offset(px, py)) {
+                val sz = p.size.coerceAtLeast(1f)
+                rotate(degrees = if (p.rotation.isFinite()) p.rotation else 0f, pivot = Offset(px, py)) {
                     drawRoundRect(
                         color = p.color.copy(alpha = p.alpha.coerceIn(0f, 1f)),
-                        topLeft = Offset(px - p.size * 0.5f, py - p.size * 0.35f),
-                        size = Size(p.size, p.size * 0.7f),
+                        topLeft = Offset(px - sz * 0.5f, py - sz * 0.35f),
+                        size = Size(sz, sz * 0.7f),
                         cornerRadius = CornerRadius(3f, 3f)
                     )
                 }
             }
 
             state.confetti.forEach { c ->
+                if (!c.x.isFinite() || !c.y.isFinite() || !c.size.isFinite()) return@forEach
                 val cx = c.x * w
                 val cy = c.y * h
-                rotate(degrees = c.rotation, pivot = Offset(cx, cy)) {
+                val sz = c.size.coerceAtLeast(1f)
+                rotate(degrees = if (c.rotation.isFinite()) c.rotation else 0f, pivot = Offset(cx, cy)) {
                     drawRect(
                         color = c.color,
-                        topLeft = Offset(cx - c.size * 0.5f, cy - c.size * 0.3f),
-                        size = Size(c.size, c.size * 0.6f)
+                        topLeft = Offset(cx - sz * 0.5f, cy - sz * 0.3f),
+                        size = Size(sz, sz * 0.6f)
                     )
                 }
             }
 
             // 10. Floating Score & Style Popups
+            val nc = drawContext.canvas.nativeCanvas
             state.popups.forEach { popup ->
-                val alpha = (1f - popup.progress).coerceIn(0f, 1f)
-                val popScale = 0.88f + 0.28f * sin(popup.progress * PI.toFloat()).coerceAtLeast(0f)
-                val titleStyle = TextStyle(
-                    color = popup.color.copy(alpha = alpha),
-                    fontSize = (20f * popScale).sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                val measuredTitle = textMeasurer.measure(popup.text, style = titleStyle)
-                val maxTx = (w - measuredTitle.size.width - 8f).coerceAtLeast(8f)
-                val maxTy = (h - measuredTitle.size.height - 24f).coerceAtLeast(8f)
-                val tx = (popup.x * w - measuredTitle.size.width * 0.5f).coerceIn(8f, maxTx)
-                val ty = (popup.y * h - measuredTitle.size.height * 0.5f).coerceIn(8f, maxTy)
+                if (!popup.x.isFinite() || !popup.y.isFinite() || !popup.progress.isFinite()) return@forEach
+                val prog = popup.progress.coerceIn(0f, 1f)
+                val alpha = (1f - prog).coerceIn(0f, 1f)
+                if (alpha <= 0.01f) return@forEach
+                val popScale = 0.88f + 0.28f * sin(prog * PI.toFloat()).coerceAtLeast(0f)
+                val titlePx = (20f * popScale).sp.toPx().coerceAtLeast(10f)
+                popupPaint.textSize = titlePx
+                val halfTitleW = popupPaint.measureText(popup.text) * 0.5f
+                val tx = (popup.x * w).coerceIn(halfTitleW + 10f, (w - halfTitleW - 10f).coerceAtLeast(halfTitleW + 10f))
+                val ty = (popup.y * h).coerceIn(titlePx + 8f, (h - 28f).coerceAtLeast(titlePx + 8f))
+                val titleBaseline = ty - (popupPaint.descent() + popupPaint.ascent()) * 0.5f
 
-                drawText(
-                    textMeasurer = textMeasurer,
-                    text = popup.text,
-                    topLeft = Offset(tx + 2f, ty + 2f),
-                    style = titleStyle.copy(color = ArcadeNavy.copy(alpha = alpha * 0.82f))
-                )
-                drawText(
-                    textMeasurer = textMeasurer,
-                    text = popup.text,
-                    topLeft = Offset(tx, ty),
-                    style = titleStyle
-                )
+                shadowPaint.textSize = titlePx
+                shadowPaint.color = ArcadeNavy.copy(alpha = alpha * 0.82f).toArgb()
+                popupPaint.color = popup.color.copy(alpha = alpha).toArgb()
+
+                nc.drawText(popup.text, tx + 2f, titleBaseline + 2f, shadowPaint)
+                nc.drawText(popup.text, tx, titleBaseline, popupPaint)
 
                 popup.subtext?.let { sub ->
-                    val subStyle = TextStyle(
-                        color = Color.White.copy(alpha = alpha),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    val measuredSub = textMeasurer.measure(sub, style = subStyle)
-                    val maxSx = (w - measuredSub.size.width - 8f).coerceAtLeast(8f)
-                    val sx = (popup.x * w - measuredSub.size.width * 0.5f).coerceIn(8f, maxSx)
-                    val sy = (ty + measuredTitle.size.height + 2f).coerceAtMost(h - 24f)
-                    drawText(
-                        textMeasurer = textMeasurer,
-                        text = sub,
-                        topLeft = Offset(sx + 1.5f, sy + 1.5f),
-                        style = subStyle.copy(color = ArcadeNavy.copy(alpha = alpha * 0.85f))
-                    )
-                    drawText(
-                        textMeasurer = textMeasurer,
-                        text = sub,
-                        topLeft = Offset(sx, sy),
-                        style = subStyle
-                    )
+                    val subPx = 12.sp.toPx()
+                    popupSubPaint.textSize = subPx
+                    val halfSubW = popupSubPaint.measureText(sub) * 0.5f
+                    val sx = (popup.x * w).coerceIn(halfSubW + 10f, (w - halfSubW - 10f).coerceAtLeast(halfSubW + 10f))
+                    val sy = (ty + titlePx * 0.72f + 6f).coerceAtMost((h - 14f).coerceAtLeast(14f))
+                    val subBaseline = sy - (popupSubPaint.descent() + popupSubPaint.ascent()) * 0.5f
+
+                    shadowPaint.textSize = subPx
+                    shadowPaint.color = ArcadeNavy.copy(alpha = alpha * 0.85f).toArgb()
+                    popupSubPaint.color = Color.White.copy(alpha = alpha).toArgb()
+
+                    nc.drawText(sub, sx + 1.5f, subBaseline + 1.5f, shadowPaint)
+                    nc.drawText(sub, sx, subBaseline, popupSubPaint)
                 }
             }
         }
@@ -461,12 +480,13 @@ private fun DrawScope.drawJuglrObject(
     h: Float,
     minDim: Float,
     elapsed: Float,
-    textMeasurer: TextMeasurer
+    badgePaint: Paint
 ) {
+    if (!obj.x.isFinite() || !obj.y.isFinite() || !obj.radiusNorm.isFinite()) return
     val cx = obj.x * w
     val cy = obj.y * h
     val center = Offset(cx, cy)
-    val r = obj.radiusNorm * minDim
+    val r = (obj.radiusNorm * minDim).coerceAtLeast(2f)
 
     when (obj.type) {
         JuglrObjectType.STANDARD_BALL -> {
@@ -542,18 +562,10 @@ private fun DrawScope.drawJuglrObject(
                 center = center,
                 style = Stroke(width = 4f)
             )
-            val badgeStyle = TextStyle(
-                color = ArcadeGold,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
-            val m = textMeasurer.measure("2x", style = badgeStyle)
-            drawText(
-                textMeasurer = textMeasurer,
-                text = "2x",
-                topLeft = Offset(cx - m.size.width * 0.5f, cy - m.size.height * 0.5f),
-                style = badgeStyle
-            )
+            badgePaint.color = ArcadeGold.toArgb()
+            badgePaint.textSize = 13.sp.toPx()
+            val baselineY = cy - (badgePaint.descent() + badgePaint.ascent()) * 0.5f
+            drawContext.canvas.nativeCanvas.drawText("2x", cx, baselineY, badgePaint)
         }
 
         JuglrObjectType.SUPER_BALL -> {
@@ -679,12 +691,13 @@ private fun DrawScope.drawPowerUpOrb(
     h: Float,
     minDim: Float,
     elapsed: Float,
-    textMeasurer: TextMeasurer
+    badgePaint: Paint
 ) {
+    if (!pu.x.isFinite() || !pu.y.isFinite() || !pu.radiusNorm.isFinite()) return
     val cx = pu.x * w
     val cy = pu.y * h
     val center = Offset(cx, cy)
-    val r = pu.radiusNorm * minDim
+    val r = (pu.radiusNorm * minDim).coerceAtLeast(2f)
     val pulse = 1f + 0.09f * sin(elapsed * 7f + pu.bobPhase)
 
     drawCircle(
@@ -709,18 +722,10 @@ private fun DrawScope.drawPowerUpOrb(
         JuglrPowerUpType.GIANT_HANDS -> "2x HAND"
         JuglrPowerUpType.FLOOR_TRAMPOLINE -> "BOUNCE"
     }
-    val style = TextStyle(
-        color = pu.type.accentColor,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.ExtraBold
-    )
-    val measured = textMeasurer.measure(tag, style = style)
-    drawText(
-        textMeasurer = textMeasurer,
-        text = tag,
-        topLeft = Offset(cx - measured.size.width * 0.5f, cy - measured.size.height * 0.5f),
-        style = style
-    )
+    badgePaint.color = pu.type.accentColor.toArgb()
+    badgePaint.textSize = 11.sp.toPx()
+    val baselineY = cy - (badgePaint.descent() + badgePaint.ascent()) * 0.5f
+    drawContext.canvas.nativeCanvas.drawText(tag, cx, baselineY, badgePaint)
 }
 
 private fun buildStarPath(center: Offset, outerR: Float, innerR: Float): Path {

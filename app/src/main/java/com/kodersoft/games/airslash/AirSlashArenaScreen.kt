@@ -1,4 +1,4 @@
-﻿package com.kodersoft.games.airslash
+package com.kodersoft.games.airslash
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -33,6 +33,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -48,6 +52,8 @@ import com.kodersoft.core.model.Handedness
 import com.kodersoft.core.model.PoseSnapshot
 import com.kodersoft.core.model.TrackingPhase
 import com.kodersoft.core.motion.PoseCameraView
+import com.kodersoft.core.motion.rememberCameraPermissionState
+import com.kodersoft.core.ui.screens.CameraPermissionOverlay
 import com.kodersoft.games.airslash.AirSlashArenaCanvas
 import com.kodersoft.core.ui.theme.ArcadeAqua
 import com.kodersoft.core.ui.theme.ArcadeCoral
@@ -89,6 +95,9 @@ fun AirSlashArenaScreen(
         }
     }
 
+    val cameraPermission = rememberCameraPermissionState()
+    var permissionDismissedForTouch by remember { mutableStateOf(false) }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -99,21 +108,23 @@ fun AirSlashArenaScreen(
             }
     ) {
         // Live camera background (subtle) + ML Kit pose detection
-        PoseCameraView(
-            cameraLens = state.cameraLens,
-            mirrorTracking = state.mirrorTracking,
-            activeHandedness = Handedness.RIGHT,
-            trackingPhase = TrackingPhase.READY_POSE,
-            poseSnapshot = state.p1Pose,
-            onPoseDetected = onSinglePoseDetected,
-            onCameraError = onCameraError,
-            dualPlayerSplitTracking = state.setup.playerCount == 2,
-            p2PoseSnapshot = state.p2Pose,
-            onDualPoseDetected = onDualPoseDetected,
-            modifier = Modifier
-                .fillMaxSize()
-                .alpha(0.32f)
-        )
+        if (cameraPermission.hasPermission) {
+            PoseCameraView(
+                cameraLens = state.cameraLens,
+                mirrorTracking = state.mirrorTracking,
+                activeHandedness = Handedness.RIGHT,
+                trackingPhase = TrackingPhase.READY_POSE,
+                poseSnapshot = state.p1Pose,
+                onPoseDetected = onSinglePoseDetected,
+                onCameraError = onCameraError,
+                dualPlayerSplitTracking = state.setup.playerCount == 2,
+                p2PoseSnapshot = state.p2Pose,
+                onDualPoseDetected = onDualPoseDetected,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .alpha(0.32f)
+            )
+        }
 
         // Rhythm Highway / 2D Catch Plane
         AirSlashArenaCanvas(
@@ -167,8 +178,16 @@ fun AirSlashArenaScreen(
             }
         }
 
-        // Calibration Overlay
-        if (state.matchPhase == AirSlashMatchPhase.CALIBRATING) {
+        // Camera permission / Calibration Overlay
+        if (!cameraPermission.hasPermission && !permissionDismissedForTouch && state.matchPhase == AirSlashMatchPhase.CALIBRATING) {
+            CameraPermissionOverlay(
+                onRequestCamera = { cameraPermission.requestPermission() },
+                onUseTouchFallback = {
+                    permissionDismissedForTouch = true
+                    onSkipCalibration()
+                }
+            )
+        } else if (state.matchPhase == AirSlashMatchPhase.CALIBRATING) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier

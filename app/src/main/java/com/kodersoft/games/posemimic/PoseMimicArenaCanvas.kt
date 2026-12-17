@@ -20,6 +20,7 @@ fun PoseMimicArenaCanvas(
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
+        if (w <= 1f || h <= 1f) return@Canvas
         drawRect(
             brush = Brush.verticalGradient(listOf(Color(0xFF1A0B2E), Color(0xFF2D1B4E), Color(0xFF0F172A)))
         )

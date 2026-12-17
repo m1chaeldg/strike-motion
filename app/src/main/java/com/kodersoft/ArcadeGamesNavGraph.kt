@@ -1,4 +1,4 @@
-﻿package com.kodersoft
+package com.kodersoft
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -16,6 +16,7 @@ import com.kodersoft.core.model.AppSettings
 import com.kodersoft.core.model.BowlerLoadout
 import com.kodersoft.core.motion.LobbyCheckedInPlayer
 import com.kodersoft.core.tv.RegisterTvBroadcast
+import com.kodersoft.core.tv.TrackTvLiveFrameConsumer
 import com.kodersoft.core.tv.TvBroadcastAirSlashContent
 import com.kodersoft.core.tv.TvBroadcastBalloonContent
 import com.kodersoft.core.tv.TvBroadcastBarnyardBlitzContent
@@ -282,7 +283,9 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
     composable(ROUTE_BALLOON_ARENA) { entry ->
         val balloonViewModel: BalloonViewModel = entry.sharedGameViewModel(navController, ROUTE_BALLOON_SETUP)
         val balloonState by balloonViewModel.balloonState.collectAsStateWithLifecycle()
+        val hasLiveFrameConsumer by tvBroadcastRegistry.hasLiveFrameConsumer.collectAsStateWithLifecycle()
         RegisterTvBroadcast(tvBroadcastRegistry, ROUTE_BALLOON_ARENA) { tvName ->
+            TrackTvLiveFrameConsumer(tvBroadcastRegistry)
             val tvState by balloonViewModel.balloonState.collectAsStateWithLifecycle()
             val tvFrame by balloonViewModel.liveArFrame.collectAsStateWithLifecycle()
             TvBroadcastBalloonContent(
@@ -298,6 +301,7 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
             bowlerLoadout = bowlerLoadout,
             onPoseDetected = balloonViewModel::onPoseDetected,
             onDualPoseDetected = balloonViewModel::onDualPoseDetected,
+            emitLiveFrames = hasLiveFrameConsumer,
             onLiveCameraFrame = balloonViewModel::onLiveCameraFrame,
             onTouchPop = balloonViewModel::onTouchPop,
             onStartNextRelayTurn = balloonViewModel::startNextRelayTurn,
@@ -353,8 +357,10 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
     composable(ROUTE_JUGLR_ARENA) { entry ->
         val juglrViewModel: JuglrViewModel = entry.sharedGameViewModel(navController, ROUTE_JUGLR_SETUP)
         val juglrState by juglrViewModel.juglrState.collectAsStateWithLifecycle()
+        val hasLiveFrameConsumer by tvBroadcastRegistry.hasLiveFrameConsumer.collectAsStateWithLifecycle()
         CollectExitHome(juglrViewModel.exitHomeEvents, juglrViewModel::stopGameLoop, navController)
         RegisterTvBroadcast(tvBroadcastRegistry, ROUTE_JUGLR_ARENA) { tvName ->
+            TrackTvLiveFrameConsumer(tvBroadcastRegistry)
             val tvState by juglrViewModel.juglrState.collectAsStateWithLifecycle()
             val tvFrame by juglrViewModel.liveArFrame.collectAsStateWithLifecycle()
             TvBroadcastJuglrContent(
@@ -370,6 +376,7 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
             bowlerLoadout = bowlerLoadout,
             onPoseDetected = juglrViewModel::onPoseDetected,
             onDualPoseDetected = juglrViewModel::onDualPoseDetected,
+            emitLiveFrames = hasLiveFrameConsumer,
             onLiveCameraFrame = juglrViewModel::onLiveCameraFrame,
             onTouchBounce = juglrViewModel::onTouchBounce,
             onFlipCamera = juglrViewModel::flipCameraLens,

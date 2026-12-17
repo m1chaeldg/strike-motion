@@ -25,6 +25,7 @@ fun ClankBrawlersArenaCanvas(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
+            if (w <= 1f || h <= 1f) return@Canvas
             val ar = (w / h).coerceAtLeast(0.5f)
 
             drawRect(Brush.verticalGradient(listOf(Color(0xFF1A2238), Color(0xFF283149))))

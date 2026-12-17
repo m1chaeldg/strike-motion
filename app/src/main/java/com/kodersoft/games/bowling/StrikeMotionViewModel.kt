@@ -98,7 +98,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.random.Random
 
-class StrikeMotionViewModel(
+class StrikeMotionViewModel @JvmOverloads constructor(
     application: Application,
     private val settingsRepository: SettingsRepository = SettingsRepository(application),
     private val scoreRepository: ScoreRepository =
@@ -2314,6 +2314,14 @@ class StrikeMotionViewModel(
 
     fun setDashboardSortMode(mode: DashboardSortMode) {
         dashboardDelegate.setSortMode(mode)
+    }
+
+    fun setDashboardGroupByCategory(enabled: Boolean) {
+        dashboardDelegate.setGroupByCategory(enabled)
+    }
+
+    fun selectDashboardCategory(category: String?) {
+        dashboardDelegate.selectCategoryFilter(category)
     }
 
     fun setDashboardBackgroundTheme(theme: DashboardBackgroundTheme) {

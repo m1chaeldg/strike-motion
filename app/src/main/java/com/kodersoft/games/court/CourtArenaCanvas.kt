@@ -38,6 +38,7 @@ fun CourtArenaCanvas(
     Canvas(modifier = modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
+        if (w <= 1f || h <= 1f) return@Canvas
         val shakeX = if (state.cameraShake > 0.01f) {
             sin(state.cameraShake * 38f) * 8f * state.cameraShake
         } else 0f
