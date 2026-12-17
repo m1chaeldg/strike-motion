@@ -40,7 +40,8 @@ enum class GameId(val storageKey: String) {
     HOOP_STREAK("hoopstreak"),
     SLUGGER_DERBY("sluggerderby"),
     SKY_GLIDER("skyglider"),
-    POSE_MIMIC("posemimic")
+    POSE_MIMIC("posemimic"),
+    FLAME_HOP("flamehop")
 }
 
 enum class DashboardLayoutMode(val label: String) {
@@ -383,6 +384,19 @@ object GameCatalog {
             contentColor = ArcadeNavy,
             icon = Icons.Filled.AccessibilityNew,
             featuredOrder = 19
+        ),
+        GameCatalogEntry(
+            id = GameId.FLAME_HOP,
+            title = "Flame Hop",
+            subtitle = "1–4P survival jumper — hop over sweeping flame bars",
+            category = "Party & Mini-Games",
+            playerCapacityLabel = "1–4P",
+            controlHint = "Vertical Jump",
+            primaryColor = ArcadeGold,
+            rimColor = ArcadeGoldDark,
+            contentColor = ArcadeNavy,
+            icon = Icons.Filled.Celebration,
+            featuredOrder = 20
         )
     )
 

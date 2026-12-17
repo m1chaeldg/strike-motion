@@ -136,6 +136,7 @@ fun HomeScreen(
     onPlaySluggerDerby: () -> Unit = {},
     onPlaySkyGlider: () -> Unit = {},
     onPlayPoseMimic: () -> Unit = {},
+    onPlayFlameHop: () -> Unit = {},
     onOpenProShop: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenHallOfFame: () -> Unit,
@@ -202,6 +203,7 @@ fun HomeScreen(
             GameId.SLUGGER_DERBY -> onPlaySluggerDerby()
             GameId.SKY_GLIDER -> onPlaySkyGlider()
             GameId.POSE_MIMIC -> onPlayPoseMimic()
+            GameId.FLAME_HOP -> onPlayFlameHop()
         }
     }
 

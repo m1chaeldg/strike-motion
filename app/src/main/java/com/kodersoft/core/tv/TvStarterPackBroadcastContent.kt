@@ -53,6 +53,8 @@ import com.kodersoft.games.skyglider.SkyGliderArenaCanvas
 import com.kodersoft.games.skyglider.SkyGliderUiState
 import com.kodersoft.games.posemimic.PoseMimicArenaCanvas
 import com.kodersoft.games.posemimic.PoseMimicUiState
+import com.kodersoft.games.flamehop.FlameHopArenaCanvas
+import com.kodersoft.games.flamehop.FlameHopUiState
 
 @Composable
 private fun TvMiniGameBroadcastScaffold(
@@ -371,6 +373,26 @@ internal fun TvBroadcastPoseMimicContent(
         displayName = displayName
     ) {
         PoseMimicArenaCanvas(
+            state = state,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
+@Composable
+internal fun TvBroadcastFlameHopContent(
+    state: FlameHopUiState,
+    displayName: String
+) {
+    TvMiniGameBroadcastScaffold(
+        backgroundColor = Color(0xFF1F0A0A),
+        statusText = "FLAME HOP • SCORE ${state.score} • STREAK ${state.jumpStreak} • ALIVE ${state.players.count { it.alive }}/${state.players.size}",
+        statusColor = ArcadeGold,
+        tvIconColor = ArcadeCoral,
+        pillAlpha = 0.78f,
+        displayName = displayName
+    ) {
+        FlameHopArenaCanvas(
             state = state,
             modifier = Modifier.fillMaxSize()
         )

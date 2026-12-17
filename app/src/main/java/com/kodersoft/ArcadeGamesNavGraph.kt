@@ -113,6 +113,9 @@ import com.kodersoft.games.skyglider.SkyGliderViewModel
 import com.kodersoft.games.posemimic.PoseMimicArenaScreen
 import com.kodersoft.games.posemimic.PoseMimicSetupScreen
 import com.kodersoft.games.posemimic.PoseMimicViewModel
+import com.kodersoft.games.flamehop.FlameHopArenaScreen
+import com.kodersoft.games.flamehop.FlameHopSetupScreen
+import com.kodersoft.games.flamehop.FlameHopViewModel
 import com.kodersoft.games.mazechomper.MazeChomperArenaScreen
 import com.kodersoft.games.mazechomper.MazeChomperSetupScreen
 import com.kodersoft.games.mazechomper.MazeChomperViewModel
@@ -192,6 +195,7 @@ import com.kodersoft.games.sketchinvaders.SketchUiState
 import com.kodersoft.games.sluggerderby.SluggerUiState
 import com.kodersoft.games.skyglider.SkyGliderUiState
 import com.kodersoft.games.posemimic.PoseMimicUiState
+import com.kodersoft.games.flamehop.FlameHopUiState
 import com.kodersoft.games.soccer.SoccerSetupConfig
 import com.kodersoft.games.soccer.SoccerUiState
 
@@ -230,6 +234,7 @@ internal data class ArcadeNavUiState(
     val sluggerDerbyState: SluggerUiState,
     val skyGliderState: SkyGliderUiState,
     val poseMimicState: PoseMimicUiState,
+    val flameHopState: FlameHopUiState,
     val airSlashSetupConfig: AirSlashSetupConfig,
     val airSlashState: AirSlashUiState
 )
@@ -256,6 +261,7 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
     sluggerDerbyViewModel: SluggerDerbyViewModel,
     skyGliderViewModel: SkyGliderViewModel,
     poseMimicViewModel: PoseMimicViewModel,
+    flameHopViewModel: FlameHopViewModel,
     ui: ArcadeNavUiState
 ) {
     val settings = ui.settings
@@ -292,6 +298,7 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
     val sluggerDerbyState = ui.sluggerDerbyState
     val skyGliderState = ui.skyGliderState
     val poseMimicState = ui.poseMimicState
+    val flameHopState = ui.flameHopState
     val airSlashSetupConfig = ui.airSlashSetupConfig
     val airSlashState = ui.airSlashState
 
@@ -975,6 +982,36 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
                 onRematch = { poseMimicViewModel.startNewMatch(skipCalibration = true) },
                 onExitHome = {
                     poseMimicViewModel.stopGameLoop()
+                    navController.popBackStack(ROUTE_HOME, inclusive = false)
+                }
+            )
+        }
+
+        composable(ROUTE_FLAME_HOP_SETUP) {
+            FlameHopSetupScreen(
+                setup = flameHopState.setup,
+                onUpdateSetup = flameHopViewModel::updateSetup,
+                onStartMatch = {
+                    flameHopViewModel.startNewMatch()
+                    navController.navigate(ROUTE_FLAME_HOP_ARENA)
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(ROUTE_FLAME_HOP_ARENA) {
+            FlameHopArenaScreen(
+                state = flameHopState,
+                cameraLens = settings.cameraLens,
+                mirrorTracking = settings.mirrorTracking,
+                onPoseDetected = flameHopViewModel::onPoseDetected,
+                onTouchJump = flameHopViewModel::onTouchJump,
+                onSkipCalibration = flameHopViewModel::skipCalibration,
+                onTogglePause = flameHopViewModel::togglePause,
+                onToggleSound = flameHopViewModel::toggleSound,
+                onRematch = { flameHopViewModel.startNewMatch(skipCalibration = true) },
+                onExitHome = {
+                    flameHopViewModel.stopGameLoop()
                     navController.popBackStack(ROUTE_HOME, inclusive = false)
                 }
             )

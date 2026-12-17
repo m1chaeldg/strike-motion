@@ -109,6 +109,7 @@ import com.kodersoft.games.sluggerderby.SluggerDerbySetupScreen
 import com.kodersoft.games.sluggerderby.SluggerDerbyViewModel
 import com.kodersoft.games.skyglider.SkyGliderViewModel
 import com.kodersoft.games.posemimic.PoseMimicViewModel
+import com.kodersoft.games.flamehop.FlameHopViewModel
 import com.kodersoft.games.mazechomper.MazeChomperArenaScreen
 import com.kodersoft.games.mazechomper.MazeChomperSetupScreen
 import com.kodersoft.games.mazechomper.MazeChomperViewModel
@@ -248,6 +249,7 @@ private fun StrikeMotionSession(
         val sluggerDerbyViewModel: SluggerDerbyViewModel = viewModel(key = "sluggerderby_$uid")
         val skyGliderViewModel: SkyGliderViewModel = viewModel(key = "skyglider_$uid")
         val poseMimicViewModel: PoseMimicViewModel = viewModel(key = "posemimic_$uid")
+        val flameHopViewModel: FlameHopViewModel = viewModel(key = "flamehop_$uid")
 
         val savedProfilesForBalloon by gameViewModel.savedBowlerProfiles.collectAsStateWithLifecycle()
         LaunchedEffect(uid, displayName, savedProfilesForBalloon) {
@@ -285,6 +287,7 @@ private fun StrikeMotionSession(
             sluggerDerbyViewModel = sluggerDerbyViewModel,
             skyGliderViewModel = skyGliderViewModel,
             poseMimicViewModel = poseMimicViewModel,
+            flameHopViewModel = flameHopViewModel,
             cloudViewModel = cloudViewModel,
             currentUserId = uid,
             onExitOfflineToSignIn = onExitOfflineToSignIn
@@ -315,6 +318,7 @@ fun StrikeMotionRoot(
     sluggerDerbyViewModel: SluggerDerbyViewModel,
     skyGliderViewModel: SkyGliderViewModel,
     poseMimicViewModel: PoseMimicViewModel,
+    flameHopViewModel: FlameHopViewModel,
     cloudViewModel: CloudSyncViewModel?,
     currentUserId: String,
     onExitOfflineToSignIn: (() -> Unit)? = null
@@ -349,6 +353,7 @@ fun StrikeMotionRoot(
             sluggerDerbyViewModel = sluggerDerbyViewModel,
             skyGliderViewModel = skyGliderViewModel,
             poseMimicViewModel = poseMimicViewModel,
+            flameHopViewModel = flameHopViewModel,
             cloudViewModel = cloudViewModel,
             currentUserId = currentUserId,
             onExitOfflineToSignIn = onExitOfflineToSignIn

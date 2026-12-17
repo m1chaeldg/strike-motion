@@ -27,7 +27,8 @@ enum class TvLobbyGame(val title: String, val subtitle: String, val accent: Colo
     HOOP_STREAK("Hoop Streak", "Arc Basketball Shootout", ArcadeCoral),
     SLUGGER_DERBY("Slugger Derby", "Baseball Home Run Derby", ArcadeMint),
     SKY_GLIDER("Sky Glider", "Aerial Ring-Flying Racer", ArcadeAqua),
-    POSE_MIMIC("Pose Mimic", "Silhouette Pose Party", ArcadeMint)
+    POSE_MIMIC("Pose Mimic", "Silhouette Pose Party", ArcadeMint),
+    FLAME_HOP("Flame Hop", "1-4P Sweeping Flame Jumper", ArcadeGold)
 }
 
 data class TvLobbyUiState(

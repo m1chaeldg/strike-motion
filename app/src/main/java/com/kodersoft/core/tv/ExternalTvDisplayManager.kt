@@ -26,6 +26,7 @@ import com.kodersoft.games.hoopstreak.HoopUiState
 import com.kodersoft.games.sluggerderby.SluggerUiState
 import com.kodersoft.games.skyglider.SkyGliderUiState
 import com.kodersoft.games.posemimic.PoseMimicUiState
+import com.kodersoft.games.flamehop.FlameHopUiState
 import com.kodersoft.games.mazechomper.MazeUiState
 import com.kodersoft.games.sketchinvaders.SketchUiState
 import com.kodersoft.games.reflexlab.ReflexUiState
@@ -101,6 +102,8 @@ class ExternalTvDisplayManager(
     private val isInSkyGliderArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
     private val poseMimicStateFlow: StateFlow<PoseMimicUiState> = MutableStateFlow(PoseMimicUiState()),
     private val isInPoseMimicArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
+    private val flameHopStateFlow: StateFlow<FlameHopUiState> = MutableStateFlow(FlameHopUiState()),
+    private val isInFlameHopArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
     private val dashboardTvStateFlow: StateFlow<DashboardTvState> = MutableStateFlow(DashboardTvState()),
     private val tvLobbyStateFlow: StateFlow<TvLobbyUiState> = MutableStateFlow(TvLobbyUiState())
 ) {
@@ -241,6 +244,8 @@ class ExternalTvDisplayManager(
                 isInSkyGliderArenaFlow = isInSkyGliderArenaFlow,
                 poseMimicStateFlow = poseMimicStateFlow,
                 isInPoseMimicArenaFlow = isInPoseMimicArenaFlow,
+                flameHopStateFlow = flameHopStateFlow,
+                isInFlameHopArenaFlow = isInFlameHopArenaFlow,
                 dashboardTvStateFlow = dashboardTvStateFlow,
                 tvLobbyStateFlow = tvLobbyStateFlow
             )
