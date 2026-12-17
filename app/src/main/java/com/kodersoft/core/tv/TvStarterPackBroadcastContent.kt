@@ -63,6 +63,8 @@ import com.kodersoft.games.jumptrivia.JumpTriviaArenaCanvas
 import com.kodersoft.games.jumptrivia.JumpTriviaUiState
 import com.kodersoft.games.swipe2048.Swipe2048ArenaCanvas
 import com.kodersoft.games.swipe2048.Swipe2048UiState
+import com.kodersoft.games.constellationmatch.ConstellationArenaCanvas
+import com.kodersoft.games.constellationmatch.ConstellationUiState
 
 @Composable
 private fun TvMiniGameBroadcastScaffold(
@@ -482,6 +484,26 @@ internal fun TvBroadcastSwipe2048Content(
         displayName = displayName
     ) {
         Swipe2048ArenaCanvas(
+            state = state,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
+@Composable
+internal fun TvBroadcastConstellationContent(
+    state: ConstellationUiState,
+    displayName: String
+) {
+    TvMiniGameBroadcastScaffold(
+        backgroundColor = Color(0xFF030712),
+        statusText = "CONSTELLATION MATCH • ${state.pattern.name.uppercase()} • SCORE ${state.score} • ${state.timeRemainingSec.toInt()}s",
+        statusColor = ArcadeAqua,
+        tvIconColor = ArcadeGold,
+        pillAlpha = 0.78f,
+        displayName = displayName
+    ) {
+        ConstellationArenaCanvas(
             state = state,
             modifier = Modifier.fillMaxSize()
         )

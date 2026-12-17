@@ -31,6 +31,7 @@ import com.kodersoft.games.fourinarow.FourInARowUiState
 import com.kodersoft.games.chompfrenzy.ChompFrenzyUiState
 import com.kodersoft.games.jumptrivia.JumpTriviaUiState
 import com.kodersoft.games.swipe2048.Swipe2048UiState
+import com.kodersoft.games.constellationmatch.ConstellationUiState
 import com.kodersoft.games.mazechomper.MazeUiState
 import com.kodersoft.games.sketchinvaders.SketchUiState
 import com.kodersoft.games.reflexlab.ReflexUiState
@@ -116,6 +117,8 @@ class ExternalTvDisplayManager(
     private val isInJumpTriviaArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
     private val swipe2048StateFlow: StateFlow<Swipe2048UiState> = MutableStateFlow(Swipe2048UiState()),
     private val isInSwipe2048ArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
+    private val constellationStateFlow: StateFlow<ConstellationUiState> = MutableStateFlow(ConstellationUiState()),
+    private val isInConstellationArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
     private val dashboardTvStateFlow: StateFlow<DashboardTvState> = MutableStateFlow(DashboardTvState()),
     private val tvLobbyStateFlow: StateFlow<TvLobbyUiState> = MutableStateFlow(TvLobbyUiState())
 ) {
@@ -266,6 +269,8 @@ class ExternalTvDisplayManager(
                 isInJumpTriviaArenaFlow = isInJumpTriviaArenaFlow,
                 swipe2048StateFlow = swipe2048StateFlow,
                 isInSwipe2048ArenaFlow = isInSwipe2048ArenaFlow,
+                constellationStateFlow = constellationStateFlow,
+                isInConstellationArenaFlow = isInConstellationArenaFlow,
                 dashboardTvStateFlow = dashboardTvStateFlow,
                 tvLobbyStateFlow = tvLobbyStateFlow
             )

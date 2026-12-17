@@ -128,6 +128,9 @@ import com.kodersoft.games.jumptrivia.JumpTriviaViewModel
 import com.kodersoft.games.swipe2048.Swipe2048ArenaScreen
 import com.kodersoft.games.swipe2048.Swipe2048SetupScreen
 import com.kodersoft.games.swipe2048.Swipe2048ViewModel
+import com.kodersoft.games.constellationmatch.ConstellationArenaScreen
+import com.kodersoft.games.constellationmatch.ConstellationSetupScreen
+import com.kodersoft.games.constellationmatch.ConstellationViewModel
 import com.kodersoft.games.mazechomper.MazeChomperArenaScreen
 import com.kodersoft.games.mazechomper.MazeChomperSetupScreen
 import com.kodersoft.games.mazechomper.MazeChomperViewModel
@@ -212,6 +215,7 @@ import com.kodersoft.games.fourinarow.FourInARowUiState
 import com.kodersoft.games.chompfrenzy.ChompFrenzyUiState
 import com.kodersoft.games.jumptrivia.JumpTriviaUiState
 import com.kodersoft.games.swipe2048.Swipe2048UiState
+import com.kodersoft.games.constellationmatch.ConstellationUiState
 import com.kodersoft.games.soccer.SoccerSetupConfig
 import com.kodersoft.games.soccer.SoccerUiState
 
@@ -255,6 +259,7 @@ internal data class ArcadeNavUiState(
     val chompFrenzyState: ChompFrenzyUiState,
     val jumpTriviaState: JumpTriviaUiState,
     val swipe2048State: Swipe2048UiState,
+    val constellationState: ConstellationUiState,
     val airSlashSetupConfig: AirSlashSetupConfig,
     val airSlashState: AirSlashUiState
 )
@@ -286,6 +291,7 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
     chompFrenzyViewModel: ChompFrenzyViewModel,
     jumpTriviaViewModel: JumpTriviaViewModel,
     swipe2048ViewModel: Swipe2048ViewModel,
+    constellationViewModel: ConstellationViewModel,
     ui: ArcadeNavUiState
 ) {
     val settings = ui.settings
@@ -327,6 +333,7 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
     val chompFrenzyState = ui.chompFrenzyState
     val jumpTriviaState = ui.jumpTriviaState
     val swipe2048State = ui.swipe2048State
+    val constellationState = ui.constellationState
     val airSlashSetupConfig = ui.airSlashSetupConfig
     val airSlashState = ui.airSlashState
 
@@ -1161,6 +1168,36 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
                 onRematch = { swipe2048ViewModel.startNewMatch(skipCalibration = true) },
                 onExitHome = {
                     swipe2048ViewModel.stopGameLoop()
+                    navController.popBackStack(ROUTE_HOME, inclusive = false)
+                }
+            )
+        }
+
+        composable(ROUTE_CONSTELLATION_SETUP) {
+            ConstellationSetupScreen(
+                setup = constellationState.setup,
+                onUpdateSetup = constellationViewModel::updateSetup,
+                onStartMatch = {
+                    constellationViewModel.startNewMatch()
+                    navController.navigate(ROUTE_CONSTELLATION_ARENA)
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(ROUTE_CONSTELLATION_ARENA) {
+            ConstellationArenaScreen(
+                state = constellationState,
+                cameraLens = settings.cameraLens,
+                mirrorTracking = settings.mirrorTracking,
+                onPoseDetected = constellationViewModel::onPoseDetected,
+                onTouchPoint = constellationViewModel::onTouchPoint,
+                onSkipCalibration = constellationViewModel::skipCalibration,
+                onTogglePause = constellationViewModel::togglePause,
+                onToggleSound = constellationViewModel::toggleSound,
+                onRematch = { constellationViewModel.startNewMatch(skipCalibration = true) },
+                onExitHome = {
+                    constellationViewModel.stopGameLoop()
                     navController.popBackStack(ROUTE_HOME, inclusive = false)
                 }
             )

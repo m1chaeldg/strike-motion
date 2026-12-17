@@ -114,6 +114,7 @@ import com.kodersoft.games.fourinarow.FourInARowViewModel
 import com.kodersoft.games.chompfrenzy.ChompFrenzyViewModel
 import com.kodersoft.games.jumptrivia.JumpTriviaViewModel
 import com.kodersoft.games.swipe2048.Swipe2048ViewModel
+import com.kodersoft.games.constellationmatch.ConstellationViewModel
 import com.kodersoft.games.mazechomper.MazeChomperArenaScreen
 import com.kodersoft.games.mazechomper.MazeChomperSetupScreen
 import com.kodersoft.games.mazechomper.MazeChomperViewModel
@@ -173,6 +174,7 @@ fun StrikeMotionApp(
     chompFrenzyViewModel: ChompFrenzyViewModel,
     jumpTriviaViewModel: JumpTriviaViewModel,
     swipe2048ViewModel: Swipe2048ViewModel,
+    constellationViewModel: ConstellationViewModel,
     cloudViewModel: CloudSyncViewModel?,
     currentUserId: String,
     onExitOfflineToSignIn: (() -> Unit)? = null
@@ -211,6 +213,7 @@ fun StrikeMotionApp(
     val isInChompFrenzyArena = currentRoute == ROUTE_CHOMP_FRENZY_ARENA
     val isInJumpTriviaArena = currentRoute == ROUTE_JUMP_TRIVIA_ARENA
     val isInSwipe2048Arena = currentRoute == ROUTE_SWIPE_2048_ARENA
+    val isInConstellationArena = currentRoute == ROUTE_CONSTELLATION_ARENA
     val isInArenaFlow = remember { MutableStateFlow(false) }
     val isInCourtArenaFlow = remember { MutableStateFlow(false) }
     val isInSoccerArenaFlow = remember { MutableStateFlow(false) }
@@ -236,6 +239,7 @@ fun StrikeMotionApp(
     val isInChompFrenzyArenaFlow = remember { MutableStateFlow(false) }
     val isInJumpTriviaArenaFlow = remember { MutableStateFlow(false) }
     val isInSwipe2048ArenaFlow = remember { MutableStateFlow(false) }
+    val isInConstellationArenaFlow = remember { MutableStateFlow(false) }
     val tvLobbyStateFlow = remember { MutableStateFlow(TvLobbyUiState()) }
     val tvLobbyState by tvLobbyStateFlow.collectAsStateWithLifecycle()
     val lobbyGestureTracker = remember { LobbyGestureTracker() }
@@ -300,6 +304,7 @@ fun StrikeMotionApp(
     val chompFrenzyState by chompFrenzyViewModel.uiState.collectAsStateWithLifecycle()
     val jumpTriviaState by jumpTriviaViewModel.uiState.collectAsStateWithLifecycle()
     val swipe2048State by swipe2048ViewModel.uiState.collectAsStateWithLifecycle()
+    val constellationState by constellationViewModel.uiState.collectAsStateWithLifecycle()
 
     val cloudAccount by (cloudViewModel?.accountState ?: remember(currentUserId) {
         MutableStateFlow(
@@ -320,7 +325,7 @@ fun StrikeMotionApp(
     val dashboardPrefs by viewModel.dashboardPreferences.collectAsStateWithLifecycle()
     val dashboardGames by viewModel.dashboardGames.collectAsStateWithLifecycle()
 
-    val externalTvManager = remember(activity, viewModel, courtViewModel, soccerViewModel, balloonViewModel, juglrViewModel, airSlashViewModel, paddleSmashViewModel, bladeOrchardViewModel, bonkBurrowViewModel, netGuardianViewModel, barnyardBlitzViewModel, reflexLabViewModel, quiverQuestViewModel, sketchInvadersViewModel, mazeChomperViewModel, clankBrawlersViewModel, hoopStreakViewModel, sluggerDerbyViewModel, skyGliderViewModel, poseMimicViewModel, flameHopViewModel, fourInARowViewModel, chompFrenzyViewModel, jumpTriviaViewModel, swipe2048ViewModel) {
+    val externalTvManager = remember(activity, viewModel, courtViewModel, soccerViewModel, balloonViewModel, juglrViewModel, airSlashViewModel, paddleSmashViewModel, bladeOrchardViewModel, bonkBurrowViewModel, netGuardianViewModel, barnyardBlitzViewModel, reflexLabViewModel, quiverQuestViewModel, sketchInvadersViewModel, mazeChomperViewModel, clankBrawlersViewModel, hoopStreakViewModel, sluggerDerbyViewModel, skyGliderViewModel, poseMimicViewModel, flameHopViewModel, fourInARowViewModel, chompFrenzyViewModel, jumpTriviaViewModel, swipe2048ViewModel, constellationViewModel) {
         activity?.let { act ->
             ExternalTvDisplayManager(
                 activity = act,
@@ -389,6 +394,8 @@ fun StrikeMotionApp(
                 isInJumpTriviaArenaFlow = isInJumpTriviaArenaFlow,
                 swipe2048StateFlow = swipe2048ViewModel.uiState,
                 isInSwipe2048ArenaFlow = isInSwipe2048ArenaFlow,
+                constellationStateFlow = constellationViewModel.uiState,
+                isInConstellationArenaFlow = isInConstellationArenaFlow,
                 dashboardTvStateFlow = viewModel.dashboardTvState,
                 tvLobbyStateFlow = tvLobbyStateFlow
             )
@@ -399,7 +406,7 @@ fun StrikeMotionApp(
 
     var hasAutoShownTutorial by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(isInArena, isInCourtArena, isInSoccerArena, isInBalloonArena, isInJuglrArena, isInAirSlashArena, isInPaddleSmashArena, isInBladeOrchardArena, isInBonkBurrowArena, isInNetGuardianArena, isInBarnyardBlitzArena, isInReflexLabArena, isInQuiverQuestArena, isInSketchInvadersArena, isInMazeChomperArena, isInClankBrawlersArena, isInHoopStreakArena, isInSluggerDerbyArena, isInSkyGliderArena, isInPoseMimicArena, isInFlameHopArena, isInFourInARowArena, isInChompFrenzyArena, isInJumpTriviaArena, isInSwipe2048Arena) {
+    LaunchedEffect(isInArena, isInCourtArena, isInSoccerArena, isInBalloonArena, isInJuglrArena, isInAirSlashArena, isInPaddleSmashArena, isInBladeOrchardArena, isInBonkBurrowArena, isInNetGuardianArena, isInBarnyardBlitzArena, isInReflexLabArena, isInQuiverQuestArena, isInSketchInvadersArena, isInMazeChomperArena, isInClankBrawlersArena, isInHoopStreakArena, isInSluggerDerbyArena, isInSkyGliderArena, isInPoseMimicArena, isInFlameHopArena, isInFourInARowArena, isInChompFrenzyArena, isInJumpTriviaArena, isInSwipe2048Arena, isInConstellationArena) {
         isInArenaFlow.value = isInArena
         isInCourtArenaFlow.value = isInCourtArena
         isInSoccerArenaFlow.value = isInSoccerArena
@@ -425,6 +432,7 @@ fun StrikeMotionApp(
         isInChompFrenzyArenaFlow.value = isInChompFrenzyArena
         isInJumpTriviaArenaFlow.value = isInJumpTriviaArena
         isInSwipe2048ArenaFlow.value = isInSwipe2048Arena
+        isInConstellationArenaFlow.value = isInConstellationArena
         viewModel.setInArena(isInArena)
     }
 
@@ -554,6 +562,12 @@ fun StrikeMotionApp(
             navController.popBackStack(ROUTE_HOME, inclusive = false)
         }
     }
+    LaunchedEffect(constellationViewModel) {
+        constellationViewModel.exitHomeEvents.collect {
+            constellationViewModel.stopGameLoop()
+            navController.popBackStack(ROUTE_HOME, inclusive = false)
+        }
+    }
 
     LaunchedEffect(externalTvManager, settings.externalTvModeEnabled) {
         externalTvManager?.setExternalTvEnabled(settings.externalTvModeEnabled)
@@ -631,6 +645,7 @@ fun StrikeMotionApp(
             ROUTE_CHOMP_FRENZY_SETUP -> TvLobbyGame.CHOMP_FRENZY
             ROUTE_JUMP_TRIVIA_SETUP -> TvLobbyGame.JUMP_TRIVIA
             ROUTE_SWIPE_2048_SETUP -> TvLobbyGame.SWIPE_2048
+            ROUTE_CONSTELLATION_SETUP -> TvLobbyGame.CONSTELLATION_MATCH
             else -> null
         }
         val maxPlayers = when (setupGame) {
@@ -638,7 +653,7 @@ fun StrikeMotionApp(
             TvLobbyGame.FLAME_HOP -> 4
             TvLobbyGame.CHOMP_FRENZY -> 4
             TvLobbyGame.JUMP_TRIVIA -> 4
-            TvLobbyGame.COURT, TvLobbyGame.SOCCER, TvLobbyGame.PADDLE_SMASH, TvLobbyGame.BLADE_ORCHARD, TvLobbyGame.BONK_BURROW, TvLobbyGame.NET_GUARDIAN, TvLobbyGame.BARNYARD_BLITZ, TvLobbyGame.REFLEX_LAB, TvLobbyGame.QUIVER_QUEST, TvLobbyGame.SKETCH_INVADERS, TvLobbyGame.MAZE_CHOMPER, TvLobbyGame.CLANK_BRAWLERS, TvLobbyGame.HOOP_STREAK, TvLobbyGame.SLUGGER_DERBY, TvLobbyGame.SKY_GLIDER, TvLobbyGame.POSE_MIMIC, TvLobbyGame.FOUR_IN_A_ROW -> 2
+            TvLobbyGame.COURT, TvLobbyGame.SOCCER, TvLobbyGame.PADDLE_SMASH, TvLobbyGame.BLADE_ORCHARD, TvLobbyGame.BONK_BURROW, TvLobbyGame.NET_GUARDIAN, TvLobbyGame.BARNYARD_BLITZ, TvLobbyGame.REFLEX_LAB, TvLobbyGame.QUIVER_QUEST, TvLobbyGame.SKETCH_INVADERS, TvLobbyGame.MAZE_CHOMPER, TvLobbyGame.CLANK_BRAWLERS, TvLobbyGame.HOOP_STREAK, TvLobbyGame.SLUGGER_DERBY, TvLobbyGame.SKY_GLIDER, TvLobbyGame.POSE_MIMIC, TvLobbyGame.FOUR_IN_A_ROW, TvLobbyGame.CONSTELLATION_MATCH -> 2
             TvLobbyGame.JUGLR, TvLobbyGame.AIRSLASH, TvLobbyGame.SWIPE_2048 -> 1
             null -> 6
         }
@@ -727,6 +742,7 @@ fun StrikeMotionApp(
                 chompFrenzyViewModel = chompFrenzyViewModel,
                 jumpTriviaViewModel = jumpTriviaViewModel,
                 swipe2048ViewModel = swipe2048ViewModel,
+                constellationViewModel = constellationViewModel,
                 ui = ArcadeNavUiState(
                     settings = settings,
                     bowlerLoadout = bowlerLoadout,
@@ -767,6 +783,7 @@ fun StrikeMotionApp(
                     chompFrenzyState = chompFrenzyState,
                     jumpTriviaState = jumpTriviaState,
                     swipe2048State = swipe2048State,
+                    constellationState = constellationState,
                     airSlashSetupConfig = airSlashSetupConfig,
                     airSlashState = airSlashState
                 )
@@ -874,6 +891,7 @@ fun StrikeMotionApp(
             ROUTE_CHOMP_FRENZY_SETUP -> TvLobbyGame.CHOMP_FRENZY
             ROUTE_JUMP_TRIVIA_SETUP -> TvLobbyGame.JUMP_TRIVIA
             ROUTE_SWIPE_2048_SETUP -> TvLobbyGame.SWIPE_2048
+            ROUTE_CONSTELLATION_SETUP -> TvLobbyGame.CONSTELLATION_MATCH
                         else -> nextSelected
                     }
                     val names = nextCheckedIn.map { it.name }
@@ -985,6 +1003,10 @@ fun StrikeMotionApp(
                             swipe2048ViewModel.startNewMatch()
                             navController.navigate(ROUTE_SWIPE_2048_ARENA)
                         }
+                        TvLobbyGame.CONSTELLATION_MATCH -> {
+                            constellationViewModel.startNewMatch()
+                            navController.navigate(ROUTE_CONSTELLATION_ARENA)
+                        }
                     }
                 }
 
@@ -1018,6 +1040,7 @@ fun StrikeMotionApp(
                         TvLobbyGame.CHOMP_FRENZY -> ROUTE_CHOMP_FRENZY_SETUP
                         TvLobbyGame.JUMP_TRIVIA -> ROUTE_JUMP_TRIVIA_SETUP
                         TvLobbyGame.SWIPE_2048 -> ROUTE_SWIPE_2048_SETUP
+                        TvLobbyGame.CONSTELLATION_MATCH -> ROUTE_CONSTELLATION_SETUP
                     }
                     navController.navigate(setupRoute)
                 } else if (isSetupRoute && (res.launchTriggered || res.skipCheckInTriggered)) {

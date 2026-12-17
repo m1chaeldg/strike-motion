@@ -32,7 +32,8 @@ enum class TvLobbyGame(val title: String, val subtitle: String, val accent: Colo
     FOUR_IN_A_ROW("Four-in-a-Row", "Active Disc Toss Connect 4", ArcadeCoral),
     CHOMP_FRENZY("Chomp Frenzy", "1-4P Marble Pit Gobbler", ArcadeMint),
     JUMP_TRIVIA("Jump Trivia", "1-4P Active TV Quiz Show", ArcadeGold),
-    SWIPE_2048("Swipe 2048", "Arm-Swipe 2048 Puzzle", ArcadeAqua)
+    SWIPE_2048("Swipe 2048", "Arm-Swipe 2048 Puzzle", ArcadeAqua),
+    CONSTELLATION_MATCH("Constellation Match", "Star-Linking Speed Puzzle", ArcadeAqua)
 }
 
 data class TvLobbyUiState(

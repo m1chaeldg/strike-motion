@@ -141,6 +141,7 @@ fun HomeScreen(
     onPlayChompFrenzy: () -> Unit = {},
     onPlayJumpTrivia: () -> Unit = {},
     onPlaySwipe2048: () -> Unit = {},
+    onPlayConstellationMatch: () -> Unit = {},
     onOpenProShop: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenHallOfFame: () -> Unit,
@@ -212,6 +213,7 @@ fun HomeScreen(
             GameId.CHOMP_FRENZY -> onPlayChompFrenzy()
             GameId.JUMP_TRIVIA -> onPlayJumpTrivia()
             GameId.SWIPE_2048 -> onPlaySwipe2048()
+            GameId.CONSTELLATION_MATCH -> onPlayConstellationMatch()
         }
     }
 

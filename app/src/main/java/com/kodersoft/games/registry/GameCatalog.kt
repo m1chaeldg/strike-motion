@@ -45,7 +45,8 @@ enum class GameId(val storageKey: String) {
     FOUR_IN_A_ROW("fourinarow"),
     CHOMP_FRENZY("chompfrenzy"),
     JUMP_TRIVIA("jumptrivia"),
-    SWIPE_2048("swipe2048")
+    SWIPE_2048("swipe2048"),
+    CONSTELLATION_MATCH("constellationmatch")
 }
 
 enum class DashboardLayoutMode(val label: String) {
@@ -453,6 +454,19 @@ object GameCatalog {
             contentColor = Color.White,
             icon = Icons.Filled.ViewModule,
             featuredOrder = 24
+        ),
+        GameCatalogEntry(
+            id = GameId.CONSTELLATION_MATCH,
+            title = "Constellation Match",
+            subtitle = "Touch & link glowing star nodes into geometric constellations",
+            category = "Puzzle & Brain",
+            playerCapacityLabel = "1–2P",
+            controlHint = "Hand & Head Anchors",
+            primaryColor = ArcadeAqua,
+            rimColor = ArcadeAquaDark,
+            contentColor = Color.White,
+            icon = Icons.Filled.Celebration,
+            featuredOrder = 25
         )
     )
 

@@ -114,6 +114,7 @@ import com.kodersoft.games.fourinarow.FourInARowViewModel
 import com.kodersoft.games.chompfrenzy.ChompFrenzyViewModel
 import com.kodersoft.games.jumptrivia.JumpTriviaViewModel
 import com.kodersoft.games.swipe2048.Swipe2048ViewModel
+import com.kodersoft.games.constellationmatch.ConstellationViewModel
 import com.kodersoft.games.mazechomper.MazeChomperArenaScreen
 import com.kodersoft.games.mazechomper.MazeChomperSetupScreen
 import com.kodersoft.games.mazechomper.MazeChomperViewModel
@@ -258,6 +259,7 @@ private fun StrikeMotionSession(
         val chompFrenzyViewModel: ChompFrenzyViewModel = viewModel(key = "chompfrenzy_$uid")
         val jumpTriviaViewModel: JumpTriviaViewModel = viewModel(key = "jumptrivia_$uid")
         val swipe2048ViewModel: Swipe2048ViewModel = viewModel(key = "swipe2048_$uid")
+        val constellationViewModel: ConstellationViewModel = viewModel(key = "constellation_$uid")
 
         val savedProfilesForBalloon by gameViewModel.savedBowlerProfiles.collectAsStateWithLifecycle()
         LaunchedEffect(uid, displayName, savedProfilesForBalloon) {
@@ -300,6 +302,7 @@ private fun StrikeMotionSession(
             chompFrenzyViewModel = chompFrenzyViewModel,
             jumpTriviaViewModel = jumpTriviaViewModel,
             swipe2048ViewModel = swipe2048ViewModel,
+            constellationViewModel = constellationViewModel,
             cloudViewModel = cloudViewModel,
             currentUserId = uid,
             onExitOfflineToSignIn = onExitOfflineToSignIn
@@ -335,6 +338,7 @@ fun StrikeMotionRoot(
     chompFrenzyViewModel: ChompFrenzyViewModel,
     jumpTriviaViewModel: JumpTriviaViewModel,
     swipe2048ViewModel: Swipe2048ViewModel,
+    constellationViewModel: ConstellationViewModel,
     cloudViewModel: CloudSyncViewModel?,
     currentUserId: String,
     onExitOfflineToSignIn: (() -> Unit)? = null
@@ -374,6 +378,7 @@ fun StrikeMotionRoot(
             chompFrenzyViewModel = chompFrenzyViewModel,
             jumpTriviaViewModel = jumpTriviaViewModel,
             swipe2048ViewModel = swipe2048ViewModel,
+            constellationViewModel = constellationViewModel,
             cloudViewModel = cloudViewModel,
             currentUserId = currentUserId,
             onExitOfflineToSignIn = onExitOfflineToSignIn
