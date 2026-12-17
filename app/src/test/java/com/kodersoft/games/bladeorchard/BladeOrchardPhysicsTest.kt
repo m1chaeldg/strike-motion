@@ -82,13 +82,17 @@ class BladeOrchardPhysicsTest {
         val first = processor.updateCalibration(goodPose, null, requireTwoPlayers = false, nowMs = 1000L)
         assertFalse(first.completed)
 
-        val mid = processor.updateCalibration(goodPose, null, requireTwoPlayers = false, nowMs = 2500L)
+        // Note: dt is clamped to 200ms per call (30 FPS simulation), so step at 100ms increments
+        var mid = first
+        var t = 1100L
+        while (t <= 2500L) {
+            mid = processor.updateCalibration(goodPose, null, requireTwoPlayers = false, nowMs = t)
+            t += 100L
+        }
         assertFalse(mid.completed)
         assertTrue(mid.progress > 0.4f)
 
-        // Note: dt is clamped to 200ms per call (30 FPS simulation), so step at 100ms increments
         var result = mid
-        var t = 2600L
         while (t <= 4500L && !result.completed) {
             result = processor.updateCalibration(goodPose, null, requireTwoPlayers = false, nowMs = t)
             t += 100L
