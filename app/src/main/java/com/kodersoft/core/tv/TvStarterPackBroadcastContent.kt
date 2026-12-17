@@ -51,6 +51,8 @@ import com.kodersoft.games.sluggerderby.SluggerDerbyArenaCanvas
 import com.kodersoft.games.sluggerderby.SluggerUiState
 import com.kodersoft.games.skyglider.SkyGliderArenaCanvas
 import com.kodersoft.games.skyglider.SkyGliderUiState
+import com.kodersoft.games.posemimic.PoseMimicArenaCanvas
+import com.kodersoft.games.posemimic.PoseMimicUiState
 
 @Composable
 private fun TvMiniGameBroadcastScaffold(
@@ -349,6 +351,26 @@ internal fun TvBroadcastSkyGliderContent(
         displayName = displayName
     ) {
         SkyGliderArenaCanvas(
+            state = state,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
+@Composable
+internal fun TvBroadcastPoseMimicContent(
+    state: PoseMimicUiState,
+    displayName: String
+) {
+    TvMiniGameBroadcastScaffold(
+        backgroundColor = Color(0xFF1A0B2E),
+        statusText = "POSE MIMIC • ${state.targetPose.name.uppercase()} • SCORE ${state.score} • MATCH ${(state.matchRatio * 100).toInt()}%",
+        statusColor = ArcadeMint,
+        tvIconColor = ArcadeGold,
+        pillAlpha = 0.78f,
+        displayName = displayName
+    ) {
+        PoseMimicArenaCanvas(
             state = state,
             modifier = Modifier.fillMaxSize()
         )

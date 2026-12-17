@@ -110,6 +110,9 @@ import com.kodersoft.games.sluggerderby.SluggerDerbyViewModel
 import com.kodersoft.games.skyglider.SkyGliderArenaScreen
 import com.kodersoft.games.skyglider.SkyGliderSetupScreen
 import com.kodersoft.games.skyglider.SkyGliderViewModel
+import com.kodersoft.games.posemimic.PoseMimicArenaScreen
+import com.kodersoft.games.posemimic.PoseMimicSetupScreen
+import com.kodersoft.games.posemimic.PoseMimicViewModel
 import com.kodersoft.games.mazechomper.MazeChomperArenaScreen
 import com.kodersoft.games.mazechomper.MazeChomperSetupScreen
 import com.kodersoft.games.mazechomper.MazeChomperViewModel
@@ -188,6 +191,7 @@ import com.kodersoft.games.reflexlab.ReflexUiState
 import com.kodersoft.games.sketchinvaders.SketchUiState
 import com.kodersoft.games.sluggerderby.SluggerUiState
 import com.kodersoft.games.skyglider.SkyGliderUiState
+import com.kodersoft.games.posemimic.PoseMimicUiState
 import com.kodersoft.games.soccer.SoccerSetupConfig
 import com.kodersoft.games.soccer.SoccerUiState
 
@@ -225,6 +229,7 @@ internal data class ArcadeNavUiState(
     val hoopStreakState: HoopUiState,
     val sluggerDerbyState: SluggerUiState,
     val skyGliderState: SkyGliderUiState,
+    val poseMimicState: PoseMimicUiState,
     val airSlashSetupConfig: AirSlashSetupConfig,
     val airSlashState: AirSlashUiState
 )
@@ -250,6 +255,7 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
     hoopStreakViewModel: HoopStreakViewModel,
     sluggerDerbyViewModel: SluggerDerbyViewModel,
     skyGliderViewModel: SkyGliderViewModel,
+    poseMimicViewModel: PoseMimicViewModel,
     ui: ArcadeNavUiState
 ) {
     val settings = ui.settings
@@ -285,6 +291,7 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
     val hoopStreakState = ui.hoopStreakState
     val sluggerDerbyState = ui.sluggerDerbyState
     val skyGliderState = ui.skyGliderState
+    val poseMimicState = ui.poseMimicState
     val airSlashSetupConfig = ui.airSlashSetupConfig
     val airSlashState = ui.airSlashState
 
@@ -938,6 +945,36 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
                 onRematch = { skyGliderViewModel.startNewMatch(skipCalibration = true) },
                 onExitHome = {
                     skyGliderViewModel.stopGameLoop()
+                    navController.popBackStack(ROUTE_HOME, inclusive = false)
+                }
+            )
+        }
+
+        composable(ROUTE_POSE_MIMIC_SETUP) {
+            PoseMimicSetupScreen(
+                setup = poseMimicState.setup,
+                onUpdateSetup = poseMimicViewModel::updateSetup,
+                onStartMatch = {
+                    poseMimicViewModel.startNewMatch()
+                    navController.navigate(ROUTE_POSE_MIMIC_ARENA)
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(ROUTE_POSE_MIMIC_ARENA) {
+            PoseMimicArenaScreen(
+                state = poseMimicState,
+                cameraLens = settings.cameraLens,
+                mirrorTracking = settings.mirrorTracking,
+                onPoseDetected = poseMimicViewModel::onPoseDetected,
+                onTouchMatch = poseMimicViewModel::onTouchMatch,
+                onSkipCalibration = poseMimicViewModel::skipCalibration,
+                onTogglePause = poseMimicViewModel::togglePause,
+                onToggleSound = poseMimicViewModel::toggleSound,
+                onRematch = { poseMimicViewModel.startNewMatch(skipCalibration = true) },
+                onExitHome = {
+                    poseMimicViewModel.stopGameLoop()
                     navController.popBackStack(ROUTE_HOME, inclusive = false)
                 }
             )

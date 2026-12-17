@@ -39,7 +39,8 @@ enum class GameId(val storageKey: String) {
     CLANK_BRAWLERS("clankbrawlers"),
     HOOP_STREAK("hoopstreak"),
     SLUGGER_DERBY("sluggerderby"),
-    SKY_GLIDER("skyglider")
+    SKY_GLIDER("skyglider"),
+    POSE_MIMIC("posemimic")
 }
 
 enum class DashboardLayoutMode(val label: String) {
@@ -369,6 +370,19 @@ object GameCatalog {
             contentColor = Color.White,
             icon = Icons.Filled.SportsScore,
             featuredOrder = 18
+        ),
+        GameCatalogEntry(
+            id = GameId.POSE_MIMIC,
+            title = "Pose Mimic",
+            subtitle = "Fit your body into glowing silhouettes before time runs out",
+            category = "Party & Mini-Games",
+            playerCapacityLabel = "1–2P",
+            controlHint = "Full-Body Pose",
+            primaryColor = ArcadeMint,
+            rimColor = Color(0xFF0A8F5E),
+            contentColor = ArcadeNavy,
+            icon = Icons.Filled.AccessibilityNew,
+            featuredOrder = 19
         )
     )
 

@@ -1,0 +1,187 @@
+package com.kodersoft.games.posemimic
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.kodersoft.core.model.CameraLensOption
+import com.kodersoft.core.model.Handedness
+import com.kodersoft.core.model.PoseSnapshot
+import com.kodersoft.core.model.TrackingPhase
+import com.kodersoft.core.motion.PoseCameraView
+import com.kodersoft.core.ui.theme.ArcadeAqua
+import com.kodersoft.core.ui.theme.ArcadeGold
+import com.kodersoft.core.ui.theme.ArcadeMint
+import com.kodersoft.core.ui.theme.ArcadeNavy
+
+@Composable
+fun PoseMimicArenaScreen(
+    state: PoseMimicUiState,
+    cameraLens: CameraLensOption,
+    mirrorTracking: Boolean,
+    onPoseDetected: (PoseSnapshot?) -> Unit,
+    onTouchMatch: () -> Unit,
+    onSkipCalibration: () -> Unit,
+    onTogglePause: () -> Unit,
+    onToggleSound: () -> Unit,
+    onRematch: () -> Unit,
+    onExitHome: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(state.phase) {
+                detectTapGestures { if (state.phase == PoseMimicPhase.PLAYING) onTouchMatch() }
+            }
+    ) {
+        PoseCameraView(
+            cameraLens = cameraLens,
+            mirrorTracking = mirrorTracking,
+            activeHandedness = Handedness.RIGHT,
+            trackingPhase = TrackingPhase.READY_POSE,
+            poseSnapshot = state.p1Pose,
+            onPoseDetected = onPoseDetected,
+            modifier = Modifier.fillMaxSize().alpha(0.01f)
+        )
+
+        PoseMimicArenaCanvas(state = state, modifier = Modifier.fillMaxSize())
+
+        Row(
+            modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(shape = RoundedCornerShape(14.dp), color = Color.Black.copy(alpha = 0.65f)) {
+                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    Text(
+                        "SCORE ${state.score} • CLEARED ${state.clearedCount}",
+                        color = ArcadeGold,
+                        fontWeight = FontWeight.Black,
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Text(
+                        "${state.targetPose.name} • MATCH ${(state.matchRatio * 100).toInt()}%",
+                        color = ArcadeMint,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(shape = RoundedCornerShape(12.dp), color = Color.Black.copy(alpha = 0.65f)) {
+                    val tail = if (state.setup.gameMode == PoseMimicMode.CLASSIC_WALL) "MISS ${state.misses}/${state.maxMisses}" else "${state.timeRemainingSec.toInt()}s"
+                    Text(tail, color = ArcadeAqua, fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+                }
+                IconButton(onClick = onToggleSound) {
+                    Icon(if (state.setup.soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff, contentDescription = "Sound", tint = Color.White)
+                }
+                IconButton(onClick = onTogglePause) {
+                    Icon(if (state.phase == PoseMimicPhase.PAUSED) Icons.Filled.PlayArrow else Icons.Filled.Pause, contentDescription = "Pause", tint = Color.White)
+                }
+            }
+        }
+
+        state.calloutText?.let { callout ->
+            if (state.phase == PoseMimicPhase.PLAYING) {
+                Surface(
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 92.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color.Black.copy(alpha = 0.72f),
+                    border = BorderStroke(1.dp, ArcadeMint)
+                ) {
+                    Text(callout, color = ArcadeMint, fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
+                }
+            }
+        }
+
+        when (state.phase) {
+            PoseMimicPhase.CALIBRATING -> {
+                Surface(
+                    modifier = Modifier.align(Alignment.Center).padding(24.dp),
+                    shape = RoundedCornerShape(22.dp),
+                    color = Color(0xFF1A0B2E).copy(alpha = 0.92f),
+                    border = BorderStroke(1.dp, ArcadeMint)
+                ) {
+                    Column(modifier = Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("SILHOUETTE CALIBRATION", color = ArcadeMint, fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleMedium)
+                        Text(state.calibrationHint, color = Color.White)
+                        LinearProgressIndicator(progress = { state.calibrationProgress }, modifier = Modifier.fillMaxWidth())
+                        OutlinedButton(onClick = onSkipCalibration) { Text("Skip Calibration", color = Color.White) }
+                    }
+                }
+            }
+            PoseMimicPhase.COUNTDOWN -> {
+                Text(state.countdownSec.toString(), color = ArcadeGold, fontSize = 84.sp, fontWeight = FontWeight.Black, modifier = Modifier.align(Alignment.Center))
+            }
+            PoseMimicPhase.PAUSED -> {
+                Surface(modifier = Modifier.align(Alignment.Center).padding(24.dp), shape = RoundedCornerShape(20.dp), color = Color(0xFF1A0B2E).copy(alpha = 0.94f)) {
+                    Column(modifier = Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("GAME PAUSED", color = Color.White, fontWeight = FontWeight.Black)
+                        Button(onClick = onTogglePause) { Text("Resume") }
+                        OutlinedButton(onClick = onExitHome) { Text("Exit", color = Color.White) }
+                    }
+                }
+            }
+            PoseMimicPhase.GAME_OVER -> {
+                Surface(
+                    modifier = Modifier.align(Alignment.Center).navigationBarsPadding().padding(24.dp),
+                    shape = RoundedCornerShape(24.dp),
+                    color = Color(0xFF1A0B2E).copy(alpha = 0.95f),
+                    border = BorderStroke(2.dp, ArcadeGold)
+                ) {
+                    Column(modifier = Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("POSE SHOWDOWN OVER!", color = ArcadeGold, fontWeight = FontWeight.Black, style = MaterialTheme.typography.headlineSmall)
+                        Text("Final Score: ${state.score} • Best: ${state.bestScore}", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("Poses Cleared: ${state.clearedCount}", color = ArcadeMint)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(onClick = onRematch, colors = ButtonDefaults.buttonColors(containerColor = ArcadeMint, contentColor = ArcadeNavy)) {
+                                Icon(Icons.Filled.Refresh, contentDescription = null)
+                                Text(" Play Again", fontWeight = FontWeight.Bold)
+                            }
+                            OutlinedButton(onClick = onExitHome) {
+                                Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, tint = Color.White)
+                                Text(" Home", color = Color.White)
+                            }
+                        }
+                    }
+                }
+            }
+            else -> Unit
+        }
+    }
+}

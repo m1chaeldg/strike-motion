@@ -108,6 +108,7 @@ import com.kodersoft.games.sluggerderby.SluggerDerbyArenaScreen
 import com.kodersoft.games.sluggerderby.SluggerDerbySetupScreen
 import com.kodersoft.games.sluggerderby.SluggerDerbyViewModel
 import com.kodersoft.games.skyglider.SkyGliderViewModel
+import com.kodersoft.games.posemimic.PoseMimicViewModel
 import com.kodersoft.games.mazechomper.MazeChomperArenaScreen
 import com.kodersoft.games.mazechomper.MazeChomperSetupScreen
 import com.kodersoft.games.mazechomper.MazeChomperViewModel
@@ -161,6 +162,7 @@ fun StrikeMotionApp(
     hoopStreakViewModel: HoopStreakViewModel,
     sluggerDerbyViewModel: SluggerDerbyViewModel,
     skyGliderViewModel: SkyGliderViewModel,
+    poseMimicViewModel: PoseMimicViewModel,
     cloudViewModel: CloudSyncViewModel?,
     currentUserId: String,
     onExitOfflineToSignIn: (() -> Unit)? = null
@@ -193,6 +195,7 @@ fun StrikeMotionApp(
     val isInHoopStreakArena = currentRoute == ROUTE_HOOP_STREAK_ARENA
     val isInSluggerDerbyArena = currentRoute == ROUTE_SLUGGER_DERBY_ARENA
     val isInSkyGliderArena = currentRoute == ROUTE_SKY_GLIDER_ARENA
+    val isInPoseMimicArena = currentRoute == ROUTE_POSE_MIMIC_ARENA
     val isInArenaFlow = remember { MutableStateFlow(false) }
     val isInCourtArenaFlow = remember { MutableStateFlow(false) }
     val isInSoccerArenaFlow = remember { MutableStateFlow(false) }
@@ -212,6 +215,7 @@ fun StrikeMotionApp(
     val isInHoopStreakArenaFlow = remember { MutableStateFlow(false) }
     val isInSluggerDerbyArenaFlow = remember { MutableStateFlow(false) }
     val isInSkyGliderArenaFlow = remember { MutableStateFlow(false) }
+    val isInPoseMimicArenaFlow = remember { MutableStateFlow(false) }
     val tvLobbyStateFlow = remember { MutableStateFlow(TvLobbyUiState()) }
     val tvLobbyState by tvLobbyStateFlow.collectAsStateWithLifecycle()
     val lobbyGestureTracker = remember { LobbyGestureTracker() }
@@ -270,6 +274,7 @@ fun StrikeMotionApp(
     val hoopStreakState by hoopStreakViewModel.uiState.collectAsStateWithLifecycle()
     val sluggerDerbyState by sluggerDerbyViewModel.uiState.collectAsStateWithLifecycle()
     val skyGliderState by skyGliderViewModel.uiState.collectAsStateWithLifecycle()
+    val poseMimicState by poseMimicViewModel.uiState.collectAsStateWithLifecycle()
 
     val cloudAccount by (cloudViewModel?.accountState ?: remember(currentUserId) {
         MutableStateFlow(
@@ -290,7 +295,7 @@ fun StrikeMotionApp(
     val dashboardPrefs by viewModel.dashboardPreferences.collectAsStateWithLifecycle()
     val dashboardGames by viewModel.dashboardGames.collectAsStateWithLifecycle()
 
-    val externalTvManager = remember(activity, viewModel, courtViewModel, soccerViewModel, balloonViewModel, juglrViewModel, airSlashViewModel, paddleSmashViewModel, bladeOrchardViewModel, bonkBurrowViewModel, netGuardianViewModel, barnyardBlitzViewModel, reflexLabViewModel, quiverQuestViewModel, sketchInvadersViewModel, mazeChomperViewModel, clankBrawlersViewModel, hoopStreakViewModel, sluggerDerbyViewModel, skyGliderViewModel) {
+    val externalTvManager = remember(activity, viewModel, courtViewModel, soccerViewModel, balloonViewModel, juglrViewModel, airSlashViewModel, paddleSmashViewModel, bladeOrchardViewModel, bonkBurrowViewModel, netGuardianViewModel, barnyardBlitzViewModel, reflexLabViewModel, quiverQuestViewModel, sketchInvadersViewModel, mazeChomperViewModel, clankBrawlersViewModel, hoopStreakViewModel, sluggerDerbyViewModel, skyGliderViewModel, poseMimicViewModel) {
         activity?.let { act ->
             ExternalTvDisplayManager(
                 activity = act,
@@ -347,6 +352,8 @@ fun StrikeMotionApp(
                 isInSluggerDerbyArenaFlow = isInSluggerDerbyArenaFlow,
                 skyGliderStateFlow = skyGliderViewModel.uiState,
                 isInSkyGliderArenaFlow = isInSkyGliderArenaFlow,
+                poseMimicStateFlow = poseMimicViewModel.uiState,
+                isInPoseMimicArenaFlow = isInPoseMimicArenaFlow,
                 dashboardTvStateFlow = viewModel.dashboardTvState,
                 tvLobbyStateFlow = tvLobbyStateFlow
             )
@@ -357,7 +364,7 @@ fun StrikeMotionApp(
 
     var hasAutoShownTutorial by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(isInArena, isInCourtArena, isInSoccerArena, isInBalloonArena, isInJuglrArena, isInAirSlashArena, isInPaddleSmashArena, isInBladeOrchardArena, isInBonkBurrowArena, isInNetGuardianArena, isInBarnyardBlitzArena, isInReflexLabArena, isInQuiverQuestArena, isInSketchInvadersArena, isInMazeChomperArena, isInClankBrawlersArena, isInHoopStreakArena, isInSluggerDerbyArena, isInSkyGliderArena) {
+    LaunchedEffect(isInArena, isInCourtArena, isInSoccerArena, isInBalloonArena, isInJuglrArena, isInAirSlashArena, isInPaddleSmashArena, isInBladeOrchardArena, isInBonkBurrowArena, isInNetGuardianArena, isInBarnyardBlitzArena, isInReflexLabArena, isInQuiverQuestArena, isInSketchInvadersArena, isInMazeChomperArena, isInClankBrawlersArena, isInHoopStreakArena, isInSluggerDerbyArena, isInSkyGliderArena, isInPoseMimicArena) {
         isInArenaFlow.value = isInArena
         isInCourtArenaFlow.value = isInCourtArena
         isInSoccerArenaFlow.value = isInSoccerArena
@@ -377,6 +384,7 @@ fun StrikeMotionApp(
         isInHoopStreakArenaFlow.value = isInHoopStreakArena
         isInSluggerDerbyArenaFlow.value = isInSluggerDerbyArena
         isInSkyGliderArenaFlow.value = isInSkyGliderArena
+        isInPoseMimicArenaFlow.value = isInPoseMimicArena
         viewModel.setInArena(isInArena)
     }
 
@@ -470,6 +478,12 @@ fun StrikeMotionApp(
             navController.popBackStack(ROUTE_HOME, inclusive = false)
         }
     }
+    LaunchedEffect(poseMimicViewModel) {
+        poseMimicViewModel.exitHomeEvents.collect {
+            poseMimicViewModel.stopGameLoop()
+            navController.popBackStack(ROUTE_HOME, inclusive = false)
+        }
+    }
 
     LaunchedEffect(externalTvManager, settings.externalTvModeEnabled) {
         externalTvManager?.setExternalTvEnabled(settings.externalTvModeEnabled)
@@ -541,11 +555,12 @@ fun StrikeMotionApp(
             ROUTE_HOOP_STREAK_SETUP -> TvLobbyGame.HOOP_STREAK
             ROUTE_SLUGGER_DERBY_SETUP -> TvLobbyGame.SLUGGER_DERBY
             ROUTE_SKY_GLIDER_SETUP -> TvLobbyGame.SKY_GLIDER
+            ROUTE_POSE_MIMIC_SETUP -> TvLobbyGame.POSE_MIMIC
             else -> null
         }
         val maxPlayers = when (setupGame) {
             TvLobbyGame.BOWLING -> 6
-            TvLobbyGame.COURT, TvLobbyGame.SOCCER, TvLobbyGame.PADDLE_SMASH, TvLobbyGame.BLADE_ORCHARD, TvLobbyGame.BONK_BURROW, TvLobbyGame.NET_GUARDIAN, TvLobbyGame.BARNYARD_BLITZ, TvLobbyGame.REFLEX_LAB, TvLobbyGame.QUIVER_QUEST, TvLobbyGame.SKETCH_INVADERS, TvLobbyGame.MAZE_CHOMPER, TvLobbyGame.CLANK_BRAWLERS, TvLobbyGame.HOOP_STREAK, TvLobbyGame.SLUGGER_DERBY, TvLobbyGame.SKY_GLIDER -> 2
+            TvLobbyGame.COURT, TvLobbyGame.SOCCER, TvLobbyGame.PADDLE_SMASH, TvLobbyGame.BLADE_ORCHARD, TvLobbyGame.BONK_BURROW, TvLobbyGame.NET_GUARDIAN, TvLobbyGame.BARNYARD_BLITZ, TvLobbyGame.REFLEX_LAB, TvLobbyGame.QUIVER_QUEST, TvLobbyGame.SKETCH_INVADERS, TvLobbyGame.MAZE_CHOMPER, TvLobbyGame.CLANK_BRAWLERS, TvLobbyGame.HOOP_STREAK, TvLobbyGame.SLUGGER_DERBY, TvLobbyGame.SKY_GLIDER, TvLobbyGame.POSE_MIMIC -> 2
             TvLobbyGame.JUGLR, TvLobbyGame.AIRSLASH -> 1
             null -> 6
         }
@@ -628,6 +643,7 @@ fun StrikeMotionApp(
                 hoopStreakViewModel = hoopStreakViewModel,
                 sluggerDerbyViewModel = sluggerDerbyViewModel,
                 skyGliderViewModel = skyGliderViewModel,
+                poseMimicViewModel = poseMimicViewModel,
                 ui = ArcadeNavUiState(
                     settings = settings,
                     bowlerLoadout = bowlerLoadout,
@@ -662,6 +678,7 @@ fun StrikeMotionApp(
                     hoopStreakState = hoopStreakState,
                     sluggerDerbyState = sluggerDerbyState,
                     skyGliderState = skyGliderState,
+                    poseMimicState = poseMimicState,
                     airSlashSetupConfig = airSlashSetupConfig,
                     airSlashState = airSlashState
                 )
@@ -763,6 +780,7 @@ fun StrikeMotionApp(
             ROUTE_HOOP_STREAK_SETUP -> TvLobbyGame.HOOP_STREAK
             ROUTE_SLUGGER_DERBY_SETUP -> TvLobbyGame.SLUGGER_DERBY
             ROUTE_SKY_GLIDER_SETUP -> TvLobbyGame.SKY_GLIDER
+            ROUTE_POSE_MIMIC_SETUP -> TvLobbyGame.POSE_MIMIC
                         else -> nextSelected
                     }
                     val names = nextCheckedIn.map { it.name }
@@ -850,6 +868,10 @@ fun StrikeMotionApp(
                             skyGliderViewModel.startNewMatch()
                             navController.navigate(ROUTE_SKY_GLIDER_ARENA)
                         }
+                        TvLobbyGame.POSE_MIMIC -> {
+                            poseMimicViewModel.startNewMatch()
+                            navController.navigate(ROUTE_POSE_MIMIC_ARENA)
+                        }
                     }
                 }
 
@@ -877,6 +899,7 @@ fun StrikeMotionApp(
                         TvLobbyGame.HOOP_STREAK -> ROUTE_HOOP_STREAK_SETUP
                         TvLobbyGame.SLUGGER_DERBY -> ROUTE_SLUGGER_DERBY_SETUP
                         TvLobbyGame.SKY_GLIDER -> ROUTE_SKY_GLIDER_SETUP
+                        TvLobbyGame.POSE_MIMIC -> ROUTE_POSE_MIMIC_SETUP
                     }
                     navController.navigate(setupRoute)
                 } else if (isSetupRoute && (res.launchTriggered || res.skipCheckInTriggered)) {

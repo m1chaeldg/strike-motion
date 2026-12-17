@@ -108,6 +108,7 @@ import com.kodersoft.games.sluggerderby.SluggerDerbyArenaScreen
 import com.kodersoft.games.sluggerderby.SluggerDerbySetupScreen
 import com.kodersoft.games.sluggerderby.SluggerDerbyViewModel
 import com.kodersoft.games.skyglider.SkyGliderViewModel
+import com.kodersoft.games.posemimic.PoseMimicViewModel
 import com.kodersoft.games.mazechomper.MazeChomperArenaScreen
 import com.kodersoft.games.mazechomper.MazeChomperSetupScreen
 import com.kodersoft.games.mazechomper.MazeChomperViewModel
@@ -246,6 +247,7 @@ private fun StrikeMotionSession(
         val hoopStreakViewModel: HoopStreakViewModel = viewModel(key = "hoopstreak_$uid")
         val sluggerDerbyViewModel: SluggerDerbyViewModel = viewModel(key = "sluggerderby_$uid")
         val skyGliderViewModel: SkyGliderViewModel = viewModel(key = "skyglider_$uid")
+        val poseMimicViewModel: PoseMimicViewModel = viewModel(key = "posemimic_$uid")
 
         val savedProfilesForBalloon by gameViewModel.savedBowlerProfiles.collectAsStateWithLifecycle()
         LaunchedEffect(uid, displayName, savedProfilesForBalloon) {
@@ -282,6 +284,7 @@ private fun StrikeMotionSession(
             hoopStreakViewModel = hoopStreakViewModel,
             sluggerDerbyViewModel = sluggerDerbyViewModel,
             skyGliderViewModel = skyGliderViewModel,
+            poseMimicViewModel = poseMimicViewModel,
             cloudViewModel = cloudViewModel,
             currentUserId = uid,
             onExitOfflineToSignIn = onExitOfflineToSignIn
@@ -311,6 +314,7 @@ fun StrikeMotionRoot(
     hoopStreakViewModel: HoopStreakViewModel,
     sluggerDerbyViewModel: SluggerDerbyViewModel,
     skyGliderViewModel: SkyGliderViewModel,
+    poseMimicViewModel: PoseMimicViewModel,
     cloudViewModel: CloudSyncViewModel?,
     currentUserId: String,
     onExitOfflineToSignIn: (() -> Unit)? = null
@@ -344,6 +348,7 @@ fun StrikeMotionRoot(
             hoopStreakViewModel = hoopStreakViewModel,
             sluggerDerbyViewModel = sluggerDerbyViewModel,
             skyGliderViewModel = skyGliderViewModel,
+            poseMimicViewModel = poseMimicViewModel,
             cloudViewModel = cloudViewModel,
             currentUserId = currentUserId,
             onExitOfflineToSignIn = onExitOfflineToSignIn
