@@ -118,6 +118,7 @@ import com.kodersoft.games.hoopstreak.HoopStreakArenaCanvas
 import com.kodersoft.games.hoopstreak.HoopUiState
 import com.kodersoft.games.sluggerderby.SluggerDerbyArenaCanvas
 import com.kodersoft.games.sluggerderby.SluggerUiState
+import com.kodersoft.games.skyglider.SkyGliderUiState
 import com.kodersoft.games.mazechomper.MazeChomperArenaCanvas
 import com.kodersoft.games.mazechomper.MazeUiState
 import com.kodersoft.games.sketchinvaders.SketchInvadersArenaCanvas
@@ -209,6 +210,8 @@ class TvAlleyPresentation(
     private val isInHoopStreakArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
     private val sluggerDerbyStateFlow: StateFlow<SluggerUiState> = MutableStateFlow(SluggerUiState()),
     private val isInSluggerDerbyArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
+    private val skyGliderStateFlow: StateFlow<SkyGliderUiState> = MutableStateFlow(SkyGliderUiState()),
+    private val isInSkyGliderArenaFlow: StateFlow<Boolean> = MutableStateFlow(false),
     private val dashboardTvStateFlow: StateFlow<DashboardTvState> = MutableStateFlow(DashboardTvState()),
     private val tvLobbyStateFlow: StateFlow<TvLobbyUiState> = MutableStateFlow(TvLobbyUiState())
 ) : Presentation(outerContext, display), LifecycleOwner, SavedStateRegistryOwner {
@@ -257,6 +260,7 @@ class TvAlleyPresentation(
                 val isInClankBrawlersArena by isInClankBrawlersArenaFlow.collectAsStateWithLifecycle()
                 val isInHoopStreakArena by isInHoopStreakArenaFlow.collectAsStateWithLifecycle()
                 val isInSluggerDerbyArena by isInSluggerDerbyArenaFlow.collectAsStateWithLifecycle()
+                val isInSkyGliderArena by isInSkyGliderArenaFlow.collectAsStateWithLifecycle()
                 val gameState by gameStateFlow.collectAsStateWithLifecycle()
                 val courtState by courtStateFlow.collectAsStateWithLifecycle()
                 val soccerState by soccerStateFlow.collectAsStateWithLifecycle()
@@ -285,6 +289,7 @@ class TvAlleyPresentation(
                 val clankBrawlersState by clankBrawlersStateFlow.collectAsStateWithLifecycle()
                 val hoopStreakState by hoopStreakStateFlow.collectAsStateWithLifecycle()
                 val sluggerDerbyState by sluggerDerbyStateFlow.collectAsStateWithLifecycle()
+                val skyGliderState by skyGliderStateFlow.collectAsStateWithLifecycle()
                 val tvLobbyState by tvLobbyStateFlow.collectAsStateWithLifecycle()
                 val kickerLoadout by kickerLoadoutFlow.collectAsStateWithLifecycle()
                 val obstaclePhase by obstacleAnimPhaseFlow.collectAsStateWithLifecycle()
@@ -300,6 +305,12 @@ class TvAlleyPresentation(
 
                 StrikeMotionTheme(darkTheme = useDarkTheme) {
                     when {
+                        isInSkyGliderArena -> {
+                            TvBroadcastSkyGliderContent(
+                                state = skyGliderState,
+                                displayName = display.name ?: "External TV"
+                            )
+                        }
                         isInSluggerDerbyArena -> {
                             TvBroadcastSluggerDerbyContent(
                                 state = sluggerDerbyState,

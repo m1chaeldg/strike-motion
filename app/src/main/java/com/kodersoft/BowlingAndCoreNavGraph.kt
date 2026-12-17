@@ -288,6 +288,7 @@ internal fun NavGraphBuilder.bowlingAndCoreRoutes(
                 onPlayClankBrawlers = { navController.navigate(ROUTE_CLANK_BRAWLERS_SETUP) },
                 onPlayHoopStreak = { navController.navigate(ROUTE_HOOP_STREAK_SETUP) },
                 onPlaySluggerDerby = { navController.navigate(ROUTE_SLUGGER_DERBY_SETUP) },
+                onPlaySkyGlider = { navController.navigate(ROUTE_SKY_GLIDER_SETUP) },
                 onOpenProShop = { navController.navigate(ROUTE_PRO_SHOP) },
                 onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
                 onOpenHallOfFame = { navController.navigate(ROUTE_HALL_OF_FAME) },

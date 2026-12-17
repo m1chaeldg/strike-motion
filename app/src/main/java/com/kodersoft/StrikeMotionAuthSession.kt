@@ -107,6 +107,7 @@ import com.kodersoft.games.hoopstreak.HoopStreakViewModel
 import com.kodersoft.games.sluggerderby.SluggerDerbyArenaScreen
 import com.kodersoft.games.sluggerderby.SluggerDerbySetupScreen
 import com.kodersoft.games.sluggerderby.SluggerDerbyViewModel
+import com.kodersoft.games.skyglider.SkyGliderViewModel
 import com.kodersoft.games.mazechomper.MazeChomperArenaScreen
 import com.kodersoft.games.mazechomper.MazeChomperSetupScreen
 import com.kodersoft.games.mazechomper.MazeChomperViewModel
@@ -244,6 +245,7 @@ private fun StrikeMotionSession(
         val clankBrawlersViewModel: ClankBrawlersViewModel = viewModel(key = "clankbrawlers_$uid")
         val hoopStreakViewModel: HoopStreakViewModel = viewModel(key = "hoopstreak_$uid")
         val sluggerDerbyViewModel: SluggerDerbyViewModel = viewModel(key = "sluggerderby_$uid")
+        val skyGliderViewModel: SkyGliderViewModel = viewModel(key = "skyglider_$uid")
 
         val savedProfilesForBalloon by gameViewModel.savedBowlerProfiles.collectAsStateWithLifecycle()
         LaunchedEffect(uid, displayName, savedProfilesForBalloon) {
@@ -279,6 +281,7 @@ private fun StrikeMotionSession(
             clankBrawlersViewModel = clankBrawlersViewModel,
             hoopStreakViewModel = hoopStreakViewModel,
             sluggerDerbyViewModel = sluggerDerbyViewModel,
+            skyGliderViewModel = skyGliderViewModel,
             cloudViewModel = cloudViewModel,
             currentUserId = uid,
             onExitOfflineToSignIn = onExitOfflineToSignIn
@@ -307,6 +310,7 @@ fun StrikeMotionRoot(
     clankBrawlersViewModel: ClankBrawlersViewModel,
     hoopStreakViewModel: HoopStreakViewModel,
     sluggerDerbyViewModel: SluggerDerbyViewModel,
+    skyGliderViewModel: SkyGliderViewModel,
     cloudViewModel: CloudSyncViewModel?,
     currentUserId: String,
     onExitOfflineToSignIn: (() -> Unit)? = null
@@ -339,6 +343,7 @@ fun StrikeMotionRoot(
             clankBrawlersViewModel = clankBrawlersViewModel,
             hoopStreakViewModel = hoopStreakViewModel,
             sluggerDerbyViewModel = sluggerDerbyViewModel,
+            skyGliderViewModel = skyGliderViewModel,
             cloudViewModel = cloudViewModel,
             currentUserId = currentUserId,
             onExitOfflineToSignIn = onExitOfflineToSignIn

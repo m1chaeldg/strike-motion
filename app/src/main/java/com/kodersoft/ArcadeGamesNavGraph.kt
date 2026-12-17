@@ -107,6 +107,9 @@ import com.kodersoft.games.hoopstreak.HoopStreakViewModel
 import com.kodersoft.games.sluggerderby.SluggerDerbyArenaScreen
 import com.kodersoft.games.sluggerderby.SluggerDerbySetupScreen
 import com.kodersoft.games.sluggerderby.SluggerDerbyViewModel
+import com.kodersoft.games.skyglider.SkyGliderArenaScreen
+import com.kodersoft.games.skyglider.SkyGliderSetupScreen
+import com.kodersoft.games.skyglider.SkyGliderViewModel
 import com.kodersoft.games.mazechomper.MazeChomperArenaScreen
 import com.kodersoft.games.mazechomper.MazeChomperSetupScreen
 import com.kodersoft.games.mazechomper.MazeChomperViewModel
@@ -184,6 +187,7 @@ import com.kodersoft.games.quiverquest.QuiverUiState
 import com.kodersoft.games.reflexlab.ReflexUiState
 import com.kodersoft.games.sketchinvaders.SketchUiState
 import com.kodersoft.games.sluggerderby.SluggerUiState
+import com.kodersoft.games.skyglider.SkyGliderUiState
 import com.kodersoft.games.soccer.SoccerSetupConfig
 import com.kodersoft.games.soccer.SoccerUiState
 
@@ -220,6 +224,7 @@ internal data class ArcadeNavUiState(
     val clankBrawlersState: ClankUiState,
     val hoopStreakState: HoopUiState,
     val sluggerDerbyState: SluggerUiState,
+    val skyGliderState: SkyGliderUiState,
     val airSlashSetupConfig: AirSlashSetupConfig,
     val airSlashState: AirSlashUiState
 )
@@ -244,6 +249,7 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
     clankBrawlersViewModel: ClankBrawlersViewModel,
     hoopStreakViewModel: HoopStreakViewModel,
     sluggerDerbyViewModel: SluggerDerbyViewModel,
+    skyGliderViewModel: SkyGliderViewModel,
     ui: ArcadeNavUiState
 ) {
     val settings = ui.settings
@@ -278,6 +284,7 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
     val clankBrawlersState = ui.clankBrawlersState
     val hoopStreakState = ui.hoopStreakState
     val sluggerDerbyState = ui.sluggerDerbyState
+    val skyGliderState = ui.skyGliderState
     val airSlashSetupConfig = ui.airSlashSetupConfig
     val airSlashState = ui.airSlashState
 
@@ -901,6 +908,36 @@ internal fun NavGraphBuilder.arcadeGameRoutes(
                 onRematch = { sluggerDerbyViewModel.startNewMatch(skipCalibration = true) },
                 onExitHome = {
                     sluggerDerbyViewModel.stopGameLoop()
+                    navController.popBackStack(ROUTE_HOME, inclusive = false)
+                }
+            )
+        }
+
+        composable(ROUTE_SKY_GLIDER_SETUP) {
+            SkyGliderSetupScreen(
+                setup = skyGliderState.setup,
+                onUpdateSetup = skyGliderViewModel::updateSetup,
+                onStartMatch = {
+                    skyGliderViewModel.startNewMatch()
+                    navController.navigate(ROUTE_SKY_GLIDER_ARENA)
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(ROUTE_SKY_GLIDER_ARENA) {
+            SkyGliderArenaScreen(
+                state = skyGliderState,
+                cameraLens = settings.cameraLens,
+                mirrorTracking = settings.mirrorTracking,
+                onPoseDetected = skyGliderViewModel::onPoseDetected,
+                onTouchSteer = skyGliderViewModel::onTouchSteer,
+                onSkipCalibration = skyGliderViewModel::skipCalibration,
+                onTogglePause = skyGliderViewModel::togglePause,
+                onToggleSound = skyGliderViewModel::toggleSound,
+                onRematch = { skyGliderViewModel.startNewMatch(skipCalibration = true) },
+                onExitHome = {
+                    skyGliderViewModel.stopGameLoop()
                     navController.popBackStack(ROUTE_HOME, inclusive = false)
                 }
             )

@@ -49,6 +49,8 @@ import com.kodersoft.games.sketchinvaders.SketchInvadersArenaCanvas
 import com.kodersoft.games.sketchinvaders.SketchUiState
 import com.kodersoft.games.sluggerderby.SluggerDerbyArenaCanvas
 import com.kodersoft.games.sluggerderby.SluggerUiState
+import com.kodersoft.games.skyglider.SkyGliderArenaCanvas
+import com.kodersoft.games.skyglider.SkyGliderUiState
 
 @Composable
 private fun TvMiniGameBroadcastScaffold(
@@ -327,6 +329,26 @@ internal fun TvBroadcastSluggerDerbyContent(
         displayName = displayName
     ) {
         SluggerDerbyArenaCanvas(
+            state = state,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
+@Composable
+internal fun TvBroadcastSkyGliderContent(
+    state: SkyGliderUiState,
+    displayName: String
+) {
+    TvMiniGameBroadcastScaffold(
+        backgroundColor = Color(0xFF0A1931),
+        statusText = "SKY GLIDER • SCORE ${state.p1.score} • RINGS ${state.p1.ringsCleared} • ${state.p1.speedKts.toInt()} KTS",
+        statusColor = ArcadeAqua,
+        tvIconColor = ArcadeGold,
+        pillAlpha = 0.78f,
+        displayName = displayName
+    ) {
+        SkyGliderArenaCanvas(
             state = state,
             modifier = Modifier.fillMaxSize()
         )

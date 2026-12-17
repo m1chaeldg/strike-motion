@@ -38,7 +38,8 @@ enum class GameId(val storageKey: String) {
     MAZE_CHOMPER("mazechomper"),
     CLANK_BRAWLERS("clankbrawlers"),
     HOOP_STREAK("hoopstreak"),
-    SLUGGER_DERBY("sluggerderby")
+    SLUGGER_DERBY("sluggerderby"),
+    SKY_GLIDER("skyglider")
 }
 
 enum class DashboardLayoutMode(val label: String) {
@@ -355,6 +356,19 @@ object GameCatalog {
             contentColor = ArcadeNavy,
             icon = Icons.Filled.SportsScore,
             featuredOrder = 17
+        ),
+        GameCatalogEntry(
+            id = GameId.SKY_GLIDER,
+            title = "Sky Glider",
+            subtitle = "Aerial ring-flying racer — spread wings to bank & pitch",
+            category = "Adventure & Racing",
+            playerCapacityLabel = "1–2P",
+            controlHint = "Wing Bank & Pitch",
+            primaryColor = ArcadeAqua,
+            rimColor = ArcadeAquaDark,
+            contentColor = Color.White,
+            icon = Icons.Filled.SportsScore,
+            featuredOrder = 18
         )
     )
 

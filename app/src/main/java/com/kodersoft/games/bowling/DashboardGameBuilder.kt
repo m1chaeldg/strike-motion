@@ -28,7 +28,8 @@ object DashboardGameBuilder {
         GameId.MAZE_CHOMPER to "Neon Maze",
         GameId.CLANK_BRAWLERS to "Bot Brawler",
         GameId.HOOP_STREAK to "Basketball",
-        GameId.SLUGGER_DERBY to "Home Run Derby"
+        GameId.SLUGGER_DERBY to "Home Run Derby",
+        GameId.SKY_GLIDER to "Aerial Racing"
     )
 
     fun build(

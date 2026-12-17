@@ -134,6 +134,7 @@ fun HomeScreen(
     onPlayClankBrawlers: () -> Unit = {},
     onPlayHoopStreak: () -> Unit = {},
     onPlaySluggerDerby: () -> Unit = {},
+    onPlaySkyGlider: () -> Unit = {},
     onOpenProShop: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenHallOfFame: () -> Unit,
@@ -198,6 +199,7 @@ fun HomeScreen(
             GameId.CLANK_BRAWLERS -> onPlayClankBrawlers()
             GameId.HOOP_STREAK -> onPlayHoopStreak()
             GameId.SLUGGER_DERBY -> onPlaySluggerDerby()
+            GameId.SKY_GLIDER -> onPlaySkyGlider()
         }
     }
 
